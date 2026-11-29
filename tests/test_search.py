@@ -232,6 +232,19 @@ def test_recursive_best_first_search():
                'LEFT', 'UP', 'UP', 'LEFT', 'DOWN', 'RIGHT', 'DOWN', 'UP', 'DOWN', 'RIGHT']
 
 
+
+def test_sma_star_search():
+    # With enough memory it finds what A* finds
+    assert sma_star_search(romania_problem, 100).solution() == ['Sibiu', 'Rimnicu', 'Pitesti', 'Bucharest']
+    assert sma_star_search(EightPuzzle((2, 4, 3, 1, 5, 6, 7, 8, 0)), 100).path_cost == 8
+    # 8 nodes still hold the optimal path, 5 nodes long
+    assert sma_star_search(GraphProblem('Arad', 'Bucharest', romania_map), 8).path_cost == 418
+    # 4 nodes hold only the path through Fagaras, the best one that fits
+    assert sma_star_search(GraphProblem('Arad', 'Bucharest', romania_map), 4).solution() == [
+        'Sibiu', 'Fagaras', 'Bucharest']
+    # 3 nodes hold no path to Bucharest
+    assert sma_star_search(GraphProblem('Arad', 'Bucharest', romania_map), 3) is None
+
 def test_hill_climbing():
     prob = PeakFindingProblem((0, 0), [[0, 5, 10, 20],
                                        [-3, 7, 11, 5]])

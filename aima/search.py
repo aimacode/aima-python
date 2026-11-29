@@ -6,6 +6,7 @@ then create problem instances and solve them with calls to the various search
 functions.
 """
 
+import itertools
 import sys
 from collections import deque
 
@@ -936,6 +937,81 @@ def recursive_best_first_search(problem, h=None):
     node.f = h(node)
     result, bestf = RBFS(problem, node, np.inf)
     return result
+
+
+def sma_star_search(problem, memory, h=None):
+    """[Section 3.5.5] Simplified memory-bounded A*: it proceeds like A* until the
+    search tree holds `memory` nodes, then drops the worst leaf (highest f, the
+    oldest among ties) and backs its f-value up to the parent, which regenerates
+    the forgotten subtree only when every other path looks worse. It expands the
+    newest best leaf, so a leaf is never chosen for expansion and deletion at once.
+    Returns the goal node of the best solution reachable within the memory, or
+    None if no solution fits in it."""
+    h = memoize(h or problem.h, 'h')
+    clock = itertools.count()
+
+    def make(node, parent_f=0, remembered=None):
+        node.children = []  # successors currently in memory
+        node.pending = list(reversed(problem.actions(node.state)))  # actions not tried yet
+        node.forgotten = {}  # action -> backed-up f of a dropped successor
+        node.time = next(clock)
+        if problem.goal_test(node.state):
+            node.f = max(parent_f, node.path_cost + h(node))
+        elif node.depth >= memory - 1 or not node.pending:
+            node.f = np.inf  # it cannot lead to a solution that fits in memory
+        else:
+            node.f = max(parent_f, node.path_cost + h(node), remembered or 0)
+        return node
+
+    def complete(node):  # all the successors of node are in memory
+        return not node.pending and not node.forgotten
+
+    def backup(node):  # once all its successors are generated, a node is worth the best
+        while node is not None and not node.pending:
+            f = min([c.f for c in node.children] + list(node.forgotten.values()), default=np.inf)
+            if f == node.f:
+                break
+            node.f = f
+            node = node.parent
+
+    def priority(node):  # the f of the next successor node would generate
+        if node.pending or problem.goal_test(node.state):
+            return node.f
+        return min(node.forgotten.values())
+
+    root = make(Node(problem.initial))
+    tree = [root]
+    while True:
+        leaves = [n for n in tree if not complete(n) or problem.goal_test(n.state)]
+        if not leaves:
+            return None
+        n = min(leaves, key=lambda x: (priority(x), -x.time))
+        if priority(n) == np.inf:
+            return None
+        if problem.goal_test(n.state):
+            return n
+        if len(tree) >= memory:
+            droppable = [x for x in tree if not x.children and x is not root and x is not n]
+            if not droppable:  # the tree is one path that fills the memory
+                n.f, n.pending, n.forgotten = np.inf, [], {}
+                backup(n.parent)
+                continue
+            worst = max(droppable, key=lambda x: (x.f, x.time))
+            # Nodes compare by state, so remove this very node, not an equal one
+            tree = [x for x in tree if x is not worst]
+            parent = worst.parent
+            parent.children = [c for c in parent.children if c is not worst]
+            parent.forgotten[worst.action] = worst.f
+            backup(parent)
+        if n.pending:
+            action, remembered = n.pending.pop(), None
+        else:
+            action = min(n.forgotten, key=n.forgotten.get)
+            remembered = n.forgotten.pop(action)
+        s = make(n.child_node(problem, action), n.f, remembered)
+        n.children.append(s)
+        tree.append(s)
+        backup(n)
 
 
 def hill_climbing(problem):
