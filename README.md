@@ -194,6 +194,7 @@ Here is a table of algorithms, the figure, name of the algorithm in the book and
 | 22.1   | HITS                              | `HITS`                        | [`nlp.py`][nlp]                 | Done | Included |
 | 23     | Chart-Parse                       | `Chart`                       | [`nlp.py`][nlp]                 | Done | Included |
 | 23.5   | CYK-Parse                         | `CYK_parse`                   | [`nlp.py`][nlp]                 | Done | Included |
+| 23.8   | Sentence-Tree                     | `sentence_tree`               | [`nlp.py`][nlp]                 | Done |          |
 | 25.9   | Monte-Carlo-Localization          | `monte_carlo_localization`    | [`probability.py`][probability] | Done | Included |
 
 

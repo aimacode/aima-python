@@ -8,6 +8,7 @@ from aima.nlp import expand_pages, relevant_pages, normalize, ConvergenceDetecto
 from aima.nlp import get_out_links, Page, determine_inlinks, HITS
 from aima.nlp import Rules, Lexicon, Grammar, ProbRules, ProbLexicon, ProbGrammar
 from aima.nlp import Chart, CYK_parse, subspan, Tree, astar_search_parsing, beam_search_parsing
+from aima.nlp import parse_treebank, tree_words, tree_traces, sentence_tree
 # Clumsy imports because we want to access certain nlp.py globals explicitly, because
 # they are accessed by functions within nlp.py
 
@@ -290,3 +291,12 @@ def test_HITS():
 
 if __name__ == '__main__':
     pytest.main()
+
+
+def test_sentence_tree():
+    # [Figure 23.8]
+    assert ' '.join(tree_words(sentence_tree)) == "Her eyes were glazed as if she did n't hear or even see him ."
+    assert tree_traces(sentence_tree) == {'1': ['him'], '2': ['Her', 'eyes']}
+    assert sentence_tree.root == 'S'
+    t = parse_treebank('(S (NP I) (VP saw (NP it)))')
+    assert tree_words(t) == ['I', 'saw', 'it'] and tree_traces(t) == {}

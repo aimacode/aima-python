@@ -396,6 +396,77 @@ class Tree:
         self.leaves = [leaf for leaf in args]
 
 
+def parse_treebank(text):
+    """Read a tree in the bracketed notation of the Penn Treebank, e.g.,
+    '(S (NP-2 Her eyes) (VP were ...))', into a Tree whose leaves are the
+    words (strings) and the subtrees."""
+    tokens = text.replace('(', ' ( ').replace(')', ' ) ').split()
+
+    def read(i):
+        assert tokens[i] == '(', 'a tree starts with ('
+        root, i, children = tokens[i + 1], i + 2, []
+        while tokens[i] != ')':
+            if tokens[i] == '(':
+                child, i = read(i)
+            else:
+                child, i = tokens[i], i + 1
+            children.append(child)
+        return Tree(root, *children), i + 1
+
+    tree, end = read(0)
+    assert end == len(tokens), 'text after the end of the tree'
+    return tree
+
+
+def tree_words(tree):
+    """The words of a tree, left to right, without the traces such as *-1."""
+    words = []
+    for leaf in tree.leaves:
+        if isinstance(leaf, Tree):
+            words.extend(tree_words(leaf))
+        elif not leaf.startswith('*'):
+            words.append(leaf)
+    return words
+
+
+def tree_traces(tree):
+    """Map the index of every trace (the n in *-n) to the words of the
+    constituent labelled with -n, the phrase that moved there."""
+    labelled, traces = {}, set()
+
+    def visit(t):
+        label, _, index = t.root.rpartition('-')
+        if label and index.isdigit():
+            labelled[index] = tree_words(t)
+        for leaf in t.leaves:
+            if isinstance(leaf, Tree):
+                visit(leaf)
+            elif leaf.startswith('*-'):
+                traces.add(leaf[2:])
+
+    visit(tree)
+    return {n: labelled[n] for n in sorted(traces) if n in labelled}
+
+
+# [Figure 23.8] The annotated Penn Treebank tree of "Her eyes were glazed as if she
+# didn't hear or even see him.": the traces *-2 and *-1 stand for the moved
+# phrases [NP-2 Her eyes] and [NP-1 him].
+sentence_tree = parse_treebank("""
+(S (NP-2 Her eyes)
+   (VP were
+       (VP glazed
+           (NP *-2)
+           (SBAR-ADV as if
+               (S (NP she)
+                  (VP did n't
+                      (VP (VP hear (NP *-1))
+                          or
+                          (VP (ADVP even) see (NP *-1))
+                          (NP-1 him)))))))
+   .)
+""")
+
+
 def subspan(N):
     """returns all tuple(i, j, k) covering a span (i, k) with i <= j < k"""
     for length in range(2, N + 1):
