@@ -451,3 +451,14 @@ def test_gensym():
 
 if __name__ == '__main__':
     pytest.main()
+
+
+def test_compiled_append():
+    # [Figure 9.8] every way of splitting [1, 2, 3], found by backtracking over the trail
+    x, y = LogicVariable(), LogicVariable()
+    assert append_solutions(x, y, [1, 2, 3]) == [([], [1, 2, 3], [1, 2, 3]), ([1], [2, 3], [1, 2, 3]),
+                                                 ([1, 2], [3], [1, 2, 3]), ([1, 2, 3], [], [1, 2, 3])]
+    z = LogicVariable()
+    assert append_solutions([1, 2], [3], z) == [([1, 2], [3], [1, 2, 3])]
+    assert append_solutions([1], [2], [1, 3]) == []
+    assert not TRAIL  # every binding was undone

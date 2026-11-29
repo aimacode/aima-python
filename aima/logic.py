@@ -2141,6 +2141,108 @@ def fol_bc_and(kb, goals, theta):
                 yield theta2
 
 
+# ______________________________________________________________________________
+# Compiled logic programming (Section 9.4.4)
+
+
+class LogicVariable:
+    """A variable of compiled Prolog code: binding it is destructive, and the
+    global trail records it so that backtracking can undo the binding."""
+
+    def __init__(self):
+        self.binding = None
+
+    def __repr__(self):
+        return '_G{}'.format(id(self) % 10000)
+
+
+NIL = ()  # the empty Prolog list; a non-empty list is a cons cell ('.', head, tail)
+
+TRAIL = []  # the global trail of bound variables
+
+
+def cons(head, tail):
+    return '.', head, tail
+
+
+def prolog_list(items, tail=NIL):
+    """Build the Prolog list of items, ending with tail."""
+    for item in reversed(items):
+        tail = cons(item, tail)
+    return tail
+
+
+def deref(term):
+    """Follow the bindings of a variable to the term it stands for."""
+    while isinstance(term, LogicVariable) and term.binding is not None:
+        term = term.binding
+    return term
+
+
+def unify_trail(x, y):
+    """Unify two terms by binding variables in place, recording each binding on
+    TRAIL. On failure some bindings may remain: the caller resets the trail."""
+    x, y = deref(x), deref(y)
+    if x is y or x == y:
+        return True
+    if isinstance(x, LogicVariable):
+        x.binding = y
+        TRAIL.append(x)
+        return True
+    if isinstance(y, LogicVariable):
+        y.binding = x
+        TRAIL.append(y)
+        return True
+    if isinstance(x, tuple) and isinstance(y, tuple) and len(x) == len(y):
+        return all(unify_trail(a, b) for a, b in zip(x, y))
+    return False
+
+
+def reset_trail(mark):
+    """Undo the bindings made since the trail had length mark."""
+    while len(TRAIL) > mark:
+        TRAIL.pop().binding = None
+
+
+def append(ax, y, az, continuation):
+    """[Figure 9.8] The compiled form of the Prolog predicate
+    Append([], Y, Y) and Append([A|X], Y, [A|Z]) :- Append(X, Y, Z):
+    it calls continuation once for every way of satisfying Append(ax, y, az)."""
+    trail = len(TRAIL)
+    if unify_trail(ax, NIL) and unify_trail(y, az):
+        continuation()
+    reset_trail(trail)
+    a, x, z = LogicVariable(), LogicVariable(), LogicVariable()
+    if unify_trail(ax, cons(a, x)) and unify_trail(az, cons(a, z)):
+        append(x, y, z, continuation)
+
+
+def resolve(term):
+    """The term with every bound variable replaced by its value, and Prolog lists
+    turned back into Python lists when they end with NIL."""
+    term = deref(term)
+    if term == NIL:
+        return []
+    if isinstance(term, tuple) and len(term) == 3 and term[0] == '.':
+        items = []
+        while isinstance(term, tuple) and len(term) == 3 and term[0] == '.':
+            items.append(resolve(term[1]))
+            term = deref(term[2])
+        return items if term == NIL else items + [resolve(term)]
+    return term
+
+
+def append_solutions(ax, y, az):
+    """All the solutions of Append(ax, y, az) as (ax, y, az) triples of Python
+    lists; Python lists are taken as Prolog lists, LogicVariable as unknowns."""
+    ax, y, az = (prolog_list(t) if isinstance(t, list) else t for t in (ax, y, az))
+    solutions = []
+    mark = len(TRAIL)
+    append(ax, y, az, lambda: solutions.append((resolve(ax), resolve(y), resolve(az))))
+    reset_trail(mark)
+    return solutions
+
+
 # A simple KB that defines the relevant conditions of the Wumpus World as in Figure 7.4.
 # See Sec. 7.4.3
 wumpus_kb = PropKB()
