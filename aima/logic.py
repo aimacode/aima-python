@@ -2243,6 +2243,209 @@ def append_solutions(ax, y, az):
     return solutions
 
 
+# ______________________________________________________________________________
+# First-order resolution (Section 9.5)
+# Clauses are disjunctions of literals in conjunctive normal form, with Skolem
+# functions in place of existential variables and the other variables implicitly
+# universally quantified, as in Figure 9.12; equality is the predicate Equal.
+
+
+def full_subst(theta, x):
+    """Apply theta to x until no bound variable is left (unify may return chains)."""
+    while True:
+        y = subst(theta, x)
+        if y == x:
+            return y
+        x = y
+
+
+def negate_literal(literal):
+    return literal.args[0] if literal.op == '~' else Expr('~', literal)
+
+
+def atom(literal):
+    return literal.args[0] if literal.op == '~' else literal
+
+
+def make_clause(literals):
+    """The clause of the given literals (False when there are none, i.e., the
+    empty clause), without duplicates, kept in a fixed order."""
+    literals = list(dict.fromkeys(literals))
+    return associate('|', literals) if literals else False
+
+
+def canonical_clause(clause):
+    """A string that is the same for clauses equal up to the order of their
+    literals and the names of their variables."""
+    names = {}
+
+    def rename(x):
+        if not isinstance(x, Expr):
+            return x
+        if is_var_symbol(x.op) and not x.args:
+            return names.setdefault(x, Expr('V{}'.format(len(names))))
+        return Expr(x.op, *map(rename, x.args))
+
+    return ' | '.join(sorted(str(rename(lit)) for lit in sorted(disjuncts(clause), key=str)))
+
+
+def is_tautology(clause):
+    lits = set(disjuncts(clause))
+    return any(negate_literal(lit) in lits for lit in lits)
+
+
+def fol_resolvents(ci, cj):
+    """All the binary resolvents of two clauses, after renaming the variables of cj
+    apart from those of ci."""
+    cj = standardize_variables(cj)
+    resolvents = []
+    for li in disjuncts(ci):
+        for lj in disjuncts(cj):
+            if (li.op == '~') != (lj.op == '~'):
+                theta = unify(atom(li), atom(lj), {})
+                if theta is not None:
+                    rest = [lit for lit in disjuncts(ci) if lit is not li] + [lit for lit in disjuncts(cj) if lit is not lj]
+                    resolvents.append(make_clause([full_subst(theta, lit) for lit in rest]))
+    return resolvents
+
+
+def fol_factors(clause):
+    """The factors of a clause: two literals of the same sign that unify become one."""
+    lits = disjuncts(clause)
+    factors = []
+    for i, li in enumerate(lits):
+        for lj in lits[i + 1:]:
+            if (li.op == '~') == (lj.op == '~'):
+                theta = unify(li, lj, {})
+                if theta is not None:
+                    factors.append(make_clause([full_subst(theta, lit) for lit in lits]))
+    return factors
+
+
+def subterms(x, path=()):
+    """Yield (path, subterm) for every compound term or constant inside the
+    arguments of x; a path is a tuple of argument indices."""
+    for k, arg in enumerate(x.args):
+        if isinstance(arg, Expr) and not (is_var_symbol(arg.op) and not arg.args):
+            yield path + (k,), arg
+            yield from subterms(arg, path + (k,))
+
+
+def replace_at(x, path, new):
+    if not path:
+        return new
+    k = path[0]
+    return Expr(x.op, *[replace_at(a, path[1:], new) if i == k else a for i, a in enumerate(x.args)])
+
+
+def match(pattern, term, theta=None):
+    """One-way unification: a substitution for the variables of pattern only that
+    makes it equal to term, or None."""
+    theta = {} if theta is None else theta
+    if is_var_symbol(getattr(pattern, 'op', '')) and not pattern.args:
+        if pattern in theta:
+            return theta if theta[pattern] == term else None
+        return {**theta, pattern: term}
+    if not isinstance(pattern, Expr) or not isinstance(term, Expr):
+        return theta if pattern == term else None
+    if pattern.op != term.op or len(pattern.args) != len(term.args):
+        return None
+    for p, t in zip(pattern.args, term.args):
+        theta = match(p, t, theta)
+        if theta is None:
+            return None
+    return theta
+
+
+def demodulate(equation, clause):
+    """[Section 9.5.5] Demodulation: rewrite, until none is left, every subterm of
+    clause that is an instance of the left side of the unit equation Equal(x, z)
+    with the matching instance of its right side."""
+    x, z = equation.args
+    changed = True
+    while changed:
+        changed = False
+        new_lits = []
+        for lit in disjuncts(clause):
+            a = atom(lit)
+            for path, t in subterms(a):
+                theta = match(x, t)
+                if theta is not None:
+                    a = replace_at(a, path, subst(theta, z))
+                    changed = True
+                    break
+            new_lits.append(Expr('~', a) if lit.op == '~' else a)
+        clause = make_clause(new_lits)
+    return clause
+
+
+def paramodulate(c1, c2):
+    """[Section 9.5.5] Paramodulation: for every literal Equal(x, z) of c1 and every
+    subterm of c2 that unifies with x, the clause of the other literals of c1 and
+    of c2 with that subterm replaced by z, under the unifier; equality being
+    symmetric, Equal(x, z) is also used to replace z by x."""
+    c2 = standardize_variables(c2)
+    results = []
+    for eq in disjuncts(c1):
+        if eq.op != 'Equal':
+            continue
+        others1 = [lit for lit in disjuncts(c1) if lit is not eq]
+        for x, z in (eq.args, eq.args[::-1]):
+            for lit in disjuncts(c2):
+                a = atom(lit)
+                for path, t in subterms(a):
+                    theta = unify(x, t, {})
+                    if theta is not None:
+                        new_a = replace_at(a, path, z)
+                        new_lit = Expr('~', new_a) if lit.op == '~' else new_a
+                        rest = others1 + [new_lit if l is lit else l for l in disjuncts(c2)]
+                        results.append(make_clause([full_subst(theta, l) for l in rest]))
+    return results
+
+
+def fol_resolution(clauses, query, equality=False, max_clauses=5000):
+    """[Section 9.5] Prove query from clauses by refutation: add the clause of
+    the negated query (its variables existential, so universal once negated) and
+    resolve until the empty clause appears. The set-of-support strategy resolves
+    only with a clause derived from the negated query, shortest first (unit
+    preference), and factors every new clause. With equality, paramodulation and
+    the resolution of ~Equal(s, t) with unifiable s and t are added. Returns True
+    when the empty clause is derived, False when the clauses are saturated or
+    max_clauses have been generated."""
+    usable = [c for c in clauses if not is_tautology(c)]
+    seen = {canonical_clause(c) for c in usable}
+    negated = make_clause([negate_literal(c) for c in conjuncts(query)])
+    support = [negated]
+    seen.add(canonical_clause(negated))
+    while support:
+        support.sort(key=lambda c: len(disjuncts(c)))
+        given = support.pop(0)
+        new = []
+        for other in usable + [given]:
+            new.extend(fol_resolvents(given, other))
+            if equality:
+                new.extend(paramodulate(given, other))
+                new.extend(paramodulate(other, given))
+        if equality:
+            for lit in disjuncts(given):
+                if lit.op == '~' and lit.args[0].op == 'Equal':
+                    theta = unify(*lit.args[0].args, {})
+                    if theta is not None:
+                        new.append(make_clause([full_subst(theta, l) for l in disjuncts(given) if l is not lit]))
+        usable.append(given)
+        for c in new:
+            if c is False:
+                return True
+            for d in [c] + fol_factors(c):
+                key = canonical_clause(d)
+                if key not in seen and not is_tautology(d):
+                    seen.add(key)
+                    support.append(d)
+        if len(seen) > max_clauses:
+            return False
+    return False
+
+
 # A simple KB that defines the relevant conditions of the Wumpus World as in Figure 7.4.
 # See Sec. 7.4.3
 wumpus_kb = PropKB()

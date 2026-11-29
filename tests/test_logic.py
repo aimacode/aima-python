@@ -462,3 +462,30 @@ def test_compiled_append():
     assert append_solutions([1, 2], [3], z) == [([1, 2], [3], [1, 2, 3])]
     assert append_solutions([1], [2], [1, 3]) == []
     assert not TRAIL  # every binding was undone
+
+
+def test_fol_resolution():
+    # [Figure 9.12] Curiosity killed the cat, in conjunctive normal form
+    cat = [expr(s) for s in ['Animal(F(x)) | Loves(G(x), x)', '~Loves(x, F(x)) | Loves(G(x), x)',
+                             '~Loves(y, x) | ~Animal(z) | ~Kills(x, z)', '~Animal(x) | Loves(Jack, x)',
+                             'Kills(Jack, Tuna) | Kills(Curiosity, Tuna)', 'Cat(Tuna)', '~Cat(x) | Animal(x)']]
+    assert fol_resolution(cat, expr('Kills(Curiosity, Tuna)'))
+    assert not fol_resolution(cat, expr('Kills(Jack, Tuna)'), max_clauses=800)
+    # [Figure 9.11] the crime KB: the query may have a variable, read existentially
+    west = [expr(s) for s in ['~American(x) | ~Weapon(y) | ~Sells(x, y, z) | ~Hostile(z) | Criminal(x)',
+                              '~Missile(x) | ~Owns(Nono, x) | Sells(West, x, Nono)', '~Enemy(x, America) | Hostile(x)',
+                              '~Missile(x) | Weapon(x)', 'Owns(Nono, M1)', 'Missile(M1)', 'American(West)',
+                              'Enemy(Nono, America)']]
+    assert fol_resolution(west, expr('Criminal(West)')) and fol_resolution(west, expr('Criminal(x)'))
+    assert not fol_resolution(west, expr('Criminal(Nono)'))
+
+
+def test_demodulation_and_paramodulation():
+    # [Section 9.5.5] the examples of the book
+    assert demodulate(expr('Equal(Father(Father(x)), PaternalGrandfather(x))'),
+                      expr('Birthdate(Father(Father(Bella)), 1926)')) == expr('Birthdate(PaternalGrandfather(Bella), 1926)')
+    results = paramodulate(expr('Equal(F(A, y), y) | R(y)'), expr('P(F(x, B), x) | Q(x)'))
+    assert {expr('P(B, A)'), expr('Q(A)'), expr('R(B)')} in [set(disjuncts(p)) for p in results]
+    kb = [expr('Equal(F(A), B)'), expr('P(F(A))')]
+    assert not fol_resolution(kb, expr('P(B)'))
+    assert fol_resolution(kb, expr('P(B)'), equality=True)
