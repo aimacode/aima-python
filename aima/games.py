@@ -3,6 +3,7 @@
 import copy
 import itertools
 import random
+import time
 from collections import namedtuple
 
 import numpy as np
@@ -168,6 +169,20 @@ def alpha_beta_cutoff_search(state, game, d=4, cutoff_test=None, eval_fn=None):
         if v > best_score:
             best_score = v
             best_action = a
+    return best_action
+
+
+def iterative_deepening_alpha_beta_search(state, game, time_limit=1.0, max_depth=50, eval_fn=None):
+    """[Section 5.3.2] Run alpha_beta_cutoff_search with depth limits 1, 2, 3, ...
+    and return the move of the deepest search completed when time_limit seconds
+    have passed (or when max_depth is reached), so that the program always has a
+    move ready, however much time it is given."""
+    start = time.time()
+    best_action = None
+    for d in range(1, max_depth + 1):
+        best_action = alpha_beta_cutoff_search(state, game, d=d, eval_fn=eval_fn)
+        if time.time() - start > time_limit:
+            break
     return best_action
 
 

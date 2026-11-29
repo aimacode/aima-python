@@ -33,6 +33,17 @@ def test_minmax_decision():
     assert minmax_decision('D', f52) == 'd3'
 
 
+def test_iterative_deepening_alpha_beta_search():
+    # deep enough, it agrees with the full alpha-beta search
+    for state, move in [('A', 'a1'), ('B', 'b1'), ('C', 'c1'), ('D', 'd3')]:
+        assert iterative_deepening_alpha_beta_search(state, f52, max_depth=3) == move
+    state = gen_state(to_move='X', x_positions=[(1, 1), (3, 3)],
+                      o_positions=[(1, 2), (3, 2)])
+    assert iterative_deepening_alpha_beta_search(state, ttt, max_depth=9) == (2, 2)
+    # with no time left it still returns the move of the depth-1 search
+    assert iterative_deepening_alpha_beta_search(state, ttt, time_limit=0) in ttt.actions(state)
+
+
 def test_alpha_beta_search():
     assert alpha_beta_search('A', f52) == 'a1'
     assert alpha_beta_search('B', f52) == 'b1'

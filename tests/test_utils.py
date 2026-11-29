@@ -1,5 +1,6 @@
 import pytest
 from aima.utils import *
+import itertools
 import random
 
 random.seed("aima-python")
@@ -311,3 +312,7 @@ def test_priority_queue_ties_with_non_comparable_items():
 
 if __name__ == '__main__':
     pytest.main()
+
+
+def test_powers_of_2():
+    assert list(itertools.islice(powers_of_2(), 6)) == [1, 2, 4, 8, 16, 32]

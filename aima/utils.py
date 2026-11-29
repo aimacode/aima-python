@@ -863,3 +863,12 @@ def ucb(n, C=1.4):
     selection in Monte Carlo tree search.
     """
     return np.inf if n.N == 0 else n.U / n.N + C * np.sqrt(np.log(n.parent.N) / n.N)
+
+
+def powers_of_2():
+    """[Figure 29.1, 3rd edition] The generator of the book's appendix on
+    pseudocode: it yields 1, 2, 4, 8, ... for as long as it is asked."""
+    i = 1
+    while True:
+        yield i
+        i *= 2
