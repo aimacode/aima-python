@@ -419,7 +419,7 @@ def parse_treebank(text):
 
 
 def tree_words(tree):
-    """The words of a tree, left to right, without the traces such as *-1."""
+    """The words of a tree, left to right, without the traces such as ``*-1``."""
     words = []
     for leaf in tree.leaves:
         if isinstance(leaf, Tree):
@@ -430,8 +430,8 @@ def tree_words(tree):
 
 
 def tree_traces(tree):
-    """Map the index of every trace (the n in *-n) to the words of the
-    constituent labelled with -n, the phrase that moved there."""
+    """Map the index of every trace (the n in ``*-n``) to the words of the
+    constituent labelled with ``-n``, the phrase that moved there."""
     labelled, traces = {}, set()
 
     def visit(t):
