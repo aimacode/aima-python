@@ -161,6 +161,11 @@ Here is a table of algorithms, the figure, name of the algorithm in the book and
 | 15.17  | Particle-Filtering                | `particle_filtering`          | [`probability.py`][probability] | Done | Included |
 | 15.4   | Kalman-Filter                     | `KalmanFilter`                | [`probability.py`][probability] | Done | Included |
 | 15.5   | Dynamic-Bayesian-Network          | `DynamicBayesNet`             | [`probability.py`][probability] | Done | Included |
+| 15.5 (4e) | OUPM (citations)                  | `generate_citation_world`     | [`probabilistic_programming.py`][probabilistic_programming] | Done |          |
+| 15.6 (4e) | NET-VISA                          | `generate_seismic_world`      | [`probabilistic_programming.py`][probabilistic_programming] | Done |          |
+| 15.9 (4e) | OUPM (radar)                      | `generate_radar_world`        | [`probabilistic_programming.py`][probabilistic_programming] | Done |          |
+| 15.11 (4e) | Generate-Image                    | `generate_image`              | [`probabilistic_programming.py`][probabilistic_programming] | Done |          |
+| 15.15 (4e) | Generate-Markov-Letters           | `generate_markov_letters`     | [`probabilistic_programming.py`][probabilistic_programming] | Done |          |
 | 16.9   | Information-Gathering-Agent       | `InformationGatheringAgent`   | [`probability.py`][probability] | Done | Included |
 | 17.4   | Value-Iteration                   | `value_iteration`             | [`mdp.py`][mdp]                 | Done | Included |
 | 17.7   | Policy-Iteration                  | `policy_iteration`            | [`mdp.py`][mdp]                 | Done | Included |
@@ -230,6 +235,7 @@ Many thanks for contributions over the years. I got bug reports, corrected code,
 [nlp]:../master/aima/nlp.py
 [planning]:../master/aima/planning.py
 [probability]:../master/aima/probability.py
+[probabilistic_programming]:../master/aima/probabilistic_programming.py
 [rl]:../master/aima/reinforcement_learning.py
 [search]:../master/aima/search.py
 [utils]:../master/aima/utils.py
