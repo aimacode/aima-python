@@ -865,12 +865,26 @@ def glucose(conflicts, restarts, queue_lbd, sum_lbd, x=100, k=0.7):
     return len(queue_lbd) >= x and sum(queue_lbd) / len(queue_lbd) * k > sum_lbd / conflicts
 
 
+def simplify_clauses(clauses):
+    """Drop the repeated literals of each clause and the tautologies, since two watched literals
+    on the same symbol would never see the clause become unit.
+    >>> simplify_clauses([A | A | B, A | ~A, ~B])
+    [(A | B), ~B]
+    """
+    result = []
+    for clause in clauses:
+        literals = list(dict.fromkeys(disjuncts(clause)))
+        if not any(~l in literals for l in literals):
+            result.append(associate('|', literals))
+    return result
+
+
 def cdcl_satisfiable(s, vsids_decay=0.95, restart_strategy=no_restart):
     """
     >>> cdcl_satisfiable(A |'<=>'| B) == {A: True, B: True}
     True
     """
-    clauses = TwoWLClauseDatabase(conjuncts(to_cnf(s)))
+    clauses = TwoWLClauseDatabase(simplify_clauses(conjuncts(to_cnf(s))))
     symbols = prop_symbols(s)
     scores = Counter()
     G = nx.DiGraph()
