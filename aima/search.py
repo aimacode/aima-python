@@ -996,7 +996,7 @@ def sma_star_search(problem, memory, h=None):
                 n.f, n.pending, n.forgotten = np.inf, [], {}
                 backup(n.parent)
                 continue
-            worst = max(droppable, key=lambda x: (x.f, x.time))
+            worst = max(droppable, key=lambda x: (x.f, -x.time))  # the oldest among the worst
             # Nodes compare by state, so remove this very node, not an equal one
             tree = [x for x in tree if x is not worst]
             parent = worst.parent
