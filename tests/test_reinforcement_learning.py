@@ -81,3 +81,22 @@ def test_SARSA():
 
 if __name__ == '__main__':
     pytest.main()
+
+
+def test_ExploratoryADPAgent():
+    from aima.mdp import value_iteration, best_policy
+    mdp = sequential_decision_environment
+    random.seed("aima-python")
+    agent = ExploratoryADPAgent(mdp, Ne=5, Rplus=2)
+    for i in range(100):
+        run_single_trial(agent, mdp)
+    # every action has been tried Ne times in the start state
+    assert all(agent.Nsa[((0, 0), a)] >= 5 for a in mdp.actlist)
+    # the learned utilities are close to the true ones (0.296 in the start state)
+    U = value_iteration(mdp, .0001)
+    assert agent.U[(0, 0)] == pytest.approx(U[(0, 0)], abs=0.1)
+    # and the greedy policy on them is mostly the optimal one
+    optimal = best_policy(mdp, U)
+    learned = {s: max(mdp.actlist, key=lambda a: sum(p * agent.U.get(s1, 0) for p, s1 in mdp.T(s, a)))
+               for s in mdp.states if s not in mdp.terminals}
+    assert sum(learned[s] == optimal[s] for s in learned) >= 7

@@ -101,6 +101,20 @@ def test_policy_iteration():
         (3, 1): None, (3, 2): None}
 
 
+def test_policy_evaluation():
+    mdp = sequential_decision_environment
+    pi = best_policy(mdp, value_iteration(mdp, .001))
+    # with enough sweeps the estimate solves U(s) = R(s) + gamma * sum_s1 P(s1 | s, pi(s)) U(s1)
+    U = policy_evaluation(pi, {s: 0 for s in mdp.states}, mdp, k=200)
+    for s in mdp.states:
+        assert U[s] == pytest.approx(mdp.R(s) + mdp.gamma * sum(p * U[s1] for p, s1 in mdp.T(s, pi[s])))
+    # and the utilities of the optimal policy are the optimal utilities
+    assert U == pytest.approx(value_iteration(mdp, .0001), abs=1e-4)
+    # a worse policy (always go left) is worth less in the start state
+    left = {s: (-1, 0) if a is not None else None for s, a in pi.items()}
+    assert policy_evaluation(left, {s: 0 for s in mdp.states}, mdp, k=200)[(0, 0)] < U[(0, 0)]
+
+
 def test_best_policy():
     pi = best_policy(sequential_decision_environment, value_iteration(sequential_decision_environment, .01))
     assert sequential_decision_environment.to_arrows(pi) == [['>', '>', '>', '.'],
