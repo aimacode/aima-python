@@ -5,7 +5,8 @@ import pytest
 from aima.agents import (ReflexVacuumAgent, ModelBasedVacuumAgent, TrivialVacuumEnvironment, compare_agents,
                     RandomVacuumAgent, TableDrivenVacuumAgent, TableDrivenAgentProgram, RandomAgentProgram,
                     SimpleReflexAgentProgram, ModelBasedReflexAgentProgram, Wall, Gold, Explorer, Thing, Bump, Glitter,
-                    WumpusEnvironment, Pit, VacuumEnvironment, Dirt, Direction, Agent)
+                    WumpusEnvironment, Pit, VacuumEnvironment, Dirt, Direction, Agent, Environment,
+                    XYEnvironment, Obstacle)
 
 # random seed may affect the placement
 # of things in the environment which may
@@ -270,6 +271,84 @@ def test_Agent():
     agent = Agent(constant_prog)
     result = agent.program(5)
     assert result == 5
+
+
+def test_Environment():
+    # the abstract environment: subclasses give percept and execute_action
+    with pytest.raises(NotImplementedError):
+        Environment().percept(None)
+
+    class Counter(Environment):
+        """Each agent perceives its own counter; 'inc' adds 1, 'die' ends its life."""
+
+        def percept(self, agent):
+            return agent.performance
+
+        def execute_action(self, agent, action):
+            if action == 'inc':
+                agent.performance += 1
+            elif action == 'die':
+                agent.alive = False
+
+    env = Counter()
+    # a bare program is wrapped into an Agent, with performance 0
+    env.add_thing(lambda percept: 'inc' if percept < 3 else 'die', location=0)
+    agent = env.agents[0]
+    assert isinstance(agent, Agent) and env.things == [agent] and agent.performance == 0
+    thing = Thing()
+    env.add_thing(thing, location=5)
+    assert env.list_things_at(5) == [thing] and env.some_things_at(0, Agent) and not env.some_things_at(5, Agent)
+    env.step()
+    assert agent.performance == 1 and not env.is_done()
+    # run stops once no agent is alive
+    env.run(steps=100)
+    assert agent.performance == 3 and not agent.alive and env.is_done()
+    env.delete_thing(thing)
+    assert env.things == [agent] and env.agents == [agent]
+
+
+def test_XYEnvironment():
+    class Grabber(Agent):
+        def can_grab(self, thing):
+            return isinstance(thing, Gold)
+
+    env = XYEnvironment(width=5, height=5)
+    agent = Grabber(lambda percept: 'Forward')
+    agent.direction = Direction(Direction.R)
+    env.add_thing(agent, (1, 1))
+    gold = Gold()
+    env.add_thing(gold, (2, 1))
+    # things within the perceptible distance (1) are perceived, with radius^2 - distance^2
+    assert (gold, 0) in env.percept(agent) and (agent, 1) in env.percept(agent)
+    assert env.things_near((4, 4)) == []
+    env.step()
+    assert agent.location == (2, 1) and not agent.bump
+    # grab the gold, then carry it along
+    env.execute_action(agent, 'Grab')
+    assert agent.holding == [gold] and gold not in env.things
+    env.execute_action(agent, 'TurnRight')
+    assert agent.direction.direction == Direction.D
+    env.execute_action(agent, 'Forward')
+    assert agent.location == (2, 2)
+    env.execute_action(agent, 'Release')
+    assert agent.holding == [] and env.list_things_at((2, 2), Gold) == [gold]
+    # an obstacle stops the agent and makes it bump
+    env.add_thing(Obstacle(), (2, 3))
+    env.execute_action(agent, 'Forward')
+    assert agent.location == (2, 2) and agent.bump
+    # locations outside the grid are refused
+    assert env.is_inbounds((4, 4)) and not env.is_inbounds((5, 0))
+    env.add_thing(Thing(), (7, 7))
+    assert env.list_things_at((7, 7)) == []
+    # walls around the border: things added without a location avoid them
+    walled = XYEnvironment(width=4, height=4)
+    walled.add_walls()
+    assert len(walled.things) == 12 and walled.some_things_at((0, 2), Wall)
+    state = random.getstate()  # the later tests depend on the seed set above
+    thing = Thing()
+    walled.add_thing(thing)
+    random.setstate(state)
+    assert not walled.some_things_at(thing.location, Wall)
 
 
 def test_VacuumEnvironment():
