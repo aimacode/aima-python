@@ -61,6 +61,50 @@ def test_gen_discs():
     assert len(discs[1]) == len(discs[0]) == 8
 
 
+step_image = np.zeros((8, 8))
+step_image[:, 4:] = 100  # a vertical step edge between columns 3 and 4
+
+
+@pytest.mark.parametrize('detector', [gradient_edge_detector, gaussian_derivative_edge_detector,
+                                      laplacian_edge_detector])
+def test_edge_detectors(detector):
+    edges = detector(step_image)
+    assert edges.shape == step_image.shape and edges.min() == 0 and edges.max() == pytest.approx(255)
+    # away from the image border the uniform regions give the same response on both
+    # sides of the step, and the step stands out from it
+    for row in edges[2:6]:
+        assert row[1] == pytest.approx(row[6])
+        assert max(abs(row[3] - row[1]), abs(row[4] - row[1])) > 60
+    # a uniform image has no edges at all inside
+    flat = detector(np.ones((8, 8)) + np.eye(8)[0])
+    assert np.ptp(flat[3:5, 3:5]) == 0
+
+
+def test_probability_contour_detection():
+    discs = gen_discs(4, 1)[0]
+    # the boundary is found whichever side is brighter, at the column of the step
+    for image in (step_image, 100 - step_image):
+        contours = probability_contour_detection(image, discs)
+        assert set(np.argwhere(contours == 255)[:, 1]) == {4}
+        assert (contours[2:6, 4] == 255).all() and (contours[:, :4] == 0).all()
+    assert not probability_contour_detection(np.full((8, 8), 50.0), discs).any()
+
+
+def test_group_contour_detection():
+    # every pixel is assigned to its gray level's cluster, the centers being the levels
+    triangle = np.array([[200 if y > x else 10 for y in range(6)] for x in range(6)], dtype=np.uint8)
+    assert np.array_equal(group_contour_detection(triangle, 2), triangle)
+    levels = gen_gray_scale_picture(6, 3).astype(np.uint8)
+    assert np.array_equal(group_contour_detection(levels, 3), levels)
+
+
+def test_image_to_graph():
+    # each pixel is linked to the one below and the one on its right, None past the border
+    assert image_to_graph(np.zeros((2, 3))) == {(0, 0): [(1, 0), (0, 1)], (0, 1): [(1, 1), (0, 2)],
+                                                (0, 2): [(1, 2), None], (1, 0): [None, (1, 1)],
+                                                (1, 1): [None, (1, 2)], (1, 2): [None, None]}
+
+
 def test_simple_convnet():
     train, val, test = load_MINST(1000, 100, 10)
     model = simple_convnet()

@@ -55,8 +55,9 @@ def gaussian_derivative_edge_detector(image):
         image = np.asarray(image)
     gaussian_filter = gaussian_kernel_2D()
     # init derivative of gaussian filters
-    x_filter = scipy.signal.convolve2d(gaussian_filter, np.asarray([[1, -1]]), 'same')
-    y_filter = scipy.signal.convolve2d(gaussian_filter, np.asarray([[1], [-1]]), 'same')
+    # (in full, so that the filters sum to 0 and a uniform region gives no response)
+    x_filter = scipy.signal.convolve2d(gaussian_filter, np.asarray([[1, -1]]), 'full')
+    y_filter = scipy.signal.convolve2d(gaussian_filter, np.asarray([[1], [-1]]), 'full')
     # extract edges using convolution
     y_edges = scipy.signal.convolve2d(image, x_filter, 'same')
     x_edges = scipy.signal.convolve2d(image, y_filter, 'same')
@@ -198,7 +199,7 @@ def probability_contour_detection(image, discs, threshold=0):
                 disc1, disc2 = discs[d], discs[d + 1]
                 # crop the region of interest
                 region = image[x_i: x_i + step, y_i: y_i + step]
-                diff.append(np.sum(np.multiply(region, disc1)) - np.sum(np.multiply(region, disc2)))
+                diff.append(abs(np.sum(np.multiply(region, disc1)) - np.sum(np.multiply(region, disc2))))
             if max(diff) > threshold:
                 # change color of the center of region
                 res[x_i + step // 2, y_i + step // 2] = 255
@@ -212,7 +213,8 @@ def group_contour_detection(image, cluster_num=2):
     :param cluster_num: number of clusters in k-means
     """
     img = image
-    Z = np.float32(img)
+    # one sample per pixel, its features the channels (a single one for a gray image)
+    Z = np.float32(img.reshape(-1, img.shape[2] if img.ndim == 3 else 1))
     criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 10, 1.0)
     K = cluster_num
     # use kmeans in opencv-python
