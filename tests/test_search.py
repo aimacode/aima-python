@@ -76,6 +76,55 @@ def test_bidirectional_search():
     assert bidirectional_search(EightPuzzle((1, 2, 3, 4, 5, 6, 0, 7, 8))) == 2
 
 
+def test_bidirectional_breadth_first_search():
+    node = bidirectional_breadth_first_search(romania_problem)
+    assert node.path_states() == ['Arad', 'Sibiu', 'Fagaras', 'Bucharest']
+    assert node.path_cost == 450
+    # the joined path has as few steps as plain breadth-first search, from both ends
+    for start, goal in [('Zerind', 'Eforie'), ('Neamt', 'Timisoara'), ('Oradea', 'Mehadia')]:
+        problem = GraphProblem(start, goal, romania_map)
+        node = bidirectional_breadth_first_search(problem)
+        assert node.path_states()[0] == start and node.path_states()[-1] == goal
+        assert node.depth == breadth_first_graph_search(problem).depth
+    puzzle = EightPuzzle((1, 2, 3, 4, 5, 6, 0, 7, 8))
+    assert bidirectional_breadth_first_search(puzzle).solution() == ['RIGHT', 'RIGHT']
+    assert bidirectional_breadth_first_search(eight_puzzle).depth == breadth_first_graph_search(eight_puzzle).depth
+    assert bidirectional_breadth_first_search(GraphProblem('Arad', 'Arad', romania_map)).depth == 0
+    # no path between two components
+    assert bidirectional_breadth_first_search(GraphProblem('A', 'C', UndirectedGraph({'A': {'B': 1}, 'C': {'D': 1}}))) is None
+
+
+def test_greedy_best_first_graph_search():
+    # [Figure 3.17] with h = straight-line distance greedy search goes through Fagaras (cost 450, not optimal)
+    node = greedy_best_first_graph_search(romania_problem, romania_problem.h)
+    assert node.solution() == ['Sibiu', 'Fagaras', 'Bucharest']
+    assert node.path_cost == 450
+
+
+def test_problem():
+    problem = Problem('A', 'B')
+    assert problem.initial == 'A' and problem.goal_test('B') and not problem.goal_test('A')
+    assert Problem('A', ['B', 'C']).goal_test('C')
+    assert problem.path_cost(3, 'A', 'go', 'B') == 4
+    with pytest.raises(NotImplementedError):
+        problem.actions('A')
+    with pytest.raises(NotImplementedError):
+        problem.result('A', 'go')
+
+
+def test_node():
+    root = Node('Arad')
+    child = root.child_node(romania_problem, 'Sibiu')
+    grandchild = child.child_node(romania_problem, 'Fagaras')
+    assert (child.state, child.action, child.path_cost, child.depth) == ('Sibiu', 'Sibiu', 140, 1)
+    assert grandchild.path_cost == 239 and grandchild.depth == 2
+    assert grandchild.path() == [root, child, grandchild]
+    assert grandchild.solution() == ['Sibiu', 'Fagaras']
+    assert sorted(n.state for n in root.expand(romania_problem)) == ['Sibiu', 'Timisoara', 'Zerind']
+    # nodes with the same state are equal and hash alike
+    assert Node('Sibiu') == child and hash(Node('Sibiu')) == hash(child)
+
+
 def test_astar_search():
     assert astar_search(romania_problem).solution() == ['Sibiu', 'Rimnicu', 'Pitesti', 'Bucharest']
     assert astar_search(eight_puzzle).solution() == ['LEFT', 'LEFT', 'UP', 'RIGHT', 'RIGHT', 'DOWN', 'LEFT', 'UP',
