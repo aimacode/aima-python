@@ -507,3 +507,117 @@ def test_demodulation_and_paramodulation():
     kb = [expr('Equal(F(A), B)'), expr('P(F(A))')]
     assert not fol_resolution(kb, expr('P(B)'))
     assert fol_resolution(kb, expr('P(B)'), equality=True)
+
+
+def test_KB():
+    # the abstract KB leaves tell/ask_generator/retract to subclasses; ask is the first answer or False
+    with pytest.raises(NotImplementedError):
+        KB().tell(expr('P'))
+
+    class ListKB(KB):
+        def __init__(self, sentence=None):
+            self.facts = []
+            super().__init__(sentence)
+
+        def tell(self, sentence):
+            self.facts.append(sentence)
+
+        def ask_generator(self, query):
+            for fact in self.facts:
+                theta = unify(query, fact, {})
+                if theta is not None:
+                    yield theta
+
+    kb = ListKB(expr('Brother(Cain, Abel)'))
+    kb.tell(expr('Brother(Abel, Cain)'))
+    assert kb.ask(expr('Brother(x, Abel)')) == {x: expr('Cain')}
+    assert list(kb.ask_generator(expr('Brother(x, y)'))) == [{x: expr('Cain'), y: expr('Abel')},
+                                                              {x: expr('Abel'), y: expr('Cain')}]
+    assert kb.ask(expr('Sister(x, Abel)')) is False
+
+
+def test_KBAgentProgram():
+    # [Figure 7.1] tell the percept, ask for the action, tell the action taken
+    kb = FolKB([expr('Percept(Dirty, t) ==> ShouldDo(Suck, t)'), expr('Percept(Clean, t) ==> ShouldDo(Right, t)')])
+    program = KBAgentProgram(kb)
+    assert program(expr('Dirty'))[expr('action')] == expr('Suck')
+    assert program(expr('Clean'))[expr('action')] == expr('Right')
+    assert program(expr('Dirty'))[expr('action')] == expr('Suck')
+    assert kb.clauses[-6:] == [expr('Percept(Dirty, 0)'), expr('Did(Suck, 0)'), expr('Percept(Clean, 1)'),
+                               expr('Did(Right, 1)'), expr('Percept(Dirty, 2)'), expr('Did(Suck, 2)')]
+
+
+def test_unify_mm_numbers():
+    # numbers are constants: distinct ones do not unify (this used to raise AttributeError)
+    assert unify_mm(expr('P(0)'), expr('P(1)')) is None
+    assert unify_mm(expr('P(x, 1)'), expr('P(0, 1)')) == {x: 0}
+
+
+def test_MapColoringSAT():
+    neighbors = parse_neighbors('SA: WA NT Q NSW V; NT: WA Q; NSW: Q V; T: ')
+    model = dpll_satisfiable(australia_sat)
+    colour = {}
+    for region in neighbors:
+        chosen = [c for c in 'RGB' if model.get(expr(region + '_' + c))]
+        assert len(chosen) == 1  # exactly one colour per region
+        colour[region] = chosen[0]
+    assert all(colour[a] != colour[b] for a in neighbors for b in neighbors[a])
+    # a triangle cannot be coloured with two colours, but can with three
+    assert dpll_satisfiable(MapColoringSAT(list('RG'), 'A: B C; B: C; C: ')) is False
+    assert dpll_satisfiable(MapColoringSAT(list('RGB'), 'A: B C; B: C; C: '))
+
+
+def rename_skolem(clause, names):
+    """The clause with the Skolem functions renamed after names, for comparisons."""
+    if not isinstance(clause, Expr):
+        return clause
+    return Expr(names.get(clause.op, clause.op), *[rename_skolem(a, names) for a in clause.args])
+
+
+def test_fol_to_cnf():
+    # [Section 9.5.1] everyone who loves all animals is loved by someone
+    cnf = fol_to_cnf('ForAll(x, ForAll(y, Animal(y) ==> Loves(x, y)) ==> Exists(y, Loves(y, x)))')
+    clauses = conjuncts(cnf)
+    assert len(clauses) == 2
+    lits = [lit for c in clauses for lit in disjuncts(c)]
+    names = {first(lit for lit in lits if lit.op == 'Animal').args[0].op: 'F',
+             first(lit for lit in lits if lit.op == 'Loves').args[0].op: 'G'}
+    assert {canonical_clause(rename_skolem(c, names)) for c in clauses} == {
+        canonical_clause(expr('Animal(F(x)) | Loves(G(x), x)')),
+        canonical_clause(expr('~Loves(x, F(x)) | Loves(G(x), x)'))}
+    # an existential outside every universal becomes a Skolem constant
+    cnf = fol_to_cnf('Exists(x, Crown(x) & OnHead(x, John))')
+    crown = conjuncts(cnf)[0].args[0]
+    assert not crown.args and cnf == Expr('&', Expr('Crown', crown), Expr('OnHead', crown, expr('John')))
+    # ~ForAll becomes Exists: the negation of "all cats are animals" is a Skolemized counterexample
+    cnf = fol_to_cnf('~ForAll(x, Cat(x) ==> Animal(x))')
+    assert {lit.op for lit in conjuncts(cnf)} == {'Cat', '~'} and all(not variables(lit) for lit in conjuncts(cnf))
+    # [Section 9.5.3] the curiosity KB in first-order form, converted and proved by resolution
+    kb = [c for s in ['ForAll(x, ForAll(y, Animal(y) ==> Loves(x, y)) ==> Exists(y, Loves(y, x)))',
+                      'ForAll(x, Exists(z, Animal(z) & Kills(x, z)) ==> ForAll(y, ~Loves(y, x)))',
+                      'ForAll(x, Animal(x) ==> Loves(Jack, x))', 'Kills(Jack, Tuna) | Kills(Curiosity, Tuna)',
+                      'Cat(Tuna)', 'ForAll(x, Cat(x) ==> Animal(x))']
+          for c in conjuncts(fol_to_cnf(s))]
+    assert len(kb) == 7
+    assert fol_resolution(kb, expr('Kills(Curiosity, Tuna)'))
+
+
+def test_subsumption():
+    # [Section 9.5.6] P(x) subsumes P(A) and P(A) | Q(B), not the other way round
+    assert subsumes(expr('P(x)'), expr('P(A)'))
+    assert subsumes(expr('P(x)'), expr('P(A) | Q(B)'))
+    assert not subsumes(expr('P(A)'), expr('P(x)'))
+    assert subsumes(expr('P(x) | Q(x)'), expr('P(A) | Q(A) | R(B)'))
+    assert not subsumes(expr('P(x) | Q(x)'), expr('P(A) | Q(B)'))
+    assert not subsumes(expr('P(x)'), expr('~P(A)'))
+    # resolution with subsumption still proves (and fails to prove) the same queries
+    cat = [expr(s) for s in ['Animal(F(x)) | Loves(G(x), x)', '~Loves(x, F(x)) | Loves(G(x), x)',
+                             '~Loves(y, x) | ~Animal(z) | ~Kills(x, z)', '~Animal(x) | Loves(Jack, x)',
+                             'Kills(Jack, Tuna) | Kills(Curiosity, Tuna)', 'Cat(Tuna)', '~Cat(x) | Animal(x)']]
+    assert fol_resolution(cat, expr('Kills(Curiosity, Tuna)'), subsumption=True)
+    west = [expr(s) for s in ['~American(x) | ~Weapon(y) | ~Sells(x, y, z) | ~Hostile(z) | Criminal(x)',
+                              '~Missile(x) | ~Owns(Nono, x) | Sells(West, x, Nono)', '~Enemy(x, America) | Hostile(x)',
+                              '~Missile(x) | Weapon(x)', 'Owns(Nono, M1)', 'Missile(M1)', 'American(West)',
+                              'Enemy(Nono, America)']]
+    assert fol_resolution(west, expr('Criminal(x)'), subsumption=True)
+    assert not fol_resolution(west, expr('Criminal(Nono)'), subsumption=True)
