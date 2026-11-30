@@ -653,3 +653,119 @@ def test_insurance_bayes_net():
 
 if __name__ == '__main__':
     pytest.main()
+
+
+def test_DTAgentProgram():
+    # [Figure 13.1] the agent updates its belief state with its last action and the
+    # percept, then takes the action of maximum expected utility
+
+    class Umbrella:
+        def __init__(self):
+            self.history = []
+            self.p_rain = 0.5
+
+        def observe(self, action, percept):
+            self.history.append((action, percept))
+            self.p_rain = 0.9 if percept == 'cloudy' else 0.1
+
+        def actions(self):
+            return ['take', 'leave']
+
+        def expected_outcome_utility(self, action):
+            return 0.8 if action == 'take' else self.p_rain * 0 + (1 - self.p_rain) * 1
+
+    belief = Umbrella()
+    program = DTAgentProgram(belief)
+    assert program('cloudy') == 'take'
+    assert program('sunny') == 'leave'
+    assert belief.history == [(None, 'cloudy'), ('take', 'sunny')]
+
+
+def test_bayes_net():
+    net = BayesNet([('Rain', '', 0.2), ('Sprinkler', 'Rain', {T: 0.01, F: 0.4}),
+                    ('WetGrass', 'Sprinkler Rain', {(T, T): 0.99, (T, F): 0.9, (F, T): 0.8, (F, F): 0.0})])
+    assert net.variables == ['Rain', 'Sprinkler', 'WetGrass']
+    assert [n.variable for n in net.variable_node('Rain').children] == ['Sprinkler', 'WetGrass']
+    assert net.variable_values('Rain') == [True, False]
+    with pytest.raises(Exception):
+        net.variable_node('Cloudy')
+    with pytest.raises(AssertionError):
+        net.add(('Mud', 'Cloudy', {T: 0.5, F: 0.1}))  # parents must come first
+    # P(Rain | WetGrass) = 0.16038 / 0.44838 by hand
+    assert enumeration_ask('Rain', {'WetGrass': T}, net)[T] == pytest.approx(0.16038 / 0.44838)
+
+
+def test_continuous_bayes_node():
+    # [Section 13.2.3] Cost depends linearly on Harvest, with an intercept set by Subsidy;
+    # Buys depends on Cost through a soft threshold around mu
+    cost = ContinuousBayesNode('Cost', 'Subsidy', 'Harvest',
+                               {True: {'a': {'Harvest': -0.5}, 'b': 5, 'sigma': 1},
+                                False: {'a': {'Harvest': -0.5}, 'b': 10, 'sigma': 1}}, 'c')
+    assert cost.parents == ['Subsidy', 'Harvest']
+    # the density peaks at the mean -0.5 * 2 + 5 = 4 and is 1 / sqrt(2 pi) there
+    assert cost.continuous_p(4, {'Harvest': 2}, {'Subsidy': True}) == pytest.approx(1 / math.sqrt(2 * math.pi))
+    assert cost.continuous_p(4, {'Harvest': 2}, {'Subsidy': False}) < 1e-5
+    grid = [c / 100 for c in range(-200, 1200)]
+    assert sum(cost.continuous_p(c, {'Harvest': 2}, {'Subsidy': True}) for c in grid) / 100 == pytest.approx(1, abs=1e-3)
+    buys = ContinuousBayesNode('Buys', '', 'Cost', {(): {'mu': 6, 'sigma': 1}}, 'd')
+    assert buys.continuous_p(True, {'Cost': 6}, {}) == pytest.approx(0.5)
+    assert buys.continuous_p(True, {'Cost': 3}, {}) > 0.9 > 0.1 > buys.continuous_p(True, {'Cost': 9}, {})
+    assert buys.continuous_p(True, {'Cost': 7}, {}) + buys.continuous_p(False, {'Cost': 7}, {}) == pytest.approx(1)
+
+
+class OilNetwork(DecisionNetwork):
+    """Drill (+10 with oil, -10 without) or not (0); P(oil) = 0.5 unless observed."""
+
+    def __init__(self):
+        super().__init__('drill', self.oil_given)
+        self.add(('Oil', '', 0.5))
+        self.add(('Survey', '', 0.5))
+
+    @staticmethod
+    def oil_given(variable, evidence, net):
+        p = 1.0 if True in evidence else 0.0 if False in evidence else 0.5
+        return ProbDist('Oil', {True: p, False: 1 - p})
+
+    def get_utility(self, action, oil):
+        return 10 if oil else -10
+
+    def get_expected_utility(self, action, evidence):
+        """The utility of the best action, drilling or not."""
+        return max(super().get_expected_utility(action, evidence), 0)
+
+
+def test_decision_network():
+    net = OilNetwork()
+    assert net.best_action() == 'drill'
+    assert net.get_expected_utility('drill', []) == 0
+    assert DecisionNetwork.get_expected_utility(net, 'drill', []) == 0
+    assert DecisionNetwork.get_expected_utility(net, 'drill', [True]) == 10
+    with pytest.raises(NotImplementedError):
+        DecisionNetwork('drill', None).get_utility('drill', True)
+
+
+def test_information_gathering_agent():
+    # [Figure 16.9] knowing whether there is oil is worth 0.5 * 10 + 0.5 * 0 - 0 = 5
+
+    class Prospector(InformationGatheringAgent):
+        costs = {'Oil': 4, 'Survey': 2}
+
+        def integrate_percept(self, percept):
+            return percept
+
+        def cost(self, var):
+            return self.costs[var.variable]
+
+        def request(self, variable):
+            return 'ask ' + variable.variable
+
+    agent = Prospector(OilNetwork(), OilNetwork.oil_given)
+    assert agent.vpi(agent.variables[0]) == pytest.approx(5)
+    assert agent.vpi_cost_ratio(agent.variables) == pytest.approx([1.25, 2.5])
+    # the observation of best value/cost ratio is requested while it is worth its cost
+    assert agent.execute([]) == 'ask Survey'
+    Prospector.costs = {'Oil': 8, 'Survey': 6}
+    assert agent.execute([]) == 'drill'
+    # once the answer is known, more information is worth nothing
+    Prospector.costs = {'Oil': 1, 'Survey': 1}
+    assert agent.execute([True]) == 'drill' and agent.vpi(agent.variables[0]) == 0
