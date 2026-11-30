@@ -766,6 +766,14 @@ def test_find_reachable_set():
     assert (reachable_set[1] == [[expr('A'), expr('NotB')], [expr('NotB')], [expr('B'), expr('A')], [expr('B')]])
 
 
+def test_find_reachable_set_applies_each_step_once():
+    # step 1 applies only the first action: drive must not also be applied from home
+    plan = AngelicNode(prob_1.initial, None, [taxi_SFO, drive_SFOLongTermParking])
+    reachable_set = RealWorldPlanningProblem.reach_opt(prob_1.initial, plan)
+    assert len(reachable_set[1]) == 1 and expr('At(SFO)') in reachable_set[1][0]
+    assert reachable_set[2] == []  # drive needs At(Home), which the taxi has left
+
+
 def test_intersects_goal():
     problem_1 = RealWorldPlanningProblem('At(SFO)', 'At(SFO)', [])
     problem_2 = RealWorldPlanningProblem('At(Home) & Have(Cash) & Have(Car) ', 'At(SFO) & Have(Cash)', [])

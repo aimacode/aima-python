@@ -2145,11 +2145,14 @@ class RealWorldPlanningProblem(PlanningProblem):
                 hla, index = RealWorldPlanningProblem.find_hla(plan, hierarchy)
                 prefix = plan.action[:index]
                 suffix = plan.action[index + 1:]
+                # the pessimistic description keeps its own prefix and suffix
+                pes = plan.action_pes if plan.action_pes is not None else plan.action
+                prefix_pes, suffix_pes = pes[:index], pes[index + 1:]
                 outcome = RealWorldPlanningProblem(
                     RealWorldPlanningProblem.result(self.initial, prefix), self.goals, self.actions)
                 for sequence in RealWorldPlanningProblem.refinements(hla, hierarchy):  # find refinements
                     frontier.append(
-                        AngelicNode(outcome.initial, plan, prefix + sequence + suffix, prefix + sequence + suffix))
+                        AngelicNode(outcome.initial, plan, prefix + sequence + suffix, prefix_pes + sequence + suffix_pes))
 
     def intersects_goal(self, reachable_set):
         """
@@ -2195,7 +2198,7 @@ class RealWorldPlanningProblem(PlanningProblem):
             if type(action_description[i]) is AngelicHLA:
                 possible_actions = action_description[i].angelic_action()
             else:
-                possible_actions = action_description
+                possible_actions = [action_description[i]]
             for action in possible_actions:
                 for state in reachable_set[i]:
                     if action.check_precond(state, action.args):
