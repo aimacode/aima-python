@@ -3,6 +3,8 @@ name: docs
 on:
   push:
     branches: [master]
+  pull_request:
+    branches: [master]
 
 # allow the workflow to publish to GitHub Pages
 permissions:
@@ -11,7 +13,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
@@ -43,6 +45,7 @@ jobs:
           path: docs/_build/html
 
   deploy:
+    if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
     environment:
