@@ -142,6 +142,8 @@ def NaiveBayesContinuous(dataset):
 
     target_vals = dataset.values[dataset.target]
     target_dist = CountingProbDist(target_vals)
+    for example in dataset.examples:
+        target_dist.add(example[dataset.target])
 
     def predict(example):
         """Predict the target value for example. Consider each possible value,
