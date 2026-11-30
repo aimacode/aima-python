@@ -307,8 +307,8 @@ class BatchNormalizationLayer(Layer):
     def __init__(self, size, eps=0.001):
         super().__init__(size)
         self.eps = eps
-        # self.weights = [beta, gamma]
-        self.weights = [0, 0]
+        # self.weights = [gamma, beta]: scale and shift of the normalized inputs
+        self.weights = [1, 0]
         self.inputs = None
 
     def forward(self, inputs):

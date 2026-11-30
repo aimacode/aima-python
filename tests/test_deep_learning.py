@@ -53,6 +53,33 @@ def test_perceptron():
     assert err_ratio(pl_adam, iris) < 0.2
 
 
+def test_conv_layer_1d():
+    layer = ConvLayer1D(size=2, kernel_size=3)
+    # the default kernel is a narrow gaussian, peaked at its centre
+    assert np.argmax(layer.nodes[0].weights) == 1
+    # with kernel [1, 0, -1] each output is x[i + 1] - x[i - 1] (zero padding at the ends)
+    for node in layer.nodes:
+        node.weights = [1, 0, -1]
+    out = layer.forward([[1, 2, 3, 4, 5], [0, 0, 1, 0, 0]])
+    assert list(out[0]) == [2, 2, 2, 2, -4] and list(out[1]) == [0, 1, 0, -1, 0]
+    assert list(layer.nodes[1].value) == [0, 1, 0, -1, 0]
+
+
+def test_max_pooling_layer_1d():
+    layer = MaxPoolingLayer1D(size=2, kernel_size=3)
+    assert layer.forward([[1, 3, 2, 5, 4], [0, -1, -2, -3, -4]]) == [[3, 5, 5], [0, -1, -2]]
+
+
+def test_batch_normalization_layer():
+    layer = BatchNormalizationLayer(3)
+    # by default the inputs are normalized to mean 0 and (sample) standard deviation 1
+    out = layer.forward([1, 2, 3])
+    assert np.allclose(out, [[-1 / np.sqrt(1.001)], [0], [1 / np.sqrt(1.001)]])
+    # then scaled by gamma and shifted by beta
+    layer.weights = [2, 5]
+    assert np.allclose(layer.forward([1, 2, 3]), [[5 - 2 / np.sqrt(1.001)], [5], [5 + 2 / np.sqrt(1.001)]])
+
+
 def test_rnn():
     data = imdb.load_data(num_words=5000)
 
