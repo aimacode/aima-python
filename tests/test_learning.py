@@ -233,5 +233,103 @@ def test_cross_validation():
     assert err_val >= err_train  # validation error should not beat training error
 
 
+def test_restaurant_dataset():
+    # [Figure 18.3] 12 examples, 6 positive, over 10 attributes
+    restaurant = RestaurantDataSet()
+    assert len(restaurant.examples) == 12 and len(restaurant.inputs) == 10
+    assert restaurant.attr_names[restaurant.target] == 'Wait'
+    assert sum(e[restaurant.target] == 'Yes' for e in restaurant.examples) == 6
+    # the learned tree tests Patrons first [Figure 18.6] and fits every example
+    tree = DecisionTreeLearner(restaurant)
+    assert tree.attr_name == 'Patrons' and err_ratio(tree, restaurant) == 0
+
+
+def lookup_learner(dataset, size):
+    """Memorize the majority target of each combination of the first size inputs."""
+    table = defaultdict(list)
+    for e in dataset.examples:
+        table[tuple(e[:size])].append(e[dataset.target])
+    default = mode(e[dataset.target] for e in dataset.examples)
+    return lambda e: mode(table[tuple(e[:size])]) if tuple(e[:size]) in table else default
+
+
+def test_cross_validation_wrapper():
+    # the target is the XOR of the first two inputs: one input is not enough, two are
+    random.seed("aima-python")
+    examples = [list(bits) + [bits[0] ^ bits[1]] for bits in itertools.product((0, 1), repeat=5)] * 3
+    xor = DataSet(examples=examples, attrs=list(range(6)), target=5, inputs=list(range(5)))
+    assert cross_validation(lookup_learner, xor, 1, k=5)[1] > 0.3
+    assert cross_validation(lookup_learner, xor, 2, k=5) == (0, 0)
+    assert cross_validation(lookup_learner, xor, 2, k=5, trials=3) == (0, 0)
+    h = cross_validation_wrapper(lookup_learner, xor, k=5)
+    assert err_ratio(h, xor) == 0
+
+
+def test_learning_curve():
+    random.seed("aima-python")
+    data = DataSet(examples=[[a, b, a] for a in (0, 1) for b in range(5)] * 4, attrs=[0, 1, 2], target=2,
+                   inputs=[0, 1])
+    curve = learning_curve(DecisionTreeLearner, data, trials=5, sizes=[1, 20])
+    assert [size for size, _ in curve] == [1, 20]
+    # one example says nothing about the other value; twenty are enough to learn the target
+    assert curve[0][1] < 0.75 and curve[1][1] == 1
+    assert data.examples == [[a, b, a] for a in (0, 1) for b in range(5)] * 4  # left as it was
+    # the baseline does not improve with more data
+    assert learning_curve(PluralityLearner, data, trials=5, sizes=[20])[0][1] < 0.75
+
+
+def test_ensemble_learner():
+    def constant(value):
+        return lambda dataset: (lambda example: value)
+
+    assert EnsembleLearner([constant('yes'), constant('no'), constant('yes')])(None)([0]) == 'yes'
+    # the majority of three learners corrects the plurality baseline on iris
+    iris = DataSet(name='iris')
+    vote = EnsembleLearner([DecisionTreeLearner, NearestNeighborLearner, PluralityLearner])(iris)
+    assert err_ratio(vote, iris) < 0.1
+
+
+def test_weighted_majority():
+    def constant(value):
+        return lambda example: value
+
+    predictors = [constant('a'), constant('b'), constant('b')]
+    assert weighted_majority(predictors, [1, 0.6, 0.6])([0]) == 'b'
+    assert weighted_majority(predictors, [2, 0.6, 0.6])([0]) == 'a'
+
+
+def test_svr():
+    # every training point lies within the epsilon-tube, the flattest line in it
+    # being 1.95 x + 1.1, touching the tube at both ends
+    X = np.linspace(0, 4, 9).reshape(-1, 1)
+    y = 2 * X[:, 0] + 1
+    svr = SVR(C=100, epsilon=0.1).fit(X, y)
+    assert np.all(np.abs(svr.predict(X) - y) <= 0.1 + 1e-4)
+    assert svr.w[0] == pytest.approx(1.95, abs=1e-4) and svr.b == pytest.approx(1.1, abs=1e-4)
+    # with an RBF kernel it fits a sine within the tube as well
+    svr = SVR(kernel=rbf_kernel, C=100, epsilon=0.1).fit(X, np.sin(X[:, 0]))
+    assert np.all(np.abs(svr.predict(X) - np.sin(X[:, 0])) <= 0.1 + 1e-4)
+
+
+def test_back_propagation_learner():
+    # [Figure 18.23] learn OR with one hidden layer, one output unit per class
+    random.seed("aima-python")
+    data = DataSet(examples=[[0, 0, 0], [0, 1, 1], [1, 0, 1], [1, 1, 1]], attrs=[0, 1, 2], target=2, inputs=[0, 1])
+    net = BackPropagationLearner(data, network(2, [3], 2), learning_rate=0.5, epochs=1000)
+
+    def forward(x):
+        for v, n in zip(x, net[0]):
+            n.value = v
+        for layer in net[1:]:
+            for node in layer:
+                node.value = node.activation(dot_product([n.value for n in node.inputs], node.weights))
+        return [n.value for n in net[-1]]
+
+    for example in data.examples:
+        out = forward(example[:2])
+        assert find_max_node(net[-1]) == example[2]
+        assert abs(out[example[2]] - 1) < 0.5 and out[1 - example[2]] < 0.5
+
+
 if __name__ == "__main__":
     pytest.main()

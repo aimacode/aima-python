@@ -259,26 +259,21 @@ def train_test_split(dataset, start=None, end=None, test_split=None):
 def cross_validation_wrapper(learner, dataset, k=10, trials=1):
     """
     [Figure 18.8]
-    Return the optimal value of size having minimum error on validation set.
+    Return the hypothesis learner(dataset, best_size), where best_size is the
+    size with minimum validation error, once the training error has converged.
     errT: a training error array, indexed by size
     errV: a validation error array, indexed by size
     """
-    errs = []
+    errT, errV = [], []
     size = 1
     while True:
-        errT, errV = cross_validation(learner, dataset, size, k, trials)
-        # check for convergence provided err_val is not empty
-        if errT and not np.isclose(errT[-1], errT, rtol=1e-6):
-            best_size = 0
-            min_val = np.inf
-            i = 0
-            while i < size:
-                if errs[i] < min_val:
-                    min_val = errs[i]
-                    best_size = i
-                i += 1
+        err_train, err_val = cross_validation(learner, dataset, size, k, trials)
+        errT.append(err_train)
+        errV.append(err_val)
+        # the training error has converged when the last size did not change it
+        if len(errT) > 1 and np.isclose(errT[-1], errT[-2], rtol=1e-6):
+            best_size = 1 + min(range(len(errV)), key=errV.__getitem__)
             return learner(dataset, best_size)
-        errs.append(errV)
         size += 1
 
 
@@ -294,7 +289,7 @@ def cross_validation(learner, dataset, size=None, k=10, trials=1):
         trial_errT = 0
         trial_errV = 0
         for t in range(trials):
-            errT, errV = cross_validation(learner, dataset, size, k, trials)
+            errT, errV = cross_validation(learner, dataset, size, k)
             trial_errT += errT
             trial_errV += errV
         return trial_errT / trials, trial_errV / trials
@@ -323,14 +318,19 @@ def leave_one_out(learner, dataset, size=None):
 
 
 def learning_curve(learner, dataset, trials=10, sizes=None):
-    """Return a list of (training-set size, mean accuracy) pairs, obtained by
-    repeatedly cross-validating the learner on training sets of each given size."""
+    """Return a list of (training-set size, mean accuracy) pairs: for each size,
+    the learner is trained on that many random examples and scored on the
+    others, averaging over the given number of trials."""
     if sizes is None:
         sizes = list(range(2, len(dataset.examples) - trials, 2))
 
     def score(learner, size):
-        random.shuffle(dataset.examples)
-        return cross_validation(learner, dataset, size, trials)
+        examples = dataset.examples
+        shuffled = random.sample(examples, len(examples))
+        dataset.examples = shuffled[:size]
+        h = learner(dataset)
+        dataset.examples = examples
+        return 1 - err_ratio(h, dataset, shuffled[size:])
 
     return [(size, mean([score(learner, size) for _ in range(trials)])) for size in sizes]
 
@@ -954,10 +954,13 @@ class SVR:
         if self.kernel == linear_kernel:
             self.w = np.dot(self.alphas_p - self.alphas_n, self.sv)
 
+        # a support vector lies on the border of the epsilon-tube: above it
+        # (y - f(x) = epsilon) when alpha_p > alpha_n, below it otherwise
+        self.b = 0.0
         for n in range(len(self.alphas_p)):
             self.b += sv_y[n]
             self.b -= np.sum((self.alphas_p - self.alphas_n) * self.K[self.sv_idx[n], sv])
-        self.b -= self.epsilon
+            self.b -= self.epsilon if self.alphas_p[n] > self.alphas_n[n] else -self.epsilon
         self.b /= len(self.alphas_p)
 
         return self
