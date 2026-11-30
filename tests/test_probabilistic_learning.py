@@ -34,5 +34,18 @@ def test_naive_bayes():
     assert nbs('ccbcc') == 'Third'
 
 
+def test_naive_bayes_continuous():
+    # class A: 18 examples at -1 and 1 (mean 0); class B: 2 examples at 1 and 3 (mean 2)
+    data = DataSet(examples=[[-1, 'A'], [1, 'A']] * 9 + [[1, 'B'], [3, 'B']], attrs=[0, 1], target=1, inputs=[0])
+    means, deviations = data.find_means_and_deviations()
+    assert means['A'][0] == 0 and means['B'][0] == 2
+    nb = NaiveBayesContinuous(data)
+    assert nb([-0.5]) == 'A' and nb([3.5]) == 'B'
+    # at 1.2 the density of B is the larger one (0.60 against 0.49), but A is 9 times more
+    # frequent: the prior decides for A
+    assert gaussian(2, deviations['B'][0], 1.2) > gaussian(0, deviations['A'][0], 1.2)
+    assert nb([1.2]) == 'A'
+
+
 if __name__ == "__main__":
     pytest.main()
