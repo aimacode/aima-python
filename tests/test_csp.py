@@ -222,6 +222,39 @@ def test_AC3():
     assert AC3(csp, removals=removals)[0]
 
 
+def test_arc_heuristics():
+    csp = CSP(variables=None, domains={'A': [1, 2, 3], 'B': [1], 'C': [1, 2]},
+              neighbors=parse_neighbors('A: B C; B: C'), constraints=different_values_constraint)
+    csp.support_pruning()
+    arcs = {('A', 'B'), ('B', 'C'), ('C', 'A')}
+    assert no_arc_heuristic(csp, arcs) is arcs
+    # dom/j: the arc whose second variable has the smallest domain is popped first
+    queue = dom_j_up(csp, arcs)
+    assert [queue.pop() for _ in range(3)] == [('A', 'B'), ('B', 'C'), ('C', 'A')]
+    # the ordering changes the work AC3 does, not the result
+    for heuristic in (no_arc_heuristic, dom_j_up):
+        csp = MapColoringCSP(list('RGB'), 'SA: WA NT Q NSW V; NT: WA Q; NSW: Q V; T: ')
+        removals = csp.suppose('WA', 'R') + csp.suppose('NT', 'G')
+        assert AC3(csp, removals=removals, arc_heuristic=heuristic)[0]
+        assert csp.infer_assignment() == {'WA': 'R', 'NT': 'G', 'SA': 'B', 'Q': 'R', 'NSW': 'G', 'V': 'R'}
+
+
+def test_gac_heuristics():
+    unary = Constraint(('a',), is_constraint(1))
+    binary = Constraint(('a', 'b'), lambda a, b: a < b)
+    ternary = Constraint(('a', 'b', 'c'), lambda a, b, c: a + b == c)
+    to_do = {('a', ternary), ('b', binary), ('a', unary)}
+    assert no_heuristic(to_do) is to_do
+    # the pair whose constraint has the smallest scope is popped first
+    queue = sat_up(to_do)
+    assert [queue.pop()[1] for _ in range(3)] == [unary, binary, ternary]
+    # both orderings reach the same arc-consistent domains
+    csp = NaryCSP({'a': {1, 2, 3}, 'b': {1, 2, 3}, 'c': {1, 2, 3}}, [binary, ternary])
+    for heuristic in (no_heuristic, sat_up):
+        consistent, domains, _ = ACSolver(csp).GAC(arc_heuristic=heuristic)
+        assert consistent and domains == {'a': {1}, 'b': {2}, 'c': {3}}
+
+
 def test_AC3b():
     neighbors = parse_neighbors('A: B; B: ')
     domains = {'A': [0, 1, 2, 3, 4], 'B': [0, 1, 2, 3, 4]}
