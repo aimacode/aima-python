@@ -164,6 +164,80 @@ class PassiveADPAgent:
         return percept
 
 
+class ExploratoryADPAgent:
+    """
+    [Section 22.3.1]
+    An active ADP agent with an exploration function: it learns the transition
+    model from the outcomes it observes, as the passive ADP agent does, and keeps
+    optimistic utilities ``U+(s) = R(s) + gamma * max_a f(sum_s1 P(s1 | s, a) U+(s1), N(s, a))``,
+    where the exploration function f returns Rplus until the action has been tried
+    Ne times in the state. It always takes the action that maximizes f, so it
+    explores the actions it has not tried enough and then exploits the model.
+    The utilities are updated by k sweeps of value iteration after every step.
+    """
+
+    def __init__(self, mdp, Ne, Rplus, k=20):
+        self.mdp = PassiveADPAgent.ModelMDP(mdp.init, mdp.actlist, mdp.terminals, mdp.gamma, mdp.states)
+        self.Ne = Ne  # number of tries before an action is trusted
+        self.Rplus = Rplus  # optimistic estimate of the best possible utility
+        self.k = k
+        self.U = {}
+        self.Nsa = defaultdict(int)
+        self.Ns1_sa = defaultdict(int)
+        self.s = None
+        self.a = None
+        self.visited = set()
+
+    def f(self, u, n):
+        """Exploration function: Rplus until the action has been tried Ne times."""
+        return self.Rplus if n < self.Ne else u
+
+    def actions_in_state(self, state):
+        """Return the actions possible in the given state."""
+        return [None] if state in self.mdp.terminals else self.mdp.actlist
+
+    def expected_utility(self, s, a):
+        """The expected utility of doing a in s under the learned model."""
+        return sum(p * self.U.get(s1, self.Rplus) for (p, s1) in self.mdp.T(s, a))
+
+    def optimistic_value_iteration(self):
+        """Update U+ by k sweeps of value iteration over the visited states."""
+        R, gamma = self.mdp.reward, self.mdp.gamma
+        for _ in range(self.k):
+            for s in self.visited:
+                if s in self.mdp.terminals:
+                    self.U[s] = R[s]
+                else:
+                    self.U[s] = R[s] + gamma * max(self.f(self.expected_utility(s, a), self.Nsa[(s, a)])
+                                                   for a in self.actions_in_state(s))
+
+    def __call__(self, percept):
+        s1, r1 = self.update_state(percept)
+        P, s, a = self.mdp.P, self.s, self.a
+        if s1 not in self.visited:
+            self.mdp.reward[s1] = r1
+            self.visited.add(s1)
+        if s is not None:
+            self.Nsa[(s, a)] += 1
+            self.Ns1_sa[(s1, s, a)] += 1
+            for (t, state, act), freq in list(self.Ns1_sa.items()):
+                if (state, act) == (s, a) and freq != 0:
+                    P[(s, a)][t] = freq / self.Nsa[(s, a)]
+        self.optimistic_value_iteration()
+        if s1 in self.mdp.terminals:
+            self.s = self.a = None
+        else:
+            self.s = s1
+            self.a = max(self.actions_in_state(s1),
+                         key=lambda a1: self.f(self.expected_utility(s1, a1), self.Nsa[(s1, a1)]))
+        return self.a
+
+    def update_state(self, percept):
+        """To be overridden in most cases. The default case
+        assumes the percept to be of type (state, reward)."""
+        return percept
+
+
 class PassiveTDAgent:
     """
     [Figure 21.4]
