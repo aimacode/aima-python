@@ -410,16 +410,15 @@ class POMDP(MDP):
         return mapping
 
     def max_difference(self, U1, U2):
-        """Find maximum difference between two utility mappings"""
+        """MAX-DIFFERENCE(U, U') of [Figure 17.16]: the largest difference, over
+        the belief states, between the two utility functions, each the maximum
+        over its plans of alpha . b. Like remove_dominated_plans_fast, it is for
+        two-state POMDPs and samples the beliefs (1 - x, x) at 101 points."""
 
-        for k, v in U1.items():
-            sum1 = 0
-            for element in U1[k]:
-                sum1 += sum(element)
-            sum2 = 0
-            for element in U2[k]:
-                sum2 += sum(element)
-        return abs(sum1 - sum2)
+        def utility(U, b):
+            return max(np.dot(alpha, b) for plans in U.values() for alpha in plans)
+
+        return max(abs(utility(U1, (1 - x, x)) - utility(U2, (1 - x, x))) for x in np.linspace(0, 1, 101))
 
 
 class Matrix:
@@ -473,7 +472,9 @@ class Matrix:
 
 
 def pomdp_value_iteration(pomdp, epsilon=0.1):
-    """Solving a POMDP by value iteration."""
+    """[Figure 17.16] Solving a POMDP by value iteration. The plans are combined
+    for two observations and pruned on the belief line of two states, so the
+    function handles two-state POMDPs, like the example of the book."""
 
     U = {'': [[0] * len(pomdp.states)]}
     count = 0
