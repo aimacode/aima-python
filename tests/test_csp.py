@@ -210,7 +210,7 @@ def test_AC3():
     removals = []
     csp = CSP(variables=None, domains=domains, neighbors=neighbors, constraints=constraints)
 
-    assert AC3(csp, removals=removals)
+    assert AC3(csp, removals=removals)[0]
     assert (removals == [('A', 1), ('A', 3), ('B', 1), ('B', 3)] or
             removals == [('B', 1), ('B', 3), ('A', 1), ('A', 3)])
 
@@ -219,7 +219,7 @@ def test_AC3():
     removals = []
     csp = CSP(variables=None, domains=domains, neighbors=neighbors, constraints=constraints)
 
-    assert AC3(csp, removals=removals)
+    assert AC3(csp, removals=removals)[0]
 
 
 def test_AC3b():
@@ -237,7 +237,7 @@ def test_AC3b():
     removals = []
     csp = CSP(variables=None, domains=domains, neighbors=neighbors, constraints=constraints)
 
-    assert AC3b(csp, removals=removals)
+    assert AC3b(csp, removals=removals)[0]
     assert (removals == [('A', 1), ('A', 3), ('B', 1), ('B', 3)] or
             removals == [('B', 1), ('B', 3), ('A', 1), ('A', 3)])
 
@@ -246,7 +246,7 @@ def test_AC3b():
     removals = []
     csp = CSP(variables=None, domains=domains, neighbors=neighbors, constraints=constraints)
 
-    assert AC3b(csp, removals=removals)
+    assert AC3b(csp, removals=removals)[0]
 
 
 def test_AC4():
@@ -264,7 +264,7 @@ def test_AC4():
     removals = []
     csp = CSP(variables=None, domains=domains, neighbors=neighbors, constraints=constraints)
 
-    assert AC4(csp, removals=removals)
+    assert AC4(csp, removals=removals)[0]
     assert (removals == [('A', 1), ('A', 3), ('B', 1), ('B', 3)] or
             removals == [('B', 1), ('B', 3), ('A', 1), ('A', 3)])
 
@@ -273,7 +273,7 @@ def test_AC4():
     removals = []
     csp = CSP(variables=None, domains=domains, neighbors=neighbors, constraints=constraints)
 
-    assert AC4(csp, removals=removals)
+    assert AC4(csp, removals=removals)[0]
 
 
 def test_first_unassigned_variable():
@@ -668,13 +668,19 @@ def test_mac():
     assignment = {'A': 1}
 
     csp = CSP(variables=None, domains=domains, neighbors=neighbors, constraints=constraints)
-    consistency, _ = mac(csp, var, value, assignment, None)
-    assert not consistency
+    assert mac(csp, var, value, assignment, None) is False
 
     constraints = lambda X, x, Y, y: x % 2 != 0 and (x + y) == 6 and y % 2 != 0
     csp = CSP(variables=None, domains=domains, neighbors=neighbors, constraints=constraints)
-    _, consistency = mac(csp, var, value, assignment, None)
-    assert consistency
+    assert mac(csp, var, value, assignment, None) is True
+
+    # a triangle cannot be colored with 2 colors: once A is red, B and C are both left
+    # with green only, and MAC must see the wiped-out domain instead of searching on
+    triangle = MapColoringCSP(list('RG'), 'A: B C; B: C')
+    triangle.support_pruning()
+    removals = triangle.suppose('A', 'R')
+    assert mac(triangle, 'A', 'R', {'A': 'R'}, removals) is False
+    assert backtracking_search(MapColoringCSP(list('RG'), 'A: B C; B: C'), inference=mac) is None
 
 
 def test_queen_constraint():

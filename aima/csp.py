@@ -439,8 +439,9 @@ def forward_checking(csp, var, value, assignment, removals):
 
 
 def mac(csp, var, value, assignment, removals, constraint_propagation=AC3b):
-    """Maintain arc consistency."""
-    return constraint_propagation(csp, {(X, var) for X in csp.neighbors[var]}, removals)
+    """Maintain arc consistency: False if propagating var=value wipes out a domain."""
+    consistent, _ = constraint_propagation(csp, {(X, var) for X in csp.neighbors[var]}, removals)
+    return consistent
 
 
 # The search, proper
