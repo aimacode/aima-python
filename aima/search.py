@@ -363,6 +363,50 @@ def iterative_deepening_search(problem):
             return result
 
 
+def bidirectional_breadth_first_search(problem):
+    """[Section 3.4.5] Uninformed bidirectional search: two breadth-first
+    searches, one forward from problem.initial and one backward from the single
+    state problem.goal, expanding in turn a whole level of the smaller frontier
+    until a generated state has been reached by the other search. The actions
+    must be reversible (the predecessors of a state are found with
+    problem.actions and problem.result), as on an undirected graph or the
+    8-puzzle. Returns the goal Node of a path with the fewest steps, or None."""
+
+    def join(forward, backward):
+        """The forward node extended along the states of the backward path."""
+        node = forward
+        for state in [n.state for n in reversed(backward.path()[:-1])]:
+            action = first(a for a in problem.actions(node.state) if problem.result(node.state, a) == state)
+            node = node.child_node(problem, action)
+        return node
+
+    if problem.goal_test(problem.initial):
+        return Node(problem.initial)
+    reached_f, reached_b = {problem.initial: Node(problem.initial)}, {problem.goal: Node(problem.goal)}
+    frontier_f, frontier_b = [reached_f[problem.initial]], [reached_b[problem.goal]]
+    while frontier_f and frontier_b:
+        forward = len(frontier_f) <= len(frontier_b)
+        frontier, reached, other = ((frontier_f, reached_f, reached_b) if forward
+                                    else (frontier_b, reached_b, reached_f))
+        level, best = [], None
+        for node in frontier:
+            for child in node.expand(problem):
+                if child.state not in reached:
+                    reached[child.state] = child
+                    level.append(child)
+                    if child.state in other:
+                        f, b = (child, other[child.state]) if forward else (other[child.state], child)
+                        if best is None or f.depth + b.depth < best[0].depth + best[1].depth:
+                            best = (f, b)
+        if best:
+            return join(*best)
+        if forward:
+            frontier_f = level
+        else:
+            frontier_b = level
+    return None
+
+
 # ______________________________________________________________________________
 # Bidirectional Search
 # Pseudocode from https://webdocs.cs.ualberta.ca/%7Eholte/Publications/MM-AAAI2016.pdf
