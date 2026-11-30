@@ -1993,7 +1993,7 @@ def unify_mm(x, y, s={}):
             elif not is_variable(x) and not is_variable(y):
                 # in which case x and y are not variables, if the two root function symbols
                 # are different, stop with failure, else apply term reduction (rule c)
-                if x.op is y.op and len(x.args) == len(y.args):
+                if isinstance(x, Expr) and isinstance(y, Expr) and x.op == y.op and len(x.args) == len(y.args):
                     term_reduction(x, y, s)
                     del s[x]
                 else:
@@ -2450,15 +2450,104 @@ def paramodulate(c1, c2):
     return results
 
 
-def fol_resolution(clauses, query, equality=False, max_clauses=5000):
+def is_quantified(s):
+    """Whether s is ForAll(x, body) or Exists(x, body), the quantifiers read by fol_to_cnf."""
+    return isinstance(s, Expr) and s.op in ('ForAll', 'Exists') and len(s.args) == 2
+
+
+def fol_eliminate_implications(s):
+    r"""Rewrite ==>, <==, <=> and ^ with &, \|, ~, also inside the quantifiers."""
+    if is_quantified(s):
+        return Expr(s.op, s.args[0], fol_eliminate_implications(s.args[1]))
+    if not s.args or is_symbol(s.op):
+        return s
+    return eliminate_implications(Expr(s.op, *map(fol_eliminate_implications, s.args)))
+
+
+def fol_move_not_inwards(s):
+    """Move the negations inwards down to the atoms, with ~ForAll(x, p) giving
+    Exists(x, ~p) and ~Exists(x, p) giving ForAll(x, ~p)."""
+    if s.op == '~':
+        a = s.args[0]
+        if a.op == '~':
+            return fol_move_not_inwards(a.args[0])
+        if a.op in ('&', '|'):
+            return associate('|' if a.op == '&' else '&', [fol_move_not_inwards(~b) for b in a.args])
+        if is_quantified(a):
+            return Expr('Exists' if a.op == 'ForAll' else 'ForAll', a.args[0], fol_move_not_inwards(~a.args[1]))
+        return s
+    if is_quantified(s):
+        return Expr(s.op, s.args[0], fol_move_not_inwards(s.args[1]))
+    if is_symbol(s.op) or not s.args:
+        return s
+    return Expr(s.op, *map(fol_move_not_inwards, s.args))
+
+
+def standardize_quantified_variables(s, env=None):
+    """Give every quantifier a variable of its own, never used elsewhere."""
+    env = env or {}
+    if is_quantified(s):
+        v = Expr('v_{}'.format(next(standardize_variables.counter)))
+        return Expr(s.op, v, standardize_quantified_variables(s.args[1], {**env, s.args[0]: v}))
+    if not isinstance(s, Expr):
+        return s
+    if is_var_symbol(s.op) and not s.args:
+        return env.get(s, s)
+    return Expr(s.op, *[standardize_quantified_variables(a, env) for a in s.args])
+
+
+def skolemize(s, universals=()):
+    """Drop the quantifiers of s, whose variables are standardized apart: the
+    universal variables become implicit and each existential variable is replaced
+    by a new Skolem function of the universal variables in whose scope it is (a
+    Skolem constant when there are none)."""
+    if s.op == 'ForAll' and is_quantified(s):
+        return skolemize(s.args[1], universals + (s.args[0],))
+    if s.op == 'Exists' and is_quantified(s):
+        term = Expr('Sk{}'.format(next(skolemize.counter)), *universals)
+        return skolemize(subst({s.args[0]: term}, s.args[1]), universals)
+    if s.op in ('&', '|', '~'):
+        return Expr(s.op, *[skolemize(a, universals) for a in s.args])
+    return s
+
+
+skolemize.counter = itertools.count(1)
+
+
+def fol_to_cnf(s):
+    r"""[Section 9.5.1] Convert a first-order sentence, with the quantifiers
+    written ForAll(x, body) and Exists(x, body), to conjunctive normal form:
+    eliminate implications, move ~ inwards, standardize the variables, Skolemize,
+    drop the universal quantifiers and distribute & over \|. For instance,
+    ``ForAll(x, Cat(x) ==> Animal(x))`` becomes ``(Animal(v_1) | ~Cat(v_1))``,
+    with a fresh variable v_1."""
+    s = fol_move_not_inwards(fol_eliminate_implications(expr(s)))
+    return distribute_and_over_or(skolemize(standardize_quantified_variables(s)))
+
+
+def subsumes(c, d):
+    """[Section 9.5.6] Whether clause c subsumes clause d, i.e., some substitution
+    for the variables of c maps every literal of c onto a literal of d (d is then
+    more specific than c and can be dropped)."""
+    d_lits = disjuncts(d)
+
+    def cover(lits, theta):
+        return not lits or any(t is not None and cover(lits[1:], t)
+                               for t in (match(lits[0], lit, theta) for lit in d_lits))
+
+    return cover(disjuncts(c), {})
+
+
+def fol_resolution(clauses, query, equality=False, max_clauses=5000, subsumption=False):
     """[Section 9.5] Prove query from clauses by refutation: add the clause of
     the negated query (its variables existential, so universal once negated) and
     resolve until the empty clause appears. The set-of-support strategy resolves
     only with a clause derived from the negated query, shortest first (unit
     preference), and factors every new clause. With equality, paramodulation and
-    the resolution of ~Equal(s, t) with unifiable s and t are added. Returns True
-    when the empty clause is derived, False when the clauses are saturated or
-    max_clauses have been generated."""
+    the resolution of ~Equal(s, t) with unifiable s and t are added. With
+    subsumption, a new clause subsumed by one already kept is dropped. Returns
+    True when the empty clause is derived, False when the clauses are saturated
+    or max_clauses have been generated."""
     usable = [c for c in clauses if not is_tautology(c)]
     seen = {canonical_clause(c) for c in usable}
     negated = make_clause([negate_literal(c) for c in conjuncts(query)])
@@ -2487,7 +2576,8 @@ def fol_resolution(clauses, query, equality=False, max_clauses=5000):
                 key = canonical_clause(d)
                 if key not in seen and not is_tautology(d):
                     seen.add(key)
-                    support.append(d)
+                    if not (subsumption and any(subsumes(e, d) for e in usable + support)):
+                        support.append(d)
         if len(seen) > max_clauses:
             return False
     return False
