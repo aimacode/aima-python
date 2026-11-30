@@ -300,7 +300,7 @@ class InformationGatheringAgent(Agent):
         """Execute the information gathering algorithm"""
         self.observation = self.integrate_percept(percept)
         vpis = self.vpi_cost_ratio(self.variables)
-        j = max(vpis)
+        j = max(range(len(vpis)), key=vpis.__getitem__)
         variable = self.variables[j]
 
         if self.vpi(variable) > self.cost(variable):
