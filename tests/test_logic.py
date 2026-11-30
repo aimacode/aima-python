@@ -448,6 +448,13 @@ def test_gensym():
     assert gensym('v_').op.startswith('v_')               # custom prefix
     assert variables(s1 | s2) == {s1, s2}                 # usable in expressions
 
+def test_cdcl_repeated_literals_and_tautologies():
+    assert simplify_clauses([A | A | B, A | ~A, ~B]) == [A | B, ~B]
+    assert cdcl_satisfiable((A | A) & ~A) is False
+    assert cdcl_satisfiable(A | ~A) == {A: True}
+    model = cdcl_satisfiable((A | A | B) & (~A | ~A) & (~B | C | ~B) & (A | ~A | C))
+    assert model and pl_true((A | B) & ~A & (~B | C), model)
+
 
 if __name__ == '__main__':
     pytest.main()
@@ -489,11 +496,3 @@ def test_demodulation_and_paramodulation():
     kb = [expr('Equal(F(A), B)'), expr('P(F(A))')]
     assert not fol_resolution(kb, expr('P(B)'))
     assert fol_resolution(kb, expr('P(B)'), equality=True)
-
-
-def test_cdcl_repeated_literals_and_tautologies():
-    assert simplify_clauses([A | A | B, A | ~A, ~B]) == [A | B, ~B]
-    assert cdcl_satisfiable((A | A) & ~A) is False
-    assert cdcl_satisfiable(A | ~A) == {A: True}
-    model = cdcl_satisfiable((A | A | B) & (~A | ~A) & (~B | C | ~B) & (A | ~A | C))
-    assert model and pl_true((A | B) & ~A & (~B | C), model)
