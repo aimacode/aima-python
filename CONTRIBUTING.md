@@ -1,25 +1,8 @@
-How to Contribute to aima-python
-==========================
+# How to contribute to aima-python
 
-Thanks for considering contributing to `aima-python`! Whether you are an aspiring [Google Summer of Code](https://summerofcode.withgoogle.com/organizations/5431334980288512/) student, or an independent contributor, here is a guide on how you can help.
-
-First of all, you can read these write-ups from past GSoC students to get an idea about what you can do for the project. [Chipe1](https://github.com/aimacode/aima-python/issues/641) - [MrDupin](https://github.com/aimacode/aima-python/issues/632)
-
-In general, the main ways you can contribute to the repository are the following:
-
-1. Implement algorithms from the [list of algorithms](https://github.com/aimacode/aima-python/blob/master/README.md#index-of-algorithms).
-1. Add tests for algorithms.
-1. Take care of [issues](https://github.com/aimacode/aima-python/issues).
-1. Write on the notebooks (`.ipynb` files).
-1. Add and edit documentation (the docstrings in `.py` files).
-
-In more detail:
-
-## Read the Code and Start on an Issue
-
-- First, read and understand the code to get a feel for the extent and the style.
-- Look at the [issues](https://github.com/aimacode/aima-python/issues) and pick one to work on.
-- One of the issues is that some algorithms are missing from the [list of algorithms](https://github.com/aimacode/aima-python/blob/master/README.md#index-of-algorithms) and that some don't have tests.
+1. Pick an [open issue](https://github.com/aimacode/aima-python/issues), or a row of the [index of algorithms](README.md#index-of-algorithms) whose Code or Tests cell is missing.
+2. The pseudocode of every algorithm of the book is in [aima-pseudocode](https://github.com/aimacode/aima-pseudocode); follow it, and the style of the surrounding code in the `aima/` package.
+3. Fork the repository, add the code and a test of it in `tests/test_<module>.py`, run the tests with `pytest` (after `git submodule update --init` for the data of aima-data), and open a pull request (one change per pull request).
 
 ## Port to Python 3; Pythonic Idioms
 
@@ -30,20 +13,14 @@ In more detail:
 
 We are **not** maintaining two parallel editions. As [Peter Norvig stated](https://github.com/aimacode/aima-python/issues/1188#issuecomment-641669882), all new work should move toward the 4th edition. The old 3e/4e module pairs have now been **merged into a single version per topic** (no `*4e.py` files remain), and every module lives in the importable `aima/` package. Add new 4e content directly to the relevant module (e.g. `aima/search.py`); don't reintroduce edition-suffixed files.
 
-## New and Improved Algorithms
-
-- Implement functions that were in the third edition of the book but were not yet implemented in the code. Check the [list of pseudocode algorithms (pdf)](https://github.com/aimacode/pseudocode/blob/master/aima3e-algorithms.pdf) to see what's missing.
-- As we finish chapters for the new fourth edition, we will share the new pseudocode in the [`aima-pseudocode`](https://github.com/aimacode/aima-pseudocode) repository, and describe what changes are necessary.
-We hope to have an `algorithm-name.md` file for each algorithm, eventually; it would be great if contributors could add some for the existing algorithms.
-
 ## Jupyter Notebooks
 
-In this project we use Jupyter/IPython Notebooks to showcase the algorithms in the book. They serve as short tutorials on what the algorithms do, how they are implemented and how one can use them. To install Jupyter, you can follow the instructions [here](https://jupyter.org/install.html). Each notebook has an auto-generated `.py` mirror next to it (produced by the `notebooks-to-py.yml` GitHub Action via jupytext): the `.ipynb` is the source of truth — edit the notebook, never the generated `.py`. These are some ways you can contribute to the notebooks:
+In this project we use Jupyter/IPython Notebooks to showcase the algorithms in the book. They serve as short tutorials on what the algorithms do, how they are implemented and how one can use them. To install Jupyter, you can follow the instructions [here](https://jupyter.org/install). Each notebook has an auto-generated `.py` mirror next to it (produced by the `notebooks-to-py.yml` GitHub Action via jupytext): the `.ipynb` is the source of truth — edit the notebook, never the generated `.py`. These are some ways you can contribute to the notebooks:
 
 - Proofread the notebooks for grammar mistakes, typos, or general errors.
 - Move visualization and unrelated to the algorithm code from notebooks to `notebook_utils.py` (a file used to store code for the notebooks, like visualization and other miscellaneous stuff). Make sure the notebooks still work and have their outputs showing!
 - Replace the `%psource` magic notebook command with the function `psource` from `notebook_utils.py` where needed. Examples where this is useful are a) when we want to show code for algorithm implementation and b) when we have consecutive cells with the magic keyword (in this case, if the code is large, it's best to leave the output hidden).
-- Add the function `pseudocode(algorithm_name)` in algorithm sections. The function prints the pseudocode of the algorithm. You can see some example usage in [`knowledge_current_best.ipynb`](https://github.com/aimacode/aima-python/blob/master/notebooks/knowledge_current_best.ipynb).
+- Add the function `pseudocode(algorithm_name)` in algorithm sections. The function prints the pseudocode of the algorithm. You can see some example usage in [`knowledge_current_best.ipynb`](notebooks/knowledge_current_best.ipynb).
 - Edit existing sections for algorithms to add more information and/or examples.
 - Add visualizations for algorithms. The visualization code should go in `notebook_utils.py` to keep things clean.
 - Add new sections for algorithms not yet covered. The general format we use in the notebooks is the following: First start with an overview of the algorithm, printing the pseudocode and explaining how it works. Then, add some implementation details, including showing the code (using `psource`). Finally, add examples for the implementations, showing how the algorithms work. Don't fret with adding complex, real-world examples; the project is meant for educational purposes. You can of course choose another format if something better suits an algorithm.
@@ -65,15 +42,15 @@ Features of modern Python that the code uses:
 - Underscores in numerics: write a million as `1_000_000` not as `1000000`.
 - [`dataclasses` module](https://docs.python.org/3.7/library/dataclasses.html#module-dataclasses): replace `namedtuple` with `dataclass`.
 
-Beyond the above rules, we use [Pep 8](https://www.python.org/dev/peps/pep-0008), with a few minor exceptions:
+Beyond the above rules, we use [Pep 8](https://peps.python.org/pep-0008/), with a few minor exceptions:
 
 - I have set `--max-line-length 100`, not 79.
 - You don't need two spaces after a sentence-ending period.
-- Strunk and White is [not a good guide for English](http://chronicle.com/article/50-Years-of-Stupid-Grammar/25497).
-- I prefer more concise docstrings; I don't follow [Pep 257](https://www.python.org/dev/peps/pep-0257/). In most cases,
+- Strunk and White is [not a good guide for English](https://www.chronicle.com/article/50-Years-of-Stupid-Grammar/25497).
+- I prefer more concise docstrings; I don't follow [Pep 257](https://peps.python.org/pep-0257/). In most cases,
 a one-line docstring suffices. It is rarely necessary to list what each argument does; the name of the argument usually is enough.
 - Not all constants have to be UPPERCASE.
-- At some point I may add [Pep 484](https://www.python.org/dev/peps/pep-0484/) type annotations, but I think I'll hold off for now;
+- At some point I may add [Pep 484](https://peps.python.org/pep-0484/) type annotations, but I think I'll hold off for now;
   I want to get more experience with them, and some people may still be in Python 3.4.
 
 Reporting Issues
@@ -101,7 +78,7 @@ Patch Rules
 # Choice of Programming Languages
 
 Are we right to concentrate on Java and Python versions of the code? I think so; both languages are popular; Java is
-fast enough for our purposes, and has reasonable type declarations (but can be verbose); Python is popular and has a very direct mapping to the pseudocode in the book (but lacks type declarations and can be slow). The [TIOBE Index](http://www.tiobe.com/tiobe_index) says the top seven most popular languages, in order, are:
+fast enough for our purposes, and has reasonable type declarations (but can be verbose); Python is popular and has a very direct mapping to the pseudocode in the book (but lacks type declarations and can be slow). The [TIOBE Index](https://www.tiobe.com/tiobe-index/) says the top seven most popular languages, in order, are:
 
         Java, C, C++, C#, Python, PHP, Javascript
 
@@ -109,14 +86,14 @@ So it might be reasonable to also support C++/C# at some point in the future. It
 
 There is also a `aima-lisp` project; in 1995 when we wrote the first edition of the book, Lisp was the right choice, but today it is less popular (currently #31 on the TIOBE index).
 
-What languages are instructors recommending for their AI class? To get an approximate idea, I gave the query <tt>[\[norvig russell "Modern Approach"\]](https://www.google.com/webhp#q=russell%20norvig%20%22modern%20approach%22%20java)</tt> along with the names of various languages and looked at the estimated counts of results on
+What languages are instructors recommending for their AI class? To get an approximate idea, I gave the query <tt>[\[norvig russell "Modern Approach"\]](https://www.google.com/search?q=russell+norvig+%22modern+approach%22+java)</tt> along with the names of various languages and looked at the estimated counts of results on
 various dates. However, I don't have much confidence in these figures...
 
 |Language  |2004  |2005  |2007  |2010  |2016  |
 |--------  |----: |----: |----: |----: |----: |
-|[none](http://www.google.com/search?q=norvig+russell+%22Modern+Approach%22)|8,080|20,100|75,200|150,000|132,000|
-|[java](http://www.google.com/search?q=java+norvig+russell+%22Modern+Approach%22)|1,990|4,930|44,200|37,000|50,000|
-|[c++](http://www.google.com/search?q=c%2B%2B+norvig+russell+%22Modern+Approach%22)|875|1,820|35,300|105,000|35,000|
-|[lisp](http://www.google.com/search?q=lisp+norvig+russell+%22Modern+Approach%22)|844|974|30,100|19,000|14,000|
-|[prolog](http://www.google.com/search?q=prolog+norvig+russell+%22Modern+Approach%22)|789|2,010|23,200|17,000|16,000|
-|[python](http://www.google.com/search?q=python+norvig+russell+%22Modern+Approach%22)|785|1,240|18,400|11,000|12,000|
+|[none](https://www.google.com/search?q=norvig+russell+%22Modern+Approach%22)|8,080|20,100|75,200|150,000|132,000|
+|[java](https://www.google.com/search?q=java+norvig+russell+%22Modern+Approach%22)|1,990|4,930|44,200|37,000|50,000|
+|[c++](https://www.google.com/search?q=c%2B%2B+norvig+russell+%22Modern+Approach%22)|875|1,820|35,300|105,000|35,000|
+|[lisp](https://www.google.com/search?q=lisp+norvig+russell+%22Modern+Approach%22)|844|974|30,100|19,000|14,000|
+|[prolog](https://www.google.com/search?q=prolog+norvig+russell+%22Modern+Approach%22)|789|2,010|23,200|17,000|16,000|
+|[python](https://www.google.com/search?q=python+norvig+russell+%22Modern+Approach%22)|785|1,240|18,400|11,000|12,000|
