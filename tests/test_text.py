@@ -269,6 +269,25 @@ def test_ir_system():
         Results(11.62, "aima-data/MAN/jar.txt")])
 
 
+def test_IRSystem():
+    ir = IRSystem(stopwords='the a of')
+    ir.index_document('Cats\nthe cat sat on the mat', 'cats.txt')
+    ir.index_document('Dogs\nthe dog chased the cat and the cat ran', 'dogs.txt')
+    ir.index_document('Birds\nbirds fly', 'birds.txt')
+    assert [d.title for d in ir.documents] == ['Cats', 'Dogs', 'Birds']
+    assert ir.documents[1].nwords == 10 and ir.index['cat'] == {0: 1, 1: 2} and 'the' not in ir.index
+    # score = log(1 + count) / log(1 + document length): log 3 / log 11 beats log 2 / log 8
+    results = ir.query('the cat')
+    assert [docid for _, docid in results] == [1, 0]
+    assert results[0][0] == pytest.approx(np.log(3) / np.log(11))
+    assert results[1][0] == pytest.approx(np.log(2) / np.log(8))
+    assert ir.query('cat', n=1) == results[:1]
+    # only the documents with the rarest query word are candidates
+    assert [docid for _, docid in ir.query('cat mat')] == [0]
+    assert ir.query('birds fly')[0][1] == 2
+    assert ir.query('zebra') == []
+
+
 def test_words():
     assert words("``EGAD!'' Edgar cried.") == ['egad', 'edgar', 'cried']
 
