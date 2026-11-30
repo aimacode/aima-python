@@ -72,16 +72,14 @@ def expect_minmax(state, game):
         if game.terminal_test(res_state):
             return game.utility(res_state, player)
         sum_chances = 0
-        num_chances = len(game.chances(res_state))
         for chance in game.chances(res_state):
-            res_state = game.outcome(res_state, chance)
-            util = 0
-            if res_state.to_move == player:
-                util = max_value(res_state)
+            out_state = game.outcome(res_state, chance)
+            if game.to_move(out_state) == player:
+                util = max_value(out_state)
             else:
-                util = min_value(res_state)
+                util = min_value(out_state)
             sum_chances += util * game.probability(chance)
-        return sum_chances / num_chances
+        return sum_chances
 
     # Body of expect_minmax:
     return max(game.actions(state), key=lambda a: chance_node(state, a), default=None)

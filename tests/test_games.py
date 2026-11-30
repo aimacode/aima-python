@@ -44,6 +44,90 @@ def test_iterative_deepening_alpha_beta_search():
     assert iterative_deepening_alpha_beta_search(state, ttt, time_limit=0) in ttt.actions(state)
 
 
+def test_alpha_beta_cutoff_search():
+    # deep enough, it agrees with the full search
+    for state, move in [('A', 'a1'), ('B', 'b1'), ('C', 'c1'), ('D', 'd3')]:
+        assert alpha_beta_cutoff_search(state, f52, d=3) == move
+    state = gen_state(to_move='X', x_positions=[(1, 1), (3, 3)], o_positions=[(1, 2), (3, 2)])
+    assert alpha_beta_cutoff_search(state, ttt, d=9) == (2, 2)
+    # cut off right below the root, the move is the one the evaluation function prefers
+    estimate = {'B': 1, 'C': 5, 'D': 2}
+    assert alpha_beta_cutoff_search('A', f52, d=0, eval_fn=lambda s: estimate[s]) == 'a2'
+    assert alpha_beta_cutoff_search('A', f52, cutoff_test=lambda s, depth: depth >= 1,
+                                    eval_fn=lambda s: -estimate[s]) == 'a1'
+
+
+class CoinGame(StochasticGame):
+    """MAX either takes 0.4 for sure, or lets a coin with P(heads) = p decide
+    between utility 1 (heads) and 0 (tails), after a forced MIN move."""
+
+    def __init__(self, p):
+        self.p = p
+        self.initial = StochasticGameState(to_move='MAX', utility=0, board='S', moves=None, chance=None)
+
+    def actions(self, state):
+        return {'S': ['safe', 'risky'], 'RH': ['end'], 'RT': ['end']}.get(state.board, [])
+
+    def result(self, state, move):
+        if move == 'safe':
+            return StochasticGameState('MIN', 0.4, 'over', None, None)
+        if move == 'risky':
+            return StochasticGameState('MIN', 0, 'R', None, None)
+        return StochasticGameState('MAX', 1 if state.board == 'RH' else 0, 'over', None, None)
+
+    def terminal_test(self, state):
+        return state.board == 'over'
+
+    def utility(self, state, player):
+        return state.utility if player == 'MAX' else -state.utility
+
+    def chances(self, state):
+        return ['H', 'T']
+
+    def outcome(self, state, chance):
+        return state._replace(board='R' + chance, chance=chance)
+
+    def probability(self, chance):
+        return self.p if chance == 'H' else 1 - self.p
+
+
+def test_expect_minmax():
+    # [Figure 5.11] the risky move is worth p, the expectation over the coin
+    assert expect_minmax(CoinGame(0.5).initial, CoinGame(0.5)) == 'risky'
+    assert expect_minmax(CoinGame(0.3).initial, CoinGame(0.3)) == 'safe'
+    assert expect_minmax(CoinGame(0.45).initial, CoinGame(0.45)) == 'risky'
+
+
+def test_game():
+    # the abstract game: subclasses give actions, result and utility
+    game = Game()
+    with pytest.raises(NotImplementedError):
+        game.actions('A')
+    with pytest.raises(NotImplementedError):
+        game.utility('A', 'MAX')
+    # terminal_test defaults to "no moves left", to_move to the state's field
+    class Countdown(Game):
+        def actions(self, n):
+            return [k for k in (1, 2) if k <= n]
+
+    assert Countdown().terminal_test(0) and not Countdown().terminal_test(1)
+    assert Game.to_move(ttt, gen_state(to_move='O')) == 'O'
+    # [Figure 5.2] two optimal players reach B1, of utility 3 for MAX
+    assert Fig52Game().play_game(alpha_beta_player, alpha_beta_player) == 3
+
+
+def test_stochastic_game():
+    game = StochasticGame()
+    for method, args in [(game.chances, ('S',)), (game.outcome, ('S', 'H')), (game.probability, ('H',))]:
+        with pytest.raises(NotImplementedError):
+            method(*args)
+    # play_game draws a chance before each move; the coin decides the result of the risky move
+    random.seed(1)
+    results = {CoinGame(0.5).play_game(lambda g, s: 'risky' if 'risky' in g.actions(s) else g.actions(s)[0],
+                                       lambda g, s: g.actions(s)[0]) for _ in range(50)}
+    assert results <= {0, 1}
+
+
 def test_alpha_beta_search():
     assert alpha_beta_search('A', f52) == 'a1'
     assert alpha_beta_search('B', f52) == 'b1'
