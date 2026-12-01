@@ -288,6 +288,17 @@ def test_ch05_ex10():
     game = GeneralizedTicTacToe(range(5), [{0, 1}, {2, 3}])
     assert count_nodes(game, game.initial) < sum(math.factorial(5) // math.factorial(5 - k)
                                                  for k in range(6))
+    # as in the community answer
+    assert [count_nodes(g, g.initial) for g in (GeneralizedTicTacToe(range(n), []) for n in range(1, 7))] == \
+        [2, 5, 16, 65, 326, 1957]
+    assert count_nodes(game, game.initial) == 262
+
+    def largest(seconds, visited):
+        size = lambda n: sum(math.factorial(n) // math.factorial(n - k) for k in range(n + 1))
+        return max(n for n in range(1, 40) if visited(size(n)) * 100 * n <= 2e9 * seconds)
+
+    assert [largest(t, lambda s: s) for t in (1, 60, 3600)] == [9, 11, 12]
+    assert [largest(t, math.sqrt) for t in (1, 60, 3600)] == [14, 17, 20]
 
 
 # ex_11 _______________________________________________________________________
@@ -447,12 +458,16 @@ def test_ch05_ex18():
     counter = [0]
     assert star_alpha_beta(TRIVIAL_TREE, -math.inf, math.inf, -2, 2, counter) == 1.5
     assert counter[0] < leaves(TRIVIAL_TREE)
+    # as in the community answer: the internal values, and 6 leaves of 8 evaluated
+    assert [expectiminimax(m) for _, c in TRIVIAL_TREE[1].items() for _, m in c[1]] == [2, 1, 0, -1]
+    assert [expectiminimax(c) for c in TRIVIAL_TREE[1].values()] == [1.5, -0.5]
+    assert counter[0] == 6
 
 
 def test_ch05_ex19():
     # 5-Adversarial-Search/ex_19
     rng = random.Random(19)
-    pruned = 0
+    pruned = total = 0
     for _ in range(30):
         tree = random_tree(rng, ['max', 'chance', 'min', 'chance', 'max'])
         counter = [0]
@@ -460,7 +475,10 @@ def test_ch05_ex19():
                             expectiminimax(tree))
         assert counter[0] <= leaves(tree)
         pruned += leaves(tree) - counter[0]
+        total += leaves(tree)
     assert pruned > 0
+    # as in the community answer
+    assert (total, pruned) == (1970, 188)
 
 
 def transform(node, a, b):
