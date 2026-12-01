@@ -324,3 +324,37 @@ def test_bigrams():
 
 if __name__ == '__main__':
     pytest.main()
+
+
+# Edge cases
+
+def test_models_on_empty_and_single_word_input():
+    assert UnigramWordModel([]).n_obs == 0
+    assert NgramWordModel(2, ['alone']).n_obs == 0  # one word has no bigram
+    P = UnigramWordModel(['only'])
+    assert P['only'] == 1 and P['other'] == 0
+    assert P.samples(3) == 'only only only'
+
+
+def test_viterbi_segment_edge_cases():
+    P = UnigramWordModel(['a', 'b'])
+    assert viterbi_segment('', P) == ([], 1.0)
+    assert viterbi_segment('ab', P) == (['a', 'b'], 0.25)
+    words_, probability = viterbi_segment('zz', P)
+    assert probability == 0
+
+
+def test_shift_encode_zero_and_full_shift():
+    assert shift_encode('Hello', 0) == 'Hello'
+    assert shift_encode('Hello', 26) == 'Hello'
+
+
+def test_words_and_canonicalize_on_empty_text():
+    assert words('') == []
+    assert canonicalize('') == ''
+
+
+def test_ir_system_without_matches():
+    ir = IRSystem()
+    ir.index_document('Cats\na tiny document about cats', 'doc')  # the first line is the title
+    assert ir.query('dogs') == []
