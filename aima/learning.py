@@ -383,8 +383,9 @@ class DecisionLeaf:
     def __call__(self, example):
         return self.result
 
-    def display(self):
-        """Print the result stored at this leaf."""
+    def display(self, indent=0):
+        """Print the result stored at this leaf; indent is taken, and ignored, so
+        that a DecisionFork displays its branches whatever their kind."""
         print('RESULT =', self.result)
 
     def __repr__(self):

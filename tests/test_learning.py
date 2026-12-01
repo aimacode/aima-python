@@ -73,6 +73,13 @@ def test_decision_tree_learner():
     assert dtl([7.5, 4, 6, 2]) == 'virginica'
 
 
+def test_decision_tree_display(capsys):
+    # a fork displays each of its branches, leaves included (this used to raise TypeError)
+    tree = DecisionTreeLearner(DataSet(examples=[[0, 'no'], [1, 'yes']], attr_names=['a', 'c']))
+    tree.display()
+    assert capsys.readouterr().out.split('\n') == ['Test a', ' a = 0 ==> RESULT = no', ' a = 1 ==> RESULT = yes', '']
+
+
 def test_svc():
     iris = DataSet(name='iris')
     classes = ['setosa', 'versicolor', 'virginica']
