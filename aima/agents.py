@@ -1093,9 +1093,11 @@ class WumpusEnvironment(XYEnvironment):
         """Agents don't need to get their percepts"""
         thing_percepts[agent.__class__] = None
 
-        """Gold only glitters in its cell"""
+        """Gold only glitters in its cell, and a pit only makes a breeze next to it"""
         if location != agent.location:
             thing_percepts[Gold] = None
+        else:
+            thing_percepts[Pit] = None
 
         result = [thing_percepts.get(thing.__class__, thing) for thing in self.things
                   if thing.location == location and isinstance(thing, tclass)]
@@ -1112,6 +1114,10 @@ class WumpusEnvironment(XYEnvironment):
         result.append(self.percepts_from(agent, (x, y + 1)))
         result.append(self.percepts_from(agent, (x, y)))
 
+        """The agent feels a bump when it walks into a wall."""
+        if getattr(agent, 'bump', False):
+            result[-1].append(Bump())
+
         """The wumpus gives out a loud scream once it's killed."""
         wumpus = [thing for thing in self.things if isinstance(thing, Wumpus)]
         if len(wumpus) and not wumpus[0].alive and not wumpus[0].screamed:
@@ -1120,15 +1126,29 @@ class WumpusEnvironment(XYEnvironment):
 
         return result
 
+    # as in the book, [1,1] is the bottom left square and 'up' (north) increases y
+    headings = {'right': (1, 0), 'left': (-1, 0), 'up': (0, 1), 'down': (0, -1)}
+
+    def forward(self, location, direction):
+        """The square next to location in the given direction ('up' is north)."""
+        dx, dy = self.headings[direction.direction]
+        return location[0] + dx, location[1] + dy
+
     def execute_action(self, agent, action):
         """Modify the state of the environment based on the agent's actions.
-        Performance score taken directly out of the book."""
+        Performance score taken directly out of the book: the Explorer dies as soon
+        as it enters a square with a pit or a live wumpus."""
 
-        if isinstance(agent, Explorer) and self.in_danger(agent):
+        if isinstance(agent, Explorer) and not agent.alive:
             return
-            
+
         agent.bump = False
-        if action in ['TurnRight', 'TurnLeft', 'Forward', 'Grab']:
+        if action == 'Forward':
+            agent.bump = self.move_to(agent, self.forward(agent.location, agent.direction))
+            agent.performance -= 1
+            if isinstance(agent, Explorer):
+                self.in_danger(agent)
+        elif action in ['TurnRight', 'TurnLeft', 'Grab']:
             super().execute_action(agent, action)
             agent.performance -= 1
         elif action == 'Climb':
@@ -1138,14 +1158,15 @@ class WumpusEnvironment(XYEnvironment):
         elif action == 'Shoot':
             """The arrow travels straight down the path the agent is facing"""
             if agent.has_arrow:
-                arrow_travel = agent.direction.move_forward(agent.location)
+                agent.performance -= 10
+                arrow_travel = self.forward(agent.location, agent.direction)
                 while self.is_inbounds(arrow_travel):
                     wumpus = [thing for thing in self.list_things_at(arrow_travel)
                               if isinstance(thing, Wumpus)]
                     if len(wumpus):
                         wumpus[0].alive = False
                         break
-                    arrow_travel = agent.direction.move_forward(arrow_travel)
+                    arrow_travel = self.forward(arrow_travel, agent.direction)
                 agent.has_arrow = False
 
     def in_danger(self, agent):

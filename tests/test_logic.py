@@ -725,7 +725,7 @@ def test_wumpus_entailed_literals_agrees_with_sat():
     axioms += [~wumpus(*a) | ~wumpus(*b) for a in squares for b in squares if a < b]
     for s in squares:
         axioms.append(equiv(breeze(*s), new_disjunction([pit(*m) for m in wumpus_neighbours(s, n)])))
-        axioms.append(equiv(stench(*s), new_disjunction([wumpus(*m) for m in wumpus_neighbours(s, n)])))
+        axioms.append(equiv(stench(*s), new_disjunction([wumpus(*m) for m in [s] + wumpus_neighbours(s, n)])))
     rng = random.Random(7)
     for _ in range(2):
         pits = {s for s in squares[1:] if rng.random() < 0.3}
@@ -757,3 +757,45 @@ def test_one_cnf_wumpus_agent_first_moves():
     agent.program([[], [], [], [], [None]])
     agent.program([[], [], [], [], [Breeze()]])
     assert agent.belief[breeze(2, 1)] is True
+
+
+def test_hybrid_wumpus_agent_in_the_wumpus_environment():
+    import contextlib
+    import io
+    from aima.agents import Explorer, Gold, Pit, Wumpus, WumpusEnvironment
+
+    def neighbours(square):
+        x, y = square
+        return [(a, b) for a, b in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)) if 1 <= a <= 4 and 1 <= b <= 4]
+
+    with_gold = 0
+    for seed in [0, 1, 3, 8, 9, 13, 16]:
+        random.seed(seed)
+        env = WumpusEnvironment(lambda percept: None)
+        explorer = next(a for a in env.agents if isinstance(a, Explorer))
+        agent = HybridWumpusAgent(4)
+        explorer.program = agent.program
+        danger = {t.location for t in env.things if isinstance(t, (Pit, Wumpus))}
+        gold = next(t.location for t in env.things if isinstance(t, Gold))
+        # the squares with no breeze and no stench that one reaches from [1,1] through such squares
+        quiet = {(x, y) for x in range(1, 5) for y in range(1, 5)
+                 if (x, y) not in danger and not any(n in danger for n in neighbours((x, y)))}
+        reached, frontier = set(), [(1, 1)] if (1, 1) in quiet else []
+        while frontier:
+            square = frontier.pop()
+            reached.add(square)
+            frontier += [n for n in neighbours(square) if n in quiet and n not in reached]
+        with contextlib.redirect_stdout(io.StringIO()):
+            for _ in range(150):
+                if env.is_done():
+                    break
+                before = explorer.location
+                env.step()
+                if explorer.location != before:  # it never enters a square the KB proves unsafe
+                    assert not agent.kb.ask_if_true(~ok_to_move(*explorer.location, agent.t - 1))
+        assert env.is_done()
+        if gold in reached or any(n in reached for n in neighbours(gold)):
+            # every square on the way is proved safe: the agent grabs the gold and climbs out
+            assert explorer not in env.things and explorer.alive and explorer.performance > 900
+            with_gold += 1
+    assert with_gold >= 3

@@ -516,7 +516,7 @@ def test_ch07_ex35():
                     square = explorer.location
                     if square != before and (known.get(pit_at(*square)) or known.get(wumpus_at(*square))):
                         unsafe_entries[extra] += 1
-                    if square in deadly:  # the agent dies at its next action
+                    if square in deadly:  # the agent died there
                         continue
                     full = full_kb(agent)
                     belief = {k: v for k, v in agent.belief.items() if k.op in ('P', 'W')}

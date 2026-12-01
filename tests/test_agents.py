@@ -588,3 +588,25 @@ def test_wumpus_environment_start_square_and_rooms():
         for thing in w.things:
             if isinstance(thing, (Gold, Wumpus, Pit)):
                 assert 1 <= thing.location[0] <= 4 and 1 <= thing.location[1] <= 4
+
+
+def test_wumpus_environment_book_conventions():
+    random.seed(3)
+    w = WumpusEnvironment(lambda percept: percept)
+    for thing in [t for t in w.things if isinstance(t, (Pit, Wumpus))]:
+        w.delete_thing(thing)
+    agent = [x for x in w.things if isinstance(x, Explorer)][0]
+    # 'up' is north, towards a larger y, as in the book where [1,1] is the bottom left square
+    w.execute_action(agent, 'TurnLeft')
+    assert agent.direction.direction == 'up'
+    w.execute_action(agent, 'Forward')
+    assert agent.location == (1, 2)
+    # walking into a wall: the agent stays and feels a bump
+    w.execute_action(agent, 'TurnLeft')
+    w.execute_action(agent, 'Forward')
+    assert agent.location == (1, 2) and any(isinstance(p, Bump) for p in w.percept(agent)[-1])
+    # entering a pit kills at once
+    w.add_thing(Pit(), (1, 3), True)
+    w.execute_action(agent, 'TurnRight')
+    w.execute_action(agent, 'Forward')
+    assert agent.location == (1, 3) and not agent.alive and agent.killed_by == 'Pit' and w.is_done()
