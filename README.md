@@ -194,7 +194,7 @@ One row per algorithm, in the order of the book, with the same rows in every [ai
 | §19.2.1 | Restaurant-Data | [`RestaurantDataSet`](aima/learning.py) | [`test_learning.py`](tests/test_learning.py) |
 | §19.6.1 | Linear-Regression | [`LinearLearner`](aima/learning.py) | [`test_learning.py`](tests/test_learning.py) |
 | §19.6.4 | Perceptron-Learning | [`PerceptronLearner`](aima/learning.py) | [`test_deep_learning.py`](tests/test_deep_learning.py) |
-| §19.6.5 | Logistic-Regression | [`LogisticLinearLeaner`](aima/learning.py) | [`test_learning.py`](tests/test_learning.py) |
+| §19.6.5 | Logistic-Regression | [`LogisticLinearLearner`](aima/learning.py) | [`test_learning.py`](tests/test_learning.py) |
 | §19.7.1 | K-Nearest-Neighbors | [`NearestNeighborLearner`](aima/learning.py) | [`test_learning.py`](tests/test_learning.py) |
 | §19.7.5 | Support-Vector-Machine | [`SVC`](aima/learning.py) | [`test_learning.py`](tests/test_learning.py) |
 | §19.8 | Ensemble-Learning | [`EnsembleLearner`](aima/learning.py) | [`test_learning.py`](tests/test_learning.py) |

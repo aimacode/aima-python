@@ -66,7 +66,7 @@ print(linear_learner([5, 3, 1, 0.1]))
 # Logistic linear learner is different from common linear learner only in the updating rule of weights. Logistic function is continuous and derivable. Using `LogisticLinearLearner` is similar to using `LinearLearner`:
 
 # %%
-logistic_learner = LogisticLinearLeaner(iris)
+logistic_learner = LogisticLinearLearner(iris)
 print(logistic_learner([5, 3, 1, 0.1]))
 
 # %% [markdown]

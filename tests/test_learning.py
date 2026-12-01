@@ -34,6 +34,23 @@ def test_means_and_deviation():
     assert round(deviations['virginica'][0], 3) == 0.636
 
 
+def test_means_and_deviations_by_attribute():
+    # the inputs are not 0..n-1: means and deviations are indexed by attribute
+    data = DataSet(examples=[['A', 1, 10], ['A', 3, 30], ['B', 5, 50], ['B', 9, 90]],
+                   attrs=[0, 1, 2], target=0, inputs=[1, 2])
+    means, deviations = data.find_means_and_deviations()
+    assert means['A'][1] == 2 and means['A'][2] == 20
+    assert means['B'][1] == 7 and means['B'][2] == 70
+    assert deviations['B'][2] == pytest.approx(10 * deviations['B'][1])
+
+
+def test_split_values_by_classes():
+    # only the target is removed, not the values equal to a class name
+    data = DataSet(examples=[[0, 1, 1], [1, 0, 0]], attrs=[0, 1, 2], target=2)
+    buckets = data.split_values_by_classes()
+    assert buckets[1] == [[0, 1]] and buckets[0] == [[1, 0]]
+
+
 def test_plurality_learner():
     zoo = DataSet(name='zoo')
     pl = PluralityLearner(zoo)
@@ -96,6 +113,12 @@ def test_random_forest():
     assert grade_learner(rf, tests) >= 1 / 3
 
 
+def test_random_forest_does_not_print(capsys):
+    iris = DataSet(name='iris')
+    RandomForest(iris)([5.0, 3.0, 1.0, 0.1])
+    assert capsys.readouterr().out == ''
+
+
 def test_neural_network_learner():
     iris = DataSet(name='iris')
     classes = ['setosa', 'versicolor', 'virginica']
@@ -119,7 +142,9 @@ def test_linear_learner():
     iris.classes_to_numbers()
     # both linear learners should train and produce a numeric prediction without shape errors
     assert isinstance(float(LinearLearner(iris)(iris.examples[0][:-1])), float)
-    assert isinstance(float(LogisticLinearLeaner(iris)(iris.examples[0][:-1])), float)
+    assert isinstance(float(LogisticLinearLearner(iris)(iris.examples[0][:-1])), float)
+    # the old misspelled name is kept as an alias
+    assert LogisticLinearLeaner is LogisticLinearLearner
 
 
 def test_perceptron():
@@ -333,3 +358,16 @@ def test_back_propagation_learner():
 
 if __name__ == "__main__":
     pytest.main()
+
+
+def test_back_propagation_learner_unknown_activation():
+    data = DataSet(examples=[[0, 0, 0], [0, 1, 1], [1, 0, 1], [1, 1, 1]], attrs=[0, 1, 2], target=2, inputs=[0, 1])
+    with pytest.raises(ValueError):
+        BackPropagationLearner(data, network(2, [3], 2, activation=abs), learning_rate=0.5, epochs=1,
+                               activation=abs)
+
+
+def test_multi_class_learner_unknown_decision_function():
+    X, y = np.array([[0.0], [1.0]]), np.array([0, 1])
+    with pytest.raises(ValueError):
+        MultiClassLearner(SVC(), decision_function='xyz').fit(X, y)

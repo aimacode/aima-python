@@ -146,10 +146,9 @@ class DataSet:
     def split_values_by_classes(self):
         """Split values into buckets according to their class."""
         buckets = defaultdict(lambda: [])
-        target_names = self.values[self.target]
 
         for v in self.examples:
-            item = [a for a in v if a not in target_names]  # remove target from item
+            item = [a for i, a in enumerate(v) if i != self.target]  # remove target from item
             buckets[v[self.target]].append(item)  # add item to bucket of its class
 
         return buckets
@@ -158,30 +157,18 @@ class DataSet:
         """
         Finds the means and standard deviations of self.dataset::
 
-            means     : a dictionary for each class/target. Holds a list of the means
-                        of the features for the class.
-            deviations: a dictionary for each class/target. Holds a list of the sample
-                        standard deviations of the features for the class.
+            means     : a dictionary for each class/target. Holds a dictionary
+                        mapping each input attribute to its mean for the class.
+            deviations: a dictionary for each class/target. Holds a dictionary
+                        mapping each input attribute to its sample standard
+                        deviation for the class.
         """
-        target_names = self.values[self.target]
-        feature_numbers = len(self.inputs)
-
-        item_buckets = self.split_values_by_classes()
-
-        means = defaultdict(lambda: [0] * feature_numbers)
-        deviations = defaultdict(lambda: [0] * feature_numbers)
-
-        for t in target_names:
-            # find all the item feature values for item in class t
-            features = [[] for _ in range(feature_numbers)]
-            for item in item_buckets[t]:
-                for i in range(feature_numbers):
-                    features[i].append(item[i])
-
-            # calculate means and deviations fo the class
-            for i in range(feature_numbers):
-                means[t][i] = mean(features[i])
-                deviations[t][i] = stdev(features[i])
+        means, deviations = {}, {}
+        for t in self.values[self.target]:
+            # the examples of class t
+            examples = [e for e in self.examples if e[self.target] == t]
+            means[t] = {a: mean(e[a] for e in examples) for a in self.inputs}
+            deviations[t] = {a: stdev(e[a] for e in examples) for a in self.inputs}
 
         return means, deviations
 
@@ -580,7 +567,7 @@ def LinearLearner(dataset, learning_rate=0.01, epochs=100):
     return predict
 
 
-def LogisticLinearLeaner(dataset, learning_rate=0.01, epochs=100):
+def LogisticLinearLearner(dataset, learning_rate=0.01, epochs=100):
     """
     [Section 18.6.4]
     Linear classifier with logistic regression.
@@ -622,6 +609,10 @@ def LogisticLinearLeaner(dataset, learning_rate=0.01, epochs=100):
         return sigmoid(np.dot(w, x))
 
     return predict
+
+
+# misspelled name kept for backward compatibility
+LogisticLinearLeaner = LogisticLinearLearner
 
 
 def NeuralNetLearner(dataset, hidden_layer_sizes=None, learning_rate=0.01, epochs=100, activation=sigmoid):
@@ -724,7 +715,7 @@ def BackPropagationLearner(dataset, net, learning_rate, epochs, activation=sigmo
             elif node.activation == leaky_relu:
                 delta[-1] = [leaky_relu_derivative(o_nodes[i].value) * err[i] for i in range(o_units)]
             else:
-                return ValueError("Activation function unknown.")
+                raise ValueError("Activation function unknown.")
 
             # backward pass
             h_layers = n_layers - 2
@@ -752,7 +743,7 @@ def BackPropagationLearner(dataset, net, learning_rate, epochs, activation=sigmo
                     delta[i] = [leaky_relu_derivative(layer[j].value) * dot_product(w[j], delta[i + 1])
                                 for j in range(h_units)]
                 else:
-                    return ValueError("Activation function unknown.")
+                    raise ValueError("Activation function unknown.")
 
             # update weights
             for i in range(1, n_layers):
@@ -1032,7 +1023,7 @@ class MultiClassLearner:
                     self.clf.fit(X1, y1)
                     self.classifiers.append(copy.deepcopy(self.clf))
         else:
-            return ValueError("Decision function must be either 'ovr' or 'ovo'.")
+            raise ValueError("Decision function must be either 'ovr' or 'ovo'.")
         return self
 
     def predict(self, X):
@@ -1059,7 +1050,7 @@ class MultiClassLearner:
                     clf_id += 1
             return np.argmax(vote, axis=1)
         else:
-            return ValueError("Decision function must be either 'ovr' or 'ovo'.")
+            raise ValueError("Decision function must be either 'ovr' or 'ovo'.")
 
 
 def EnsembleLearner(learners):
@@ -1135,7 +1126,6 @@ def RandomForest(dataset, n=5):
         return inputs or dataset.inputs
 
     def predict(example):
-        print([predictor(example) for predictor in predictors])
         return mode(predictor(example) for predictor in predictors)
 
     predictors = [DecisionTreeLearner(DataSet(examples=data_bagging(dataset), attrs=dataset.attrs,
