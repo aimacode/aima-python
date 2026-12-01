@@ -38,7 +38,7 @@ print('Pure Nash equilibria:', pure_nash_equilibria(ali, bo))
 
 # %% [markdown]
 # ### Zero-sum games: two-finger Morra
-# Solved by linear programming (von Neumann's minimax theorem). The value is $-1/12$ and the optimal mixed strategy is $[7/12, 5/12]$.
+# The game is solved by linear programming (cf. von Neumann's minimax theorem). The value is $-1/12$ and the optimal mixed strategy is $[7/12, 5/12]$.
 
 # %%
 value, row, col = solve_zero_sum_game([[2, -3], [-3, 4]])
@@ -51,7 +51,7 @@ print('matching pennies =', solve_zero_sum_game([[1, -1], [-1, 1]])[0])
 # ## 18.3 Cooperative game theory
 #
 # ### Shapley value and the core: the glove market
-# Players 1 and 2 each hold a left glove, player 3 a right glove; a coalition is worth the number of complete pairs it can make. The scarce right glove captures most of the value.
+# Players 1 and 2 each hold a left glove, player 3 a right glove; a coalition is worth the number of complete pairs it can make. Since the right glove is scarce, its owner gets most of the value.
 
 # %%
 def gloves(coalition):
@@ -65,7 +65,7 @@ print('(0.5, 0, 0.5) in the core?', is_in_core([1, 2, 3], gloves, {1: 0.5, 2: 0,
 # %% [markdown]
 # ## 18.4 Making collective decisions
 #
-# ### Voting rules can disagree
+# ### Voting rules
 # An election with 4 voters `a>b>c`, 3 voters `b>c>a`, 2 voters `c>b>a`: plurality, Borda count and the Condorcet winner all pick different (or no) winners.
 
 # %%

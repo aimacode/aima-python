@@ -122,6 +122,12 @@ def test_ch08_ex33():
         while subst(theta, result) != result:
             result = subst(theta, result)
         assert result == as_list(bits(a + b + c, 5))
+    # as in the community answer: 11 + 6 = 17
+    theta = next(fol_bc_ask(kb, expr('Add')(as_list([1, 1, 0, 1]), as_list([0, 1, 1, 0]), 0, expr('z'))))
+    result = subst(theta, expr('z'))
+    while subst(theta, result) != result:
+        result = subst(theta, result)
+    assert result == as_list([1, 0, 0, 0, 1])
 
 
 def test_ch08_ex34():
