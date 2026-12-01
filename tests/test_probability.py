@@ -296,15 +296,15 @@ def test_forward_backward():
 
     umbrella_evidence = [T, T, F, T, T]
     assert rounder(forward_backward(umbrellaHMM, umbrella_evidence)) == [
-        [0.6469, 0.3531], [0.8673, 0.1327], [0.8204, 0.1796], [0.3075, 0.6925], [0.8204, 0.1796], [0.8673, 0.1327]]
+        [0.8673, 0.1327], [0.8204, 0.1796], [0.3075, 0.6925], [0.8204, 0.1796], [0.8673, 0.1327]]
 
     umbrella_evidence = [T, F, T, F, T]
     assert rounder(forward_backward(umbrellaHMM, umbrella_evidence)) == [
-        [0.5871, 0.4129], [0.7177, 0.2823], [0.2324, 0.7676], [0.6072, 0.3928], [0.2324, 0.7676], [0.7177, 0.2823]]
+        [0.7177, 0.2823], [0.2324, 0.7676], [0.6072, 0.3928], [0.2324, 0.7676], [0.7177, 0.2823]]
 
     # a sequence that is not a palindrome: the smoothed estimates come in time order
     # (checked against enumeration of the joint distribution)
-    assert [round(p[0], 4) for p in forward_backward(umbrellaHMM, [T, T, F])] == [0.6448, 0.8619, 0.7992, 0.1907]
+    assert [round(p[0], 4) for p in forward_backward(umbrellaHMM, [T, T, F])] == [0.8619, 0.7992, 0.1907]
 
 
 def test_viterbi():
@@ -802,7 +802,7 @@ def test_hmm_smoothing_and_viterbi_on_asymmetric_model():
     paths = list(itertools.product([0, 1], repeat=len(ev) + 1))
     z = sum(joint(x) for x in paths)
     smoothed = [[sum(joint(x) for x in paths if x[k] == s) / z for s in (0, 1)] for k in range(len(ev) + 1)]
-    assert np.allclose(forward_backward(hmm, ev), smoothed)
+    assert np.allclose(forward_backward(hmm, ev), smoothed[1:])
     assert np.allclose(fixed_lag_smoothing(ev[-1], hmm, 2, ev, 4), smoothed[2])
     best = max(paths, key=joint)
     assert viterbi(hmm, ev)[0] == [s == 0 for s in best[1:]]
@@ -849,9 +849,10 @@ def math_isclose(a, b):
 
 def test_forward_backward_on_empty_and_single_evidence():
     hmm = HiddenMarkovModel([[0.7, 0.3], [0.3, 0.7]], [[0.9, 0.2], [0.1, 0.8]])
-    assert forward_backward(hmm, []) == [[0.5, 0.5]]
+    # sv holds the estimates for the steps 1..t, so no evidence gives no estimate
+    assert forward_backward(hmm, []) == []
     smoothed = forward_backward(hmm, [T])
-    assert np.allclose(smoothed[1], forward(hmm, [0.5, 0.5], T))
+    assert len(smoothed) == 1 and np.allclose(smoothed[0], forward(hmm, [0.5, 0.5], T))
     path, probabilities = viterbi(hmm, [T])
     assert path == [T] and len(probabilities) == 1
 
@@ -884,7 +885,7 @@ def test_hmm_with_many_states_and_symbols():
     p_e1 = sum(sum(hmm.prior[i] * T3[i][j] for i in range(3)) * O3['a'][j] for j in range(3))
     assert np.isclose(probabilities[-1] * p_e1, joint(best))
     smoothed = forward_backward(hmm, ev)
-    assert len(smoothed) == 5 and all(np.isclose(sum(s), 1) for s in smoothed)
+    assert len(smoothed) == 4 and all(np.isclose(sum(s), 1) for s in smoothed)
 
 
 def test_hmm_sample_and_mixture():

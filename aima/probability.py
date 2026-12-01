@@ -148,12 +148,14 @@ def enumerate_joint_ask(X, e, P):
     >>> P[0,0] = 0.25; P[0,1] = 0.5; P[1,1] = P[2,1] = 0.125
     >>> enumerate_joint_ask('X', dict(Y=1), P).show_approx()
     '0: 0.667, 1: 0.167, 2: 0.167'
+
+    If X is itself observed in e, the evidence extended with any other value of X
+    is contradictory, so all the probability goes to the observed value.
     """
-    assert X not in e, "Query variable must be distinct from evidence"
     Q = ProbDist(X)  # probability distribution for X, initially empty
     Y = [v for v in P.variables if v != X and v not in e]  # hidden variables.
     for xi in P.values(X):
-        Q[xi] = enumerate_joint(Y, extend(e, X, xi), P)
+        Q[xi] = 0 if X in e and e[X] != xi else enumerate_joint(Y, extend(e, X, xi), P)
     return Q.normalize()
 
 
@@ -692,11 +694,13 @@ def enumeration_ask(X, e, bn):
     given evidence e, from BayesNet bn.
     >>> enumeration_ask('Burglary', dict(JohnCalls=T, MaryCalls=T), burglary
     ...  ).show_approx()
-    'False: 0.716, True: 0.284'"""
-    assert X not in e, "Query variable must be distinct from evidence"
+    'False: 0.716, True: 0.284'
+
+    If X is itself observed in e, e extended with any other value of X is
+    contradictory, so all the probability goes to the observed value."""
     Q = ProbDist(X)
     for xi in bn.variable_values(X):
-        Q[xi] = enumerate_all(bn.variables, extend(e, X, xi), bn)
+        Q[xi] = 0 if X in e and e[X] != xi else enumerate_all(bn.variables, extend(e, X, xi), bn)
     return Q.normalize()
 
 
@@ -725,8 +729,17 @@ def elimination_ask(X, e, bn):
     Compute bn's P(X|e) by variable elimination.
     >>> elimination_ask('Burglary', dict(JohnCalls=T, MaryCalls=T), burglary
     ...  ).show_approx()
-    'False: 0.716, True: 0.284'"""
-    assert X not in e, "Query variable must be distinct from evidence"
+    'False: 0.716, True: 0.284'
+
+    If X is itself observed in e, the elimination runs on the rest of the evidence
+    and the values of X other than the observed one get probability 0, so that all
+    the probability goes to the observed value."""
+    if X in e:
+        Q = elimination_ask(X, {var: val for var, val in e.items() if var != X}, bn)
+        for xi in Q.values:
+            if xi != e[X]:
+                Q[xi] = 0
+        return Q.normalize()
     factors = []
     for var in reversed(bn.variables):
         factors.append(make_factor(var, e, bn))
@@ -905,8 +918,10 @@ def weighted_sample(bn, e):
 def gibbs_ask(X, e, bn, N=1000):
     """[Figure 14.16] Approximate P(X | e) by Gibbs sampling: from a random state
     consistent with the evidence, repeatedly resample each nonevidence variable from
-    its Markov blanket and tally how often X takes each value."""
-    assert X not in e, "Query variable must be distinct from evidence"
+    its Markov blanket and tally how often X takes each value. If X is itself
+    observed in e, it is not among the nonevidence variables Z and keeps its
+    observed value, which gets every count; if every variable is observed, Z is
+    empty and the fixed state is counted once per step."""
     counts = {x: 0 for x in bn.variable_values(X)}  # bold N in [Figure 14.16]
     Z = [var for var in bn.variables if var not in e]
     state = dict(e)  # boldface x in [Figure 14.16]
@@ -915,6 +930,8 @@ def gibbs_ask(X, e, bn, N=1000):
     for j in range(N):
         for Zi in Z:
             state[Zi] = markov_blanket_sample(Zi, state, bn)
+            counts[state[X]] += 1
+        if not Z:
             counts[state[X]] += 1
     return ProbDist(X, counts)
 
@@ -993,7 +1010,10 @@ def forward_backward(HMM, ev):
     """
     [Figure 15.4]
     Forward-Backward algorithm for smoothing. Computes posterior probabilities
-    of a sequence of states given a sequence of observations.
+    of a sequence of states given a sequence of observations: as in the figure,
+    the result sv holds the smoothed estimates for the steps 1, ..., t, one per
+    observation (the empty list when there is no evidence), and the prior of
+    step 0 is not among them.
     """
     t = len(ev)
     ev = [None] + list(ev)  # ev[1..t], as in the pseudocode
@@ -1004,12 +1024,11 @@ def forward_backward(HMM, ev):
 
     b = [1.0] * len(HMM.prior)
     sv = [None] * (t + 1)
-    for i in range(t, -1, -1):
+    for i in range(t, 0, -1):
         sv[i] = normalize(element_wise_product(fv[i], b))
-        if i > 0:
-            b = backward(HMM, b, ev[i])
+        b = backward(HMM, b, ev[i])
 
-    return sv
+    return sv[1:]
 
 
 def viterbi(HMM, ev):
@@ -1019,8 +1038,12 @@ def viterbi(HMM, ev):
     corresponding probabilities, given an HMM model and a sequence of observations.
     The path is a list of HMM.states; the probability of step i is that of the best path
     ending there, divided by P(e_1), since the recursion starts from forward(prior, e_1).
+    With no evidence (t = 0) the recursion over the steps 1, ..., t is empty, and the
+    most likely sequence is the empty one.
     """
     t = len(ev)
+    if t == 0:
+        return [], []
     ev = ev.copy()
     ev.insert(0, None)
 
