@@ -293,3 +293,34 @@ def test_foil():
 
 if __name__ == "__main__":
     pytest.main()
+
+
+# Edge cases
+
+def test_current_best_learning_without_examples_and_single_example():
+    assert current_best_learning([], [{'Pizza': 'Yes'}]) == [{'Pizza': 'Yes'}]
+    h = current_best_learning([party[0]], [{'Pizza': 'Yes'}])
+    assert guess_value(party[0], h) == party[0]['GOAL']
+
+
+def test_version_space_single_example():
+    V = version_space_learning([party[0]])
+    assert V and all(is_consistent(party[0], h) for h in V)
+
+
+def test_minimal_consistent_det_ties_and_inconsistent_data():
+    # the same attribute values with different goals: no attribute set determines the goal
+    examples = [{'A': 1, 'GOAL': True}, {'A': 1, 'GOAL': False}]
+    assert minimal_consistent_det(examples, ['A']) is None
+    # a constant goal is determined by the empty set
+    assert minimal_consistent_det([{'A': 1, 'GOAL': True}, {'A': 2, 'GOAL': True}], ['A']) == set()
+
+
+def test_foil_without_positive_examples():
+    assert small_family.foil([[], examples_neg], target) == []
+
+
+def test_append_with_empty_lists():
+    from aima.logic import append_solutions, LogicVariable
+    assert append_solutions([], [], LogicVariable()) == [([], [], [])]
+    assert append_solutions(LogicVariable(), LogicVariable(), []) == [([], [], [])]
