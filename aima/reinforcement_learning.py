@@ -624,7 +624,7 @@ def linear_evaluation(game, weights, features, state):
 
 def linear_evaluation_player(weights, features, depth=0):
     """A player that chooses its move by alpha-beta search cut off after depth replies
-    (with depth 0, it just looks one move ahead), evaluating the states with the linear
+    (with depth 0, one move ahead), evaluating the states with the linear
     function from the point of view of the player to move."""
 
     def player(game, state):
