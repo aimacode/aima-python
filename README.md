@@ -18,11 +18,11 @@ In an existing clone, `git submodule update --init` fetches the datasets. The al
 
 ### Notebooks
 
-The folder [`notebooks/`](notebooks) holds the Jupyter notebooks that explain and demonstrate the code, one per topic plus the per-chapter demos in `notebooks/chapterNN/`; each starts with `%run bootstrap.ipynb`, which puts the repository root on `sys.path`. The workflow [`notebooks-to-py.yml`](.github/workflows/notebooks-to-py.yml) keeps a [jupytext](https://jupytext.readthedocs.io) `.py` mirror beside every notebook: the `.ipynb` is the source, so edit the notebook and not the mirror. The notebooks also run in [Binder](https://mybinder.org/v2/gh/aimacode/aima-python/master), and those of most chapters run in the browser with no install at all through [JupyterLite](https://aimacode.github.io/aima-python/lite/) (see [`lite/README.md`](lite/README.md)).
+The folder [`notebooks/`](notebooks) holds the Jupyter notebooks that explain and demonstrate the code, one per topic plus the per-chapter demos in `notebooks/chapterNN/`; each starts with `%run bootstrap.ipynb`, which puts the repository root on `sys.path`. The workflow [`notebooks-to-py.yml`](.github/workflows/notebooks-to-py.yml) regenerates with [jupytext](https://jupytext.readthedocs.io) a `.py` mirror of each notebook whenever a notebook changes on master; hence, a change goes into the `.ipynb`, since one made to the mirror is overwritten. The notebooks also run in [Binder](https://mybinder.org/v2/gh/aimacode/aima-python/master), and those of most chapters run in the browser, with no installation, through [JupyterLite](https://aimacode.github.io/aima-python/lite/) (see [`lite/README.md`](lite/README.md)).
 
 ## Index of algorithms
 
-One row per algorithm, in the order of the book, with the same rows in every [aimacode](https://github.com/aimacode) repository. Figure is the figure of the 4th edition, or "(3e)" after the figure of an algorithm whose pseudocode is only in the 3rd edition; § gives the section of the 4th edition for an algorithm described in the text, and — marks an algorithm that is not in the book. The names link to the pseudocode in [aima-pseudocode](https://github.com/aimacode/aima-pseudocode).
+The table has one row per algorithm, in the order of the book, and the same rows in all the [aimacode](https://github.com/aimacode) repositories. The column Figure gives the figure of the 4th edition or, followed by "(3e)", the one of the 3rd edition when the pseudocode of the algorithm is only there; § gives the section of the 4th edition of an algorithm described in the text, and — marks an algorithm that is not in the book. The names link to the pseudocode in [aima-pseudocode](https://github.com/aimacode/aima-pseudocode).
 
 | Figure | Name (in 4th edition) | Code | Tests |
 |:------:|:----------------------|:-----|:------|
@@ -270,7 +270,7 @@ One row per algorithm, in the order of the book, with the same rows in every [ai
 
 ### Exercises
 
-The exercises of [aima-exercises](https://aimacode.github.io/aima-exercises/) that a program can check, with the same tests in every repository; the chapters are those of the 3rd edition, as on that site.
+This table lists the exercises of [aima-exercises](https://aimacode.github.io/aima-exercises/) whose answer a program can check, with the same tests in all the repositories; the chapters are those of the 3rd edition, as on that site.
 
 | Chapter | Exercises | Tests |
 |:--------|:----------|:------|
@@ -308,7 +308,7 @@ The exercises of [aima-exercises](https://aimacode.github.io/aima-exercises/) th
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md): the code follows the pseudocode of the 4th edition, every change comes with its tests and `pytest` must pass, and each pull request makes one change. Many thanks to all the [contributors](https://github.com/aimacode/aima-python/graphs/contributors), in particular to Darius Bacon, Phil Ruggera, Peng Shao, Amit Patil, Ted Nienstedt, Jim Martin, Ben Catanzariti, [@antmarakis](https://github.com/antmarakis), [@dmeoli](https://github.com/dmeoli), [@SnShine](https://github.com/SnShine), [@reachtarunhere](https://github.com/reachtarunhere), [@Chipe1](https://github.com/Chipe1), [@ad71](https://github.com/ad71) and [@MariannaSpyrakou](https://github.com/MariannaSpyrakou).
+See [CONTRIBUTING.md](CONTRIBUTING.md). Many thanks to all the [contributors](https://github.com/aimacode/aima-python/graphs/contributors), in particular to Darius Bacon, Phil Ruggera, Peng Shao, Amit Patil, Ted Nienstedt, Jim Martin, Ben Catanzariti, [@antmarakis](https://github.com/antmarakis), [@dmeoli](https://github.com/dmeoli), [@SnShine](https://github.com/SnShine), [@reachtarunhere](https://github.com/reachtarunhere), [@Chipe1](https://github.com/Chipe1), [@ad71](https://github.com/ad71) and [@MariannaSpyrakou](https://github.com/MariannaSpyrakou).
 
 ## Authors
 
