@@ -639,7 +639,8 @@ def test_recording_problem():
             assert not step['frontier'] & step['explored']
     recorder = RecordingProblem(GraphProblem('Arad', 'Bucharest', romania_map))
     astar_search(recorder)
-    assert [step['current'] for step in recorder.steps()] == [None, 'Arad', 'Sibiu', 'Fagaras', 'Rimnicu',
+    # [Figure 3.18] with the straight-line distances of figure 3.16, A* expands Rimnicu before Fagaras
+    assert [step['current'] for step in recorder.steps()] == [None, 'Arad', 'Sibiu', 'Rimnicu', 'Fagaras',
                                                               'Pitesti']
     recorder = RecordingProblem(NQueensProblem(4))
     assert depth_first_tree_search(recorder).state == depth_first_tree_search(NQueensProblem(4)).state
@@ -862,4 +863,13 @@ def test_root_node():
     node = Node('A')
     assert node.path() == [node] and node.solution() == [] and node.path_states() == ['A']
     assert node.depth == 0 and node.path_cost == 0 and node.parent is None
+
+
+def test_romania_heuristic_is_the_table_of_the_book():
+    # [Figure 3.16] h_SLD to Bucharest, not the distances of the approximate coordinates
+    problem = GraphProblem('Arad', 'Bucharest', romania_map)
+    assert [problem.h(city) for city in ('Arad', 'Lugoj', 'Pitesti', 'Bucharest')] == [366, 244, 100, 0]
+    # [Figure 3.17] greedy best-first search goes through Sibiu and Fagaras
+    node = greedy_best_first_graph_search(problem, problem.h)
+    assert node.path_states() == ['Arad', 'Sibiu', 'Fagaras', 'Bucharest'] and node.path_cost == 450
 

@@ -1886,6 +1886,13 @@ romania_map.locations = dict(
     Oradea=(131, 571), Pitesti=(320, 368), Rimnicu=(233, 410),
     Sibiu=(207, 457), Timisoara=(94, 410), Urziceni=(456, 350),
     Vaslui=(509, 444), Zerind=(108, 531))
+# [Figure 3.16] the straight-line distances to Bucharest of the book, the heuristic
+# h_SLD; the locations above are only approximate, and are kept for drawing the map
+romania_map.straight_line_distances = dict(Bucharest=dict(
+    Arad=366, Bucharest=0, Craiova=160, Drobeta=242, Eforie=161, Fagaras=176,
+    Giurgiu=77, Hirsova=151, Iasi=226, Lugoj=244, Mehadia=241, Neamt=234,
+    Oradea=380, Pitesti=100, Rimnicu=193, Sibiu=253, Timisoara=329, Urziceni=80,
+    Vaslui=199, Zerind=374))
 
 """ [Figure 4.9]
 Eight possible states of the vacumm world
@@ -1973,7 +1980,12 @@ class GraphProblem(Problem):
         return m
 
     def h(self, node):
-        """h function is straight-line distance from a node's state to goal."""
+        """h function is straight-line distance from a node's state to goal: the
+        table of the graph for that goal if it has one (the book's figure 3.16 for
+        Bucharest on the Romania map), else the distance of the locations."""
+        table = getattr(self.graph, 'straight_line_distances', {}).get(self.goal)
+        if table:
+            return table[node if type(node) is str else node.state]
         locs = getattr(self.graph, 'locations', None)
         if locs:
             if type(node) is str:
