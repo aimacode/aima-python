@@ -1,0 +1,206 @@
+"""Tests for the exercises of chapter 13 (Quantifying Uncertainty)."""
+import itertools
+import math
+import random
+
+from aima.learning import DataSet
+from aima.probabilistic_learning import NaiveBayesLearner
+from aima.probability import (BayesNet, JointProbDist, ProbDist, enumerate_all, enumerate_joint,
+                              enumerate_joint_ask, enumeration_ask)
+
+T, F = True, False
+
+
+def dentist():
+    P = JointProbDist(['Toothache', 'Cavity', 'Catch'])
+    P[T, T, T], P[T, T, F], P[F, T, T], P[F, T, F] = 0.108, 0.012, 0.072, 0.008
+    P[T, F, T], P[T, F, F], P[F, F, T], P[F, F, F] = 0.016, 0.064, 0.144, 0.576
+    return P
+
+
+def table_sum(P, condition):
+    return sum(p for values, p in P.prob.items() if condition(dict(zip(P.variables, values))))
+
+
+def check_dentist_queries(P, queries):
+    for X, evidence in queries:
+        result = enumerate_joint_ask(X, evidence, P)
+        total = table_sum(P, lambda w: all(w[v] == x for v, x in evidence.items()))
+        for value in (T, F):
+            direct = table_sum(P, lambda w: w[X] == value and all(w[v] == x for v, x in evidence.items()))
+            assert math.isclose(result[value], direct / total)
+    # disjunctive evidence toothache or catch, by summing over the cases where it holds
+    cases = [{'Toothache': t, 'Catch': c} for t, c in [(T, T), (T, F), (F, T)]]
+    unnormalised = {v: sum(enumerate_joint([], {**e, 'Cavity': v}, P) for e in cases) for v in (T, F)}
+    direct = {v: table_sum(P, lambda w: w['Cavity'] == v and (w['Toothache'] or w['Catch'])) for v in (T, F)}
+    for v in (T, F):
+        assert math.isclose(unnormalised[v] / sum(unnormalised.values()), direct[v] / sum(direct.values()))
+    assert math.isclose(direct[T] / sum(direct.values()), 0.4615, abs_tol=1e-4)
+
+
+def test_ch13_ex3():
+    # 13-Quantifying-Uncertainity/ex_3
+    def joint(f):
+        P = JointProbDist(['A', 'B', 'C'])
+        for a, b, c in itertools.product((T, F), repeat=3):
+            P[a, b, c] = f(a, b, c)
+        return P
+
+    def p(P, X, e):
+        return enumerate_joint_ask(X, e, P)[T]
+
+    rng = random.Random(3)
+    for _ in range(20):
+        weights = [rng.random() for _ in range(8)]
+        P = joint(lambda a, b, c: weights[4 * a + 2 * b + c] / sum(weights))
+        # P(a|b,c) P(b|c) = P(b|a,c) P(a|c), hence statement 1
+        assert math.isclose(p(P, 'A', {'B': T, 'C': T}) * p(P, 'B', {'C': T}),
+                            p(P, 'B', {'A': T, 'C': T}) * p(P, 'A', {'C': T}))
+    # statement 2: A independent of (B, C), but B = C
+    P = joint(lambda a, b, c: 0.25 if b == c else 0.0)
+    assert math.isclose(p(P, 'A', {'B': T, 'C': T}), enumerate_joint_ask('A', {}, P)[T])
+    assert not math.isclose(p(P, 'B', {'C': T}), enumerate_joint_ask('B', {}, P)[T])
+    # statement 3: A = B xor C with B and C independent
+    P = joint(lambda a, b, c: 0.25 if a == (b != c) else 0.0)
+    assert math.isclose(p(P, 'A', {'B': T}), enumerate_joint_ask('A', {}, P)[T])
+    assert not math.isclose(p(P, 'A', {'B': T, 'C': T}), p(P, 'A', {'C': T}))
+
+
+def test_ch13_ex8():
+    # 13-Quantifying-Uncertainity/ex_8
+    P = dentist()
+    check_dentist_queries(P, [('Toothache', {}), ('Cavity', {}), ('Toothache', {'Cavity': T})])
+    assert math.isclose(enumerate_joint_ask('Toothache', {}, P)[T], 0.2)
+
+
+def test_ch13_ex9():
+    # 13-Quantifying-Uncertainity/ex_9
+    P = dentist()
+    check_dentist_queries(P, [('Toothache', {}), ('Catch', {}), ('Cavity', {'Catch': T})])
+    assert math.isclose(enumerate_joint_ask('Catch', {}, P)[T], 0.34)
+
+
+def bayes(prior, hit, false_alarm):
+    return prior * hit / (prior * hit + (1 - prior) * false_alarm)
+
+
+def test_ch13_ex16():
+    # 13-Quantifying-Uncertainity/ex_16
+    net = BayesNet([('Virus', '', 0.01), ('A', 'Virus', {T: 0.95, F: 0.10}),
+                    ('B', 'Virus', {T: 0.90, F: 0.05})])
+    after_a = enumeration_ask('Virus', {'A': T}, net)[T]
+    after_b = enumeration_ask('Virus', {'B': T}, net)[T]
+    assert math.isclose(after_a, bayes(0.01, 0.95, 0.10))
+    assert math.isclose(after_b, bayes(0.01, 0.90, 0.05))
+    assert after_b > after_a
+
+
+def disease(prior):
+    net = BayesNet([('Disease', '', prior), ('Positive', 'Disease', {T: 0.99, F: 0.01})])
+    posterior = enumeration_ask('Disease', {'Positive': T}, net)[T]
+    assert math.isclose(posterior, bayes(prior, 0.99, 0.01))
+    return posterior
+
+
+def test_ch13_ex18():
+    # 13-Quantifying-Uncertainity/ex_18
+    assert disease(1 / 10000) < 0.01
+
+
+def test_ch13_ex19():
+    # 13-Quantifying-Uncertainity/ex_19
+    assert disease(1 / 100000) < disease(1 / 10000)
+
+
+def test_ch13_ex22():
+    # 13-Quantifying-Uncertainity/ex_22
+    for n in (2, 5, 10):
+        for k in (1, 3, 6):
+            net = BayesNet([('Fake', '', 1 / n)] + [('H%d' % i, 'Fake', {T: 1.0, F: 0.5}) for i in range(k)])
+            heads = {'H%d' % i: T for i in range(k)}
+            expected = (1 / n) / (1 / n + (n - 1) / n * 0.5 ** k)
+            assert math.isclose(enumeration_ask('Fake', heads, net)[T], expected)
+            # the procedure errs when a normal coin shows k heads
+            error = enumerate_all(net.variables, {**heads, 'Fake': F}, net)
+            assert math.isclose(error, (n - 1) / n * 0.5 ** k)
+
+
+def test_ch13_ex23():
+    # 13-Quantifying-Uncertainity/ex_23
+    p_s_m, p_m, p_s_not_m = 0.7, 1 / 50000, 0.01
+    P = ProbDist('M')
+    P[T], P[F] = p_s_m * p_m, p_s_not_m * (1 - p_m)
+    ratio = P[T] / P[F]
+    P.normalize()
+    assert math.isclose(P[T] + P[F], 1) and math.isclose(P[T] / P[F], ratio)
+
+
+def test_ch13_ex26():
+    # 13-Quantifying-Uncertainity/ex_26
+    for prior, expected in [(0.1, bayes(0.1, 0.75, 0.25)), (0.5, 0.75)]:
+        net = BayesNet([('Blue', '', prior), ('LooksBlue', 'Blue', {T: 0.75, F: 0.25})])
+        assert math.isclose(enumeration_ask('Blue', {'LooksBlue': T}, net)[T], expected)
+    assert bayes(0.1, 0.75, 0.25) < 0.5  # with 9 green taxis in 10, green is still more likely
+
+
+def test_ch13_ex27():
+    # 13-Quantifying-Uncertainity/ex_27
+    likelihood = {'E1': {T: 0.8, F: 0.3}, 'E2': {T: 0.4, F: 0.9}, 'E3': {T: 0.6, F: 0.5}}
+    net = BayesNet([('Cause', '', 0.3)] + [(e, 'Cause', cpt) for e, cpt in likelihood.items()])
+    evidence = {'E1': T, 'E3': F}  # E2 unobserved
+    unnormalised = {c: (0.3 if c else 0.7) *
+                    math.prod(cpt[c] if evidence[e] else 1 - cpt[c] for e, cpt in likelihood.items() if e in evidence)
+                    for c in (T, F)}
+    assert math.isclose(enumeration_ask('Cause', evidence, net)[T], unnormalised[T] / sum(unnormalised.values()))
+
+
+def test_ch13_ex28():
+    # 13-Quantifying-Uncertainity/ex_28
+    vocabulary = ['ball', 'goal', 'team', 'vote', 'party', 'law']
+    documents = [('ball goal team', 'sport'), ('goal team', 'sport'), ('ball team', 'sport'),
+                 ('vote party', 'politics'), ('party law', 'politics'), ('vote law party', 'politics')]
+    examples = [[int(w in text.split()) for w in vocabulary] + [label] for text, label in documents]
+    learner = NaiveBayesLearner(DataSet(examples=examples, attr_names=vocabulary + ['Category']),
+                                continuous=False)
+    assert learner([1, 1, 0, 0, 0, 0]) == 'sport'
+    assert learner([0, 0, 0, 1, 0, 1]) == 'politics'
+
+
+FRONTIER = [(1, 3), (2, 2), (3, 1)]
+
+
+def pit_posteriors(weight):
+    """P(pit) of each frontier square given breezes in [1,2] and [2,1]; weight(n) is the
+    prior weight of the placements that put n pits on the frontier."""
+    consistent = [pits for pits in itertools.product((T, F), repeat=3)
+                  if (pits[0] or pits[1]) and (pits[1] or pits[2])]
+    z = sum(weight(sum(p)) for p in consistent)
+    return [sum(weight(sum(p)) for p in consistent if p[i]) / z for i in range(3)]
+
+
+def test_ch13_ex29():
+    # 13-Quantifying-Uncertainity/ex_29
+    independent = pit_posteriors(lambda n: 0.2 ** n * 0.8 ** (3 - n))
+    assert [round(p, 2) for p in independent] == [0.31, 0.86, 0.31]
+    # exactly 3 pits among the 15 squares other than [1,1]; [1,2] and [2,1] are free,
+    # so the remaining pits fall among the 9 squares off the frontier
+    exact = pit_posteriors(lambda n: math.comb(9, 3 - n))
+    assert math.isclose(exact[0], exact[2])
+    assert not math.isclose(exact[0], independent[0]) and not math.isclose(exact[1], independent[1])
+    # the squares are no longer independent a priori: P(p13, p31) != P(p13) P(p31)
+    both, one = math.comb(13, 1) / math.comb(15, 3), math.comb(14, 2) / math.comb(15, 3)
+    assert math.isclose(one, 0.2) and not math.isclose(both, one * one)
+
+
+def test_ch13_ex30():
+    # 13-Quantifying-Uncertainity/ex_30
+    P = JointProbDist(['P13', 'P22', 'P31', 'B12', 'B21'])
+    for pits in itertools.product((T, F), repeat=3):
+        breezes = (pits[0] or pits[1], pits[1] or pits[2])
+        for b in itertools.product((T, F), repeat=2):
+            P[pits + b] = math.prod(0.01 if p else 0.99 for p in pits) if b == breezes else 0.0
+    evidence = {'B12': T, 'B21': T}
+    expected = pit_posteriors(lambda n: 0.01 ** n * 0.99 ** (3 - n))
+    for var, value in zip(['P13', 'P22', 'P31'], expected):
+        assert math.isclose(enumerate_joint_ask(var, evidence, P)[T], value)
+    assert expected[1] > 0.99 and expected[0] < 0.02
