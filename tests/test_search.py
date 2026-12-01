@@ -71,14 +71,24 @@ def test_depth_limited_search():
 
 
 def test_bidirectional_search():
-    assert bidirectional_search(romania_problem) == 418
-    assert bidirectional_search(eight_puzzle) == 12
-    assert bidirectional_search(EightPuzzle((1, 2, 3, 4, 5, 6, 0, 7, 8))) == 2
+    node = bidirectional_search(romania_problem)
+    assert node.path_cost == 418
+    assert node.path_states() == ['Arad', 'Sibiu', 'Rimnicu', 'Pitesti', 'Bucharest']
+    assert bidirectional_search(eight_puzzle).path_cost == 12
+    assert bidirectional_search(EightPuzzle((1, 2, 3, 4, 5, 6, 0, 7, 8))).solution() == ['RIGHT', 'RIGHT']
     # the backward search uses the distance to the initial state, so the cost is
     # optimal from any city, not only towards Bucharest
-    assert bidirectional_search(GraphProblem('Bucharest', 'Arad', romania_map)) == 418
-    assert bidirectional_search(GraphProblem('Oradea', 'Neamt', romania_map)) == \
+    assert bidirectional_search(GraphProblem('Bucharest', 'Arad', romania_map)).path_cost == 418
+    assert bidirectional_search(GraphProblem('Oradea', 'Neamt', romania_map)).path_cost == \
         astar_search(GraphProblem('Oradea', 'Neamt', romania_map)).path_cost
+
+
+def test_bidirectional_search_on_an_already_solved_start():
+    # BIBF-SEARCH returns a solution node, here the root with the empty plan
+    node = bidirectional_search(GraphProblem('Arad', 'Arad', romania_map))
+    assert node.state == 'Arad' and node.solution() == [] and node.path_cost == 0
+    node = bidirectional_breadth_first_search(GraphProblem('Arad', 'Arad', romania_map))
+    assert node.solution() == [] and node.path_cost == 0
 
 
 def test_bidirectional_breadth_first_search():
@@ -667,7 +677,7 @@ def test_searches_without_solution():
     assert astar_search(problem, lambda n: 0) is None
     assert recursive_best_first_search(GraphProblem('A', 'D', Graph(dict(A=dict(B=1)))),
                                        lambda n: 0) is None
-    assert bidirectional_search(GraphProblem('A', 'D', unreachable_map)) == np.inf
+    assert bidirectional_search(GraphProblem('A', 'D', unreachable_map)) is None
 
 
 def test_depth_limited_search_limits():
