@@ -60,7 +60,12 @@ def test_ch17_ex1():
 
 def test_ch17_ex2():
     # 17-Making-Complex-Decision/ex_2
-    check_action_sequence([RIGHT, RIGHT, RIGHT, UP, UP])
+    dist = check_action_sequence([RIGHT, RIGHT, RIGHT, UP, UP])
+    # as in the community answer (library coordinates, i.e., the book's minus one)
+    expected = {(0, 0): 0.00854, (0, 1): 0.01076, (0, 2): 0.0826, (1, 0): 0.06883, (1, 2): 0.0181,
+                (2, 0): 0.01547, (2, 1): 0.0672, (2, 2): 0.2113, (3, 0): 0.01344, (3, 1): 0.49856, (3, 2): 0.0052}
+    assert set(dist) == set(expected)
+    assert all(math.isclose(dist[s], p, abs_tol=1e-12) for s, p in expected.items())
 
 
 def test_ch17_ex3():
@@ -80,6 +85,11 @@ def test_ch17_ex3():
     assert math.isclose(occupancy.sum(), 1) and np.allclose(occupancy @ P, occupancy, atol=1e-9)
     # with a positive reward for living the agent never ends the game
     assert all(occupancy[states.index(t)] < 1e-9 for t in mdp.terminals)
+    # as in the community answer: the policy selected, and 1/5 of the time in each of five squares
+    assert pi == {(0, 0): RIGHT, (1, 0): LEFT, (2, 0): LEFT, (3, 0): DOWN, (0, 1): RIGHT, (2, 1): LEFT,
+                  (0, 2): RIGHT, (1, 2): LEFT, (2, 2): LEFT, (3, 1): None, (3, 2): None}
+    for i, s in enumerate(states):
+        assert math.isclose(occupancy[i], 0.2 if s in [(0, 0), (1, 0), (0, 1), (0, 2), (1, 2)] else 0, abs_tol=1e-9)
 
 
 class SmallMDP(MDP):
@@ -241,6 +251,12 @@ def test_ch17_ex11():
     for gamma, best in ((lo - 0.001, 'Up'), (hi + 0.001, 'Down')):
         U = value_iteration(corridor(gamma), 1e-9)
         assert best_policy(corridor(gamma), U)['S'] == best
+    # as in the community answer
+    assert math.isclose(lo, 0.98440, abs_tol=1e-5)
+    for gamma, up in ((0.9, 36.900), (0.98, 7.348), (0.99, -12.635)):
+        U = value_iteration(corridor(gamma), 1e-9)
+        assert math.isclose(gamma * U[('U', 1)], up, abs_tol=1e-3)
+        assert math.isclose(gamma * U[('D', 1)], -up, abs_tol=1e-3)
 
 
 def test_ch17_ex12():
@@ -320,6 +336,12 @@ def test_ch17_ex15():
     assert np.allclose(b1, [x / sum(expected) for x in expected]) and math.isclose(sum(b1), 1)
     b2 = update_belief(pomdp, b1, '0', 0)
     assert math.isclose(sum(b2), 1) and all(x >= 0 for x in b2)
+    # as in the community answer (states sorted in library coordinates)
+    assert math.isclose(sum(expected), 137 / 450)
+    assert np.allclose(b1, [9 / 137, 5 / 137, 9 / 137, 5 / 137, 5 / 137, 45 / 137, 45 / 137, 9 / 137,
+                            1 / 274, 9 / 274, 0])
+    assert np.allclose(b2, [9 / 445, 29 / 3115, 9 / 445, 37 / 623, 41 / 3115, 423 / 3115, 1863 / 3115,
+                            243 / 3115, 1 / 12460, 117 / 1780, 0])
 
 
 def test_ch17_ex17():
@@ -335,6 +357,16 @@ def test_ch17_ex17():
     # every kept alpha vector is the best one somewhere on the belief line
     for a in alphas:
         assert np.any(np.isclose((1 - beliefs) * a[0] + beliefs * a[1], envelope))
+    # as in the community answer: Stay ('0') and Go ('1') only; U(1) - U(0) = 1, Go below b = 0.5 and
+    # Stay above, and the utilities approach U(0) = 6.5897, U(0.5) = 6.4826 within epsilon
+    two = POMDP(('0', '1'), t_prob[:2], [sensor] * 2, [[0, 1], [0, 1]], ('0', '1'), gamma=0.9)
+    utility = pomdp_value_iteration(two, epsilon=1)
+    plans = [(action, np.asarray(v)) for action, vs in utility.items() for v in vs]
+    values = np.array([(1 - beliefs) * a[0] + beliefs * a[1] for _, a in plans])
+    envelope, best = values.max(axis=0), [plans[k][0] for k in values.argmax(axis=0)]
+    assert math.isclose(envelope[100] - envelope[0], 1, abs_tol=1e-6)
+    assert all(a == '1' for a in best[:50]) and all(a == '0' for a in best[51:])
+    assert 0 < 6.5897 - envelope[0] < 1 and 0 < 6.4826 - envelope[50] < 1
 
 
 def test_ch17_ex18():
@@ -352,6 +384,11 @@ def test_ch17_ex18():
     coordination = [[2, 0], [0, 1]]
     assert pure_nash_equilibria(coordination, coordination) == [(0, 0), (1, 1)]
     assert dominant_strategy(coordination) is None
+    # as in the community answer: in the prisoner's dilemma (rows and columns: testify, refuse)
+    # testify is dominant for both players, and (testify, testify) is the only Nash equilibrium
+    ali, bo = [[-5, 0], [-10, -1]], [[-5, -10], [0, -1]]
+    assert dominant_strategy(ali) == 0 and dominant_strategy(np.array(bo).T) == 0
+    assert pure_nash_equilibria(ali, bo) == [(0, 0)]
 
 
 def check_zero_sum(payoff):
@@ -378,6 +415,11 @@ def test_ch17_ex20():
     payoff = [[e + o if (e + o) % 2 == 0 else -(e + o) for o in (1, 2, 3)] for e in (1, 2, 3)]
     value, x = check_zero_sum(payoff)
     assert math.isclose(sum(x), 1)
+    # as in the community answer: value 0, both players play [1/4: one; 1/2: two; 1/4: three]
+    assert payoff == [[2, -3, 4], [-3, 4, -5], [4, -5, 6]]
+    value, x, y = solve_zero_sum_game(payoff)
+    assert math.isclose(value, 0, abs_tol=1e-7)
+    assert np.allclose(x, [0.25, 0.5, 0.25]) and np.allclose(y, [0.25, 0.5, 0.25])
 
 
 def test_ch17_ex22():
