@@ -82,8 +82,8 @@ class PropKB(KB):
     """A KB for propositional logic. Inefficient, with no indexing."""
 
     def __init__(self, sentence=None):
-        super().__init__(sentence)
         self.clauses = []
+        super().__init__(sentence)
 
     def tell(self, sentence):
         """Add the sentence's clauses to the KB."""
@@ -546,7 +546,7 @@ class PropDefiniteKB(PropKB):
 
     def ask_generator(self, query):
         """Yield the empty substitution if KB implies query; else nothing."""
-        if pl_fc_entails(self.clauses, query):
+        if pl_fc_entails(self, query):
             yield {}
 
     def retract(self, sentence):
