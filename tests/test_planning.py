@@ -830,3 +830,30 @@ def test_forward_plan_without_solution():
                               domain='Place(Home) & Place(Work)')
     from aima.search import breadth_first_graph_search
     assert breadth_first_graph_search(ForwardPlan(problem)) is None
+
+
+def test_planning_heuristics_on_solved_solvable_and_unsolvable_problems():
+    from aima.search import Node
+    # the relaxed problem of the spare tire drops the negative preconditions too, so h
+    # is finite on this solvable problem (it was inf); 3 = Remove(Flat, Axle),
+    # Remove(Spare, Trunk), PutOn(Spare, Axle)
+    for plan in (ForwardPlan(spare_tire()), BackwardPlan(spare_tire())):
+        assert plan.h(Node(plan.initial)) == 3
+    go = [Action('Go(A, B)', precond='At(A)', effect='At(B) & ~At(A)')]
+    solved = ForwardPlan(PlanningProblem(initial='At(A)', goals='At(A)', actions=go))
+    assert solved.h(Node(solved.initial)) == 0
+    for plan in (ForwardPlan, BackwardPlan):
+        unsolvable = plan(PlanningProblem(initial='At(A)', goals='At(C)', actions=go))
+        assert unsolvable.h(Node(unsolvable.initial)) == np.inf
+
+
+def test_CSPlan_and_SATPlan_on_solved_and_unsolvable_problems():
+    cake = have_cake_and_eat_cake_too()
+    solved = PlanningProblem(initial='Have(Cake) & Eaten(Cake)', goals='Have(Cake)', actions=cake.actions)
+    # plan lengths start at 0, so a goal that already holds gives the empty plan
+    for planner in (CSPlan, SATPlan):
+        assert planner(solved, 3) == []
+        assert planner(solved, 0) == []
+        # no plan of 0 or 1 actions eats the cake and has it
+        assert planner(cake, 0) is None
+        assert planner(cake, 1) is None

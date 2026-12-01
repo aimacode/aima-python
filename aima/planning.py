@@ -222,9 +222,14 @@ class Action:
 
     def relaxed(self):
         """
-        Removes delete list from the action by removing all negative literals from action's effect
+        Removes delete list from the action by removing all negative literals from action's effect,
+        and also the negative literals of its precondition: no relaxed action can make a fluent
+        false, so a negative precondition that does not hold initially could never be met, and
+        the relaxed problem of a solvable problem (e.g., the spare tire) would have no solution.
+        [Section 11.3.2]
         """
-        return Action(Expr(self.name, *self.args), self.precond,
+        return Action(Expr(self.name, *self.args),
+                      list(filter(lambda precond: precond.op[:3] != 'Not', self.precond)),
                       list(filter(lambda effect: effect.op[:3] != 'Not', self.effect)))
 
     def substitute(self, e, args):
@@ -892,8 +897,15 @@ class BackwardPlan(search.Problem):
 def CSPlan(planning_problem, solution_length, CSP_solver=ac_search_solver, arc_heuristic=sat_up):
     """
     [Section 10.4.3]
-    Planning as Constraint Satisfaction Problem
+    Planning as Constraint Satisfaction Problem. As SATPLAN does, the plan lengths
+    0, 1, ..., solution_length are tried in turn, so the empty plan is returned when
+    the goal already holds in the initial state (also with solution_length = 0),
+    and None (failure) when no plan of at most solution_length actions exists.
     """
+    initial = set(planning_problem.initial)
+    if all(goal in initial if goal.op[:3] != 'Not' else Expr(goal.op[3:], *goal.args) not in initial
+           for goal in planning_problem.goals):
+        return []
 
     def st(var, stage):
         """Returns a string for the var-stage pair that can be used as a variable"""
