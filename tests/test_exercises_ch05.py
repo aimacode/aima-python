@@ -3,10 +3,12 @@ import functools
 import itertools
 import math
 import random
+from collections import deque
 
 from aima.games import (ConnectFour, Fig52Game, Game, GameState, Gomoku, StochasticGame,
                         TicTacToe, alpha_beta_cutoff_search, alpha_beta_search,
                         expect_minmax, minmax_decision)
+from aima.search import EightPuzzle
 
 
 def minimax_value(game, state, player, depth=math.inf, eval_fn=None):
@@ -18,6 +20,33 @@ def minimax_value(game, state, player, depth=math.inf, eval_fn=None):
     values = [minimax_value(game, game.result(state, a), player, depth - 1, eval_fn)
               for a in game.actions(state)]
     return max(values) if game.to_move(state) == player else min(values)
+
+
+# ex_2 ________________________________________________________________________
+
+def test_ch05_ex2():
+    # 5-Adversarial-Search/ex_2
+    goal = (1, 2, 3, 4, 5, 6, 7, 8, 0)
+    puzzle = EightPuzzle(goal)
+    distance = {goal: 0}
+    frontier = deque([goal])
+    while frontier:
+        state = frontier.popleft()
+        for action in puzzle.actions(state):
+            child = puzzle.result(state, action)
+            if child not in distance:
+                distance[child] = distance[state] + 1
+                frontier.append(child)
+    assert len(distance) == math.factorial(9) // 2 == 181440  # as in the community answer
+    assert len(distance) ** 2 == 32920473600  # as in the community answer
+
+    def neighbors(state):
+        return [puzzle.result(state, a) for a in puzzle.actions(state)]
+
+    assert all(abs(distance[n] - distance[s]) == 1
+               for s in distance for n in neighbors(s))  # bipartite, as in the community answer
+    assert all(any(distance[n] == 3 for n in neighbors(s))
+               for s in distance if distance[s] == 2)  # as in the community answer
 
 
 # ex_3 ________________________________________________________________________
