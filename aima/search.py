@@ -418,14 +418,18 @@ def bidirectional_search(problem):
     e = 0
     if isinstance(problem, GraphProblem):
         e = problem.find_min_edge()
+    # the backward search estimates the distance to the initial state
+    hF = problem.h
+    hB = GraphProblem(problem.goal, problem.initial, problem.graph).h if isinstance(problem, GraphProblem) \
+        else (lambda n: 0)
     gF, gB = {Node(problem.initial): 0}, {Node(problem.goal): 0}
     openF, openB = [Node(problem.initial)], [Node(problem.goal)]
     closedF, closedB = [], []
     U = np.inf
 
-    def extend(U, open_dir, open_other, g_dir, g_other, closed_dir):
+    def extend(U, open_dir, open_other, g_dir, g_other, closed_dir, h):
         """Extend search in given direction"""
-        n = find_key(C, open_dir, g_dir)
+        n = find_key(C, open_dir, g_dir, h)
 
         open_dir.remove(n)
         closed_dir.append(n)
@@ -435,7 +439,7 @@ def bidirectional_search(problem):
                 if g_dir[c] <= problem.path_cost(g_dir[n], n.state, None, c.state):
                     continue
 
-                open_dir.remove(c)
+                (open_dir if c in open_dir else closed_dir).remove(c)
 
             g_dir[c] = problem.path_cost(g_dir[n], n.state, None, c.state)
             open_dir.append(c)
@@ -445,26 +449,26 @@ def bidirectional_search(problem):
 
         return U, open_dir, closed_dir, g_dir
 
-    def find_min(open_dir, g):
+    def find_min(open_dir, g, h):
         """Finds minimum priority, g and f values in open_dir"""
         # pr_min_f isn't forward pr_min instead it's the f-value
         # of node with priority pr_min.
         pr_min, pr_min_f = np.inf, np.inf
         for n in open_dir:
-            f = g[n] + problem.h(n)
+            f = g[n] + h(n)
             pr = max(f, 2 * g[n])
             pr_min = min(pr_min, pr)
             pr_min_f = min(pr_min_f, f)
 
-        return pr_min, pr_min_f, min(g.values())
+        return pr_min, pr_min_f, min(g[n] for n in open_dir)
 
-    def find_key(pr_min, open_dir, g):
+    def find_key(pr_min, open_dir, g, h):
         """Finds key in open_dir with value equal to pr_min
         and minimum g value."""
         m = np.inf
         node = Node(-1)
         for n in open_dir:
-            pr = max(g[n] + problem.h(n), 2 * g[n])
+            pr = max(g[n] + h(n), 2 * g[n])
             if pr == pr_min:
                 if g[n] < m:
                     m = g[n]
@@ -473,8 +477,8 @@ def bidirectional_search(problem):
         return node
 
     while openF and openB:
-        pr_min_f, f_min_f, g_min_f = find_min(openF, gF)
-        pr_min_b, f_min_b, g_min_b = find_min(openB, gB)
+        pr_min_f, f_min_f, g_min_f = find_min(openF, gF, hF)
+        pr_min_b, f_min_b, g_min_b = find_min(openB, gB, hB)
         C = min(pr_min_f, pr_min_b)
 
         if U <= max(C, f_min_f, f_min_b, g_min_f + g_min_b + e):
@@ -482,10 +486,10 @@ def bidirectional_search(problem):
 
         if C == pr_min_f:
             # Extend forward
-            U, openF, closedF, gF = extend(U, openF, openB, gF, gB, closedF)
+            U, openF, closedF, gF = extend(U, openF, openB, gF, gB, closedF, hF)
         else:
             # Extend backward
-            U, openB, closedB, gB = extend(U, openB, openF, gB, gF, closedB)
+            U, openB, closedB, gB = extend(U, openB, openF, gB, gF, closedB, hB)
 
     return np.inf
 
@@ -753,7 +757,7 @@ class TravelingSalesman(Problem):
         """ Return the actions that can be executed in the given state.
         The result would be a list"""
         if len(state) == self.cities_amount:
-            return [0]
+            return [state[0]]
         return self.get_unvisited_cities(state)
 
     def result(self, state, action):
@@ -1475,7 +1479,6 @@ class LRTAStarAgent:
     def LRTA_cost(self, s, a, s1, H):
         """Returns cost to move from state 's' to state 's1' plus
         estimated cost to get to goal from s1."""
-        print(s, a, s1)
         if s1 is None:
             return self.problem.h(s)
         else:
@@ -1732,7 +1735,7 @@ Each state is represented as
 """
 vacuum_world = Graph(dict(
     State_1=dict(Suck=['State_7', 'State_5'], Right=['State_2']),
-    State_2=dict(Suck=['State_8', 'State_4'], Left=['State_2']),
+    State_2=dict(Suck=['State_8', 'State_4'], Left=['State_1']),
     State_3=dict(Suck=['State_7'], Right=['State_4']),
     State_4=dict(Suck=['State_4', 'State_2'], Left=['State_3']),
     State_5=dict(Suck=['State_5', 'State_1'], Right=['State_6']),
