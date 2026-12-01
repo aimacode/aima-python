@@ -268,3 +268,16 @@ def test_deterministic_action_with_probability_one():
     mdp.transitions['b'] = {None: []}
     U = value_iteration(mdp, .0001)
     assert U['a'] == pytest.approx(-1) and U['b'] == 0
+
+
+def test_pomdp_lookahead_at_depth_zero_and_with_one_action():
+    t_prob = [[[0.65, 0.35], [0.65, 0.35]], [[0.65, 0.35], [0.65, 0.35]], [[1.0, 0.0], [0.0, 1.0]]]
+    e_prob = [[[0.5, 0.5], [0.5, 0.5]], [[0.5, 0.5], [0.5, 0.5]], [[0.8, 0.2], [0.3, 0.7]]]
+    rewards = [[5, -10], [-20, 5], [-1, -1]]
+    pomdp = POMDP(('0', '1', '2'), t_prob, e_prob, rewards, ('0', '1'), gamma=0.95)
+    # a look-ahead of depth 0 has no decision node, hence no action (this used to recurse forever)
+    with pytest.raises(ValueError):
+        pomdp_lookahead(pomdp, [0.5, 0.5], depth=0)
+    # with a single action, that action is the decision whatever its reward
+    single = POMDP(('0',), [t_prob[1]], [e_prob[1]], [rewards[1]], ('0', '1'), gamma=0.95)
+    assert pomdp_lookahead(single, [0.9, 0.1], depth=2) == '0'
