@@ -49,3 +49,27 @@ def test_naive_bayes_continuous():
 
 if __name__ == "__main__":
     pytest.main()
+
+
+# Edge cases
+
+def test_counting_prob_dist_empty_and_smoothed():
+    p = CountingProbDist(default=1)
+    assert p['a'] == 1  # an unseen value gets the smoothing count
+    p.add('b')
+    assert p['a'] == pytest.approx(1 / 3) and p['b'] == pytest.approx(2 / 3)
+    q = CountingProbDist(['x'])
+    assert q['x'] == 1 and q['y'] == 0
+
+
+def test_naive_bayes_single_example_and_single_class():
+    one = DataSet(examples=[[1, 0, 'yes']], attr_names=['a', 'b', 'c'])
+    assert NaiveBayesLearner(one, continuous=False)([1, 0]) == 'yes'
+    same = DataSet(examples=[[1, 'yes'], [0, 'yes']], attr_names=['a', 'c'])
+    assert NaiveBayesLearner(same, continuous=False)([0]) == 'yes'
+
+
+def test_naive_bayes_simple_with_zero_probability():
+    dist = {('A', 0.5): CountingProbDist('aab'), ('B', 0.5): CountingProbDist('bbc')}
+    predict = NaiveBayesLearner(dist, simple=True)
+    assert predict('c') == 'B' and predict('a') == 'A'

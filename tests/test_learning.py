@@ -371,3 +371,46 @@ def test_multi_class_learner_unknown_decision_function():
     X, y = np.array([[0.0], [1.0]]), np.array([0, 1])
     with pytest.raises(ValueError):
         MultiClassLearner(SVC(), decision_function='xyz').fit(X, y)
+
+
+# Edge cases
+
+def test_learners_on_a_single_example():
+    single = DataSet(examples=[[1, 2, 'yes']], attr_names=['a', 'b', 'c'])
+    assert PluralityLearner(single)([5, 5]) == 'yes'
+    assert DecisionTreeLearner(single)([5, 5]) == 'yes'
+    assert NearestNeighborLearner(single)([5, 5]) == 'yes'
+    assert DecisionListLearner(single)([1, 2]) == 'yes'
+
+
+def test_decision_tree_without_attributes_returns_plurality():
+    data = DataSet(examples=[['x'], ['x'], ['y']], attr_names=['c'])
+    assert DecisionTreeLearner(data)([]) == 'x'
+
+
+def test_decision_tree_ties_and_unknown_values():
+    data = DataSet(examples=[[0, 'a'], [1, 'b']], attr_names=['x', 'c'])
+    tree = DecisionTreeLearner(data)
+    assert tree([0]) == 'a' and tree([1]) == 'b'
+    assert tree([7]) in ('a', 'b')  # an unseen value falls back to the plurality
+
+
+def test_information_content_extremes():
+    assert information_content([5, 0]) == 0
+    assert information_content([1, 1]) == 1
+    assert information_content([3]) == 0
+
+
+def test_err_ratio_on_empty_examples():
+    data = DataSet(examples=[[1, 'yes']], attr_names=['a', 'c'])
+    assert err_ratio(PluralityLearner(data), data, examples=[]) == 0.0
+
+
+def test_weighted_replicate_with_zero_weight():
+    assert weighted_replicate('ab', [1, 0], 4) == ['a'] * 4
+
+
+def test_decision_list_contradictory_examples():
+    data = DataSet(examples=[[1, 'yes'], [1, 'no']], attr_names=['a', 'c'])
+    with pytest.raises(ValueError):
+        DecisionListLearner(data)
