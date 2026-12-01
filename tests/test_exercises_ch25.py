@@ -173,8 +173,10 @@ def test_ch25_ex10():
         if (7, 7) not in free:
             continue
         tested += 1
-        agent, state = OnlineDFSAgent(Maze(grid, (0, 0), (7, 7))), (0, 0)
-        for steps in range(4 * len(free)):
+        maze = Maze(grid, (0, 0), (7, 7))
+        agent, state = OnlineDFSAgent(maze), (0, 0)
+        # each action is tried once and undone at most once
+        for steps in range(2 * sum(len(maze.actions(cell)) for cell in free)):
             action = agent(state)
             if action is None:
                 break

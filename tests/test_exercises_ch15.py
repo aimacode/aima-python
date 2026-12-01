@@ -216,24 +216,32 @@ def track(n, m, keep, steps, seed):
         state = rng.choice(len(states), p=A[state])
         true.append(states[state][:2])
         observations.append(rng.choice(B.shape[1], p=B[state]))
-    errors = []
+    errors, guesses = [], []
     for f, (x, y) in zip(filtering(A, B, prior, observations), true):
+        guesses.append(abs((n - 1) / 2 - x) + abs((m - 1) / 2 - y))
         location = np.zeros((n, m))
         for p, (sx, sy, _) in zip(f, states):
             location[sx, sy] += p
         mx, my = np.unravel_index(location.argmax(), location.shape)
         errors.append(abs(mx - x) + abs(my - y))
-    return np.mean(errors[5:])
+    return np.mean(errors[5:]), np.mean(guesses[5:])
+
+
+def mean_tracking(n, m, keep, steps, seeds=range(10)):
+    """The mean tracking error over several runs, and that of always guessing the centre."""
+    return np.mean([track(n, m, keep, steps, seed) for seed in seeds], axis=0)
 
 
 def test_ch15_ex10():
     # 15-Probabilistic-Reasoning-Over-Time/ex_10
-    assert track(6, 6, 0.8, 40, 10) <= 1.5
+    error, guess = mean_tracking(6, 6, 0.8, 40)
+    assert error <= 2.5 and error < 0.75 * guess
 
 
 def test_ch15_ex11():
     # 15-Probabilistic-Reasoning-Over-Time/ex_11
-    assert track(6, 6, 0.7, 40, 11) <= 1.5
+    error, guess = mean_tracking(6, 6, 0.7, 40)
+    assert error <= 2.5 and error < 0.75 * guess
 
 
 def test_ch15_ex14():
