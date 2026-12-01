@@ -289,6 +289,19 @@ def test_HITS():
     assert max(hub_list) == pE.hub
 
 
+
+def test_HITS_converges_on_the_query_pages():
+    # convergence is measured on the pages of the query: many other indexed
+    # pages, whose scores never change, must not stop the iterations early
+    HITS('inherit')
+    expected = [(p.authority, p.hub) for p in (pA, pB, pC, pD, pE, pF)]
+    others = {'X%d' % i: Page('X%d' % i, [], []) for i in range(1000)}
+    with patch.dict(nlp.pages_index, others), \
+            patch.dict(nlp.pages_content, {addr: '' for addr in others}):
+        HITS('inherit')
+    assert [(p.authority, p.hub) for p in (pA, pB, pC, pD, pE, pF)] == pytest.approx(expected)
+
+
 if __name__ == '__main__':
     pytest.main()
 
