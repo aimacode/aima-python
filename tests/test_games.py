@@ -180,8 +180,8 @@ def test_monte_carlo_tree_search():
 def test_random_tests():
     assert Fig52Game().play_game(alpha_beta_player, alpha_beta_player) == 3
 
-    # The player 'X' (one who plays first) in TicTacToe never loses:
-    assert ttt.play_game(alpha_beta_player, alpha_beta_player) >= 0
+    # two optimal players of TicTacToe draw
+    assert ttt.play_game(alpha_beta_player, alpha_beta_player) == 0
 
     # The player 'X' (one who plays first) in TicTacToe never loses:
     assert ttt.play_game(alpha_beta_player, random_player) >= 0
@@ -270,3 +270,82 @@ def test_random_player_single_move():
 def test_play_game_on_one_square_board():
     game = TicTacToe(1, 1, 1)
     assert game.play_game(random_player, random_player) == 1
+
+
+def won_board():
+    """A tic-tac-toe state won by X with the top row, with 4 squares still empty."""
+    state = ttt.initial
+    for move in [(1, 1), (1, 2), (2, 1), (2, 2), (3, 1)]:
+        state = ttt.result(state, move)
+    return state
+
+
+def test_tic_tac_toe_terminal_states():
+    state = won_board()
+    assert ttt.terminal_test(state) and ttt.utility(state, 'X') == 1 and ttt.utility(state, 'O') == -1
+    assert len(ttt.actions(state)) == 4  # the empty squares, though nobody may play them
+    full = TicTacToe(1, 1, 2)
+    state = full.result(full.initial, (1, 1))
+    assert full.terminal_test(state) and full.utility(state, 'X') == 0
+
+
+def test_searches_and_players_at_a_terminal_state():
+    # a terminal state has no move to choose: every search and player returns None
+    state = won_board()
+    for search in (minmax_decision, alpha_beta_search, alpha_beta_cutoff_search,
+                   iterative_deepening_alpha_beta_search, monte_carlo_tree_search, expect_minmax):
+        assert search(state, ttt) is None
+    assert random_player(ttt, state) is None
+    game = CoinGame(0.5)
+    assert expect_minmax(StochasticGameState('MIN', 0.4, 'over', None, None), game) is None
+
+
+def test_play_game_from_a_terminal_state():
+    # no move is made, and the result is the utility of the initial state for O,
+    # the player to move in it
+    game = TicTacToe()
+    game.initial = won_board()
+    assert game.play_game(random_player, random_player) == -1
+
+
+def test_monte_carlo_tree_search_without_iterations_and_with_one_move():
+    assert monte_carlo_tree_search(ttt.initial, ttt, N=0) is None
+    state = gen_state(to_move='X', x_positions=[(1, 1), (3, 3), (2, 1), (1, 3)],
+                      o_positions=[(1, 2), (2, 2), (3, 1), (2, 3)])
+    assert monte_carlo_tree_search(state, ttt, N=10) == (3, 2)
+
+
+def test_iterative_deepening_alpha_beta_with_one_move():
+    state = gen_state(to_move='X', x_positions=[(1, 1), (3, 3), (2, 1), (1, 3)],
+                      o_positions=[(1, 2), (2, 2), (3, 1), (2, 3)])
+    assert iterative_deepening_alpha_beta_search(state, ttt, max_depth=3) == (3, 2)
+
+
+class OneMoveCoinGame(CoinGame):
+    """CoinGame in which MAX can only take the risky move."""
+
+    def actions(self, state):
+        return ['risky'] if state.board == 'S' else CoinGame.actions(self, state)
+
+
+def test_expect_minmax_with_one_move_ties_and_certain_chances():
+    assert expect_minmax(OneMoveCoinGame(0.1).initial, OneMoveCoinGame(0.1)) == 'risky'
+    # with p = 0.4 both moves are worth 0.4: max keeps the first, safe
+    assert expect_minmax(CoinGame(0.4).initial, CoinGame(0.4)) == 'safe'
+    # a coin that always (never) lands heads makes the risky move worth 1 (0)
+    assert expect_minmax(CoinGame(1.0).initial, CoinGame(1.0)) == 'risky'
+    assert expect_minmax(CoinGame(0.0).initial, CoinGame(0.0)) == 'safe'
+
+
+def test_stochastic_game_with_certain_chances():
+    # play_game draws each chance with its probability, so a certain coin always decides the same way
+    def risky(game, state):
+        return 'risky' if 'risky' in game.actions(state) else game.actions(state)[0]
+
+    def first(game, state):
+        return game.actions(state)[0]
+
+    random.seed(2)
+    assert {CoinGame(1.0).play_game(risky, first) for _ in range(20)} == {1}
+    assert {CoinGame(0.0).play_game(risky, first) for _ in range(20)} == {0}
+

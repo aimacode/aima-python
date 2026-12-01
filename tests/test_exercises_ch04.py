@@ -4,7 +4,7 @@ import math
 import random
 from collections import deque
 
-from aima.search import (Graph, PolygonNavigationAgentProgram, PolygonNavigationProblem, GraphProblemStochastic, LRTAStarAgent, Node, OnlineDFSAgent,
+from aima.search import (Graph, InstrumentedProblem, PolygonNavigationAgentProgram, PolygonNavigationProblem, GraphProblemStochastic, LRTAStarAgent, Node, OnlineDFSAgent,
                          OnlineSearchProblem, PeakFindingProblem, Problem, and_or_graph_search,
                          astar_search, directions4, hill_climbing, local_beam_search,
                          random_restart_hill_climbing, simulated_annealing_full, vacuum_world)
@@ -98,12 +98,18 @@ def test_ch04_ex3():
     # 4-Beyond-Classical-Search/ex_3
     rng = random.Random(3)
     random.seed(3)
+    optima = []
     for _ in range(3):
         cities = {i: (rng.random(), rng.random()) for i in range(7)}
         optimum = min(tour_cost(cities, (0,) + p) for p in itertools.permutations(range(1, 7)))
+        optima.append(round(optimum, 4))
         for tour in (hill_climbing(TSPLocalProblem(cities)), permutation_ga(cities, rng)):
             assert sorted(tour) == list(range(7))
             assert tour_cost(cities, tour) >= optimum - 1e-12
+            # as in the community answer: both find the optimal tour
+            assert math.isclose(tour_cost(cities, tour), optimum)
+    # as in the community answer
+    assert optima == [2.7012, 2.6456, 2.7664]
 
 
 # ex_4 ________________________________________________________________________
@@ -140,6 +146,8 @@ def test_ch04_ex4():
     best = random_restart_hill_climbing(problem, lambda: tuple(rng.randrange(8) for _ in range(8)),
                                         restarts=60)
     assert problem.value(best) == 0
+    # every state has 56 neighbours, as in the community answer
+    assert len(problem.actions(problem.initial)) == 56
 
 
 # ex_5 ________________________________________________________________________
@@ -258,6 +266,9 @@ def test_ch04_ex6():
     assert and_or_graph_search(ErraticVacuum(start, goals, graph)) is None
     policy = strong_cyclic_plan(graph, goals)
     assert start in policy
+    # [Suck, L: Right, if State = 5 then L else Suck], as in the community answer
+    assert policy[start] == 'Suck'
+    assert policy[('A', False, True)] == 'Right' and policy[('B', False, True)] == 'Suck'
     rng = random.Random(6)
     for _ in range(50):
         state, steps = start, 0
@@ -322,6 +333,17 @@ def test_ch04_ex7():
             assert h(Node(problem.initial)) <= optimal
     problem = SensorlessProblem(states, goals, graph)
     assert astar_search(problem, h).path_cost == bfs_cost(problem)
+    # as in the community answer
+    assert sorted(h_star.values()) == [0, 0, 1, 1, 2, 2, 3, 3]
+    assert h(Node(problem.initial)) == 3 and bfs_cost(problem) == 4
+    assert sum(h(Node(frozenset(b))) == bfs_cost(SensorlessProblem(b, goals, graph))
+               for r in range(1, len(states) + 1) for b in itertools.combinations(states, r)) == 95
+    expanded = []
+    for heuristic in (h, lambda node: 0):
+        instrumented = InstrumentedProblem(problem)
+        astar_search(instrumented, heuristic)
+        expanded.append(instrumented.succs)
+    assert expanded == [10, 10]
 
 
 def reachable_beliefs(problem):
@@ -342,6 +364,12 @@ def test_ch04_ex10():
                                 vacuum_world)
     assert bfs_cost(problem) is None
     assert not any(problem.goal_test(b) for b in reachable_beliefs(problem))
+    # as in the community answer: only three belief states are reachable
+    left = frozenset('State_%d' % i for i in (1, 3, 5, 7))
+    right = frozenset('State_%d' % i for i in (2, 4, 6, 8))
+    assert reachable_beliefs(problem) == {problem.initial, left, right}
+    assert problem.result(problem.initial, 'Suck') == problem.initial
+    assert problem.result(left, 'Suck') == left and problem.result(right, 'Suck') == right
 
 
 def test_ch04_ex11():
@@ -350,6 +378,29 @@ def test_ch04_ex11():
                                 ['State_7', 'State_8'], vacuum_world)
     assert bfs_cost(problem) is None
     assert not any(problem.goal_test(b) for b in reachable_beliefs(problem))
+    # two belief states, Suck leaves each unchanged, as in the community answer
+    left = frozenset(['State_1', 'State_3', 'State_5', 'State_7'])
+    right = frozenset(['State_2', 'State_4', 'State_6', 'State_8'])
+    assert reachable_beliefs(problem) == {left, right}
+    assert problem.result(left, 'Suck') == left and problem.result(right, 'Suck') == right
+    assert problem.result(left, 'Right') == right and problem.result(right, 'Left') == left
+
+
+# ex_13 _______________________________________________________________________
+
+def test_ch04_ex13():
+    # 4-Beyond-Classical-Search/ex_13
+    squares = [(x, y) for x in range(1, 4) for y in range(1, 4)]
+    edges = [(a, b) for a in squares for b in squares
+             if a < b and abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1]
+    assert len(edges) == 12  # as in the community answer
+    assert 2 ** len(edges) == 4096  # as in the community answer
+    assert len(squares) * 2 ** len(edges) == 36864  # as in the community answer
+    assert len(squares) * 3 ** len(edges) == 4782969  # as in the community answer
+    # the moves out of (1,1) that may be blocked by an internal wall
+    open_moves = [d for d in directions4.values()
+                  if (1 + d[0], 1 + d[1]) in squares]
+    assert len(open_moves) == 2 and 2 ** len(open_moves) == 4  # as in the community answer
 
 
 # ex_15 _______________________________________________________________________
@@ -392,9 +443,9 @@ def test_ch04_ex12():
         best = astar_search(PolygonNavigationProblem(start, GOAL, world.obstacles())).path_cost
         assert math.isclose(travelled, best, abs_tol=1e-6) and travelled >= distance(start, GOAL) - 1e-9
     # with motion errors every recovery scheme still reaches the goal every time
-    totals = {}
+    totals, errors = {}, {}
     for recovery in ('back', 'route', 'replan'):
-        totals[recovery], runs_with_two_errors = 0.0, 0
+        totals[recovery], runs_with_two_errors, errors[recovery] = 0.0, 0, 0
         for seed in range(10):
             world, agent, program, runs = navigate(0.3, recovery, seed)
             assert world.goals_reached == 20
@@ -402,9 +453,19 @@ def test_ch04_ex12():
             totals[recovery] += world.distance
             episodes = ' '.join(program.log).split('at the goal')
             runs_with_two_errors += sum(e.count('motion error') >= 2 for e in episodes)
+            errors[recovery] += ' '.join(program.log).count('motion error')
         assert runs_with_two_errors > 0  # the agent overcomes two motion errors in a run
+        if recovery == 'back':
+            assert runs_with_two_errors == 38  # as in the community answer
     # going back to where the error happened costs more than replanning from where one is
     assert totals['replan'] < totals['back']
+    # as in the community answer: distance per episode, over 200 episodes
+    assert {r: round(t / 200, 2) for r, t in totals.items()} == {'back': 11.63, 'route': 7.29, 'replan': 6.61}
+    assert errors == {'back': 209, 'route': 124, 'replan': 101}
+    world, agent, program, runs = navigate(0.0, 'replan', 12, episodes=100)
+    assert world.goals_reached == 100
+    assert round(world.distance, 1) == 501.9 and round(agent.performance, 1) == 99498.1
+    assert (round(min(t for _, t in runs), 2), round(max(t for _, t in runs), 2)) == (0.56, 10.88)
 
 
 def free(cell):
@@ -512,3 +573,121 @@ def test_ch04_ex16():
                 break
             state = InfiniteGrid((0, 0)).result(state, action)
         assert (state == goal) == reaches
+
+
+def online_iterative_deepening(problem, start):
+    """The complete agent of the community answer: depth-limited walks of growing limit
+    from the start, goal-testing the observed successors and walking back on failure."""
+    visited = [start]
+
+    def move(state):
+        visited.append(state)
+
+    def dls(s, limit, path):
+        for a in problem.actions(s):
+            if problem.goal_test(problem.result(s, a)):
+                move(problem.result(s, a))
+                return True
+        if limit == 0:
+            return False
+        for a in problem.actions(s):
+            s2 = problem.result(s, a)
+            if s2 not in path:
+                move(s2)
+                if dls(s2, limit - 1, path | {s2}):
+                    return True
+                move(s)
+        return False
+
+    for limit in itertools.count():
+        if problem.goal_test(start) or dls(start, limit, {start}):
+            return visited
+
+
+def test_ch04_ex16_values():
+    # 4-Beyond-Classical-Search/ex_16
+    class Ordered(InfiniteGrid):
+        def actions(self, state):
+            return [(1, 0), (0, 1), (-1, 0), (0, -1)]
+
+    # online DFS only walks along the positive x axis, as in the community answer
+    agent, state, seen = OnlineDFSAgent(InfiniteGrid((0, 0), (1, -1))), (0, 0), set()
+    for _ in range(50):
+        seen.add(state)
+        state = InfiniteGrid((0, 0)).result(state, agent(state))
+    assert seen == {(x, 0) for x in range(50)}
+    # the complete agent visits (0, 0), (1, 0), (1, -1), as in the community answer
+    assert online_iterative_deepening(Ordered((0, 0), (1, -1)), (0, 0)) == [(0, 0), (1, 0), (1, -1)]
+
+
+# The scene of the figure (geometric-scene), in the units of its drawing.
+FIGURE_POLYGONS = [
+    [(1255.16, 585.992), (1073.1, 1214.09), (909.242, 585.992)],
+    [(1592.2, 792.758), (1716.1, 221.57), (1979.44, 470.551)],
+    [(1878.71, 672.465), (1878.71, 1491.73), (2402.12, 1491.73), (2402.12, 672.465)],
+    [(281.148, 26.1602), (281.148, 422.141), (1532.79, 422.141), (1532.79, 26.1602)],
+    [(221.973, 717.98), (656.637, 617.848), (893.313, 1136.71), (602.016, 1537.24),
+     (146.875, 1127.61)],
+    [(2677.48, 444.898), (2679.76, 133.121), (2424.87, 5.67969), (2179.1, 151.328),
+     (2179.1, 442.621), (2461.29, 633.781)],
+    [(2661.84, 1505.6), (2807.69, 1350.64), (2734.77, 584.961), (2470.41, 1387.1)],
+    [(1590.6, 1537.33), (1809.38, 1309.44), (1280.67, 999.52), (1280.67, 1500.86)]]
+FIGURE_S, FIGURE_G = (165.02, 204.059), (2880.02, 1479.07)
+
+
+def test_ch04_ex15_figure():
+    # 4-Beyond-Classical-Search/ex_15
+    world = PolygonWorld(FIGURE_POLYGONS, FIGURE_G, width=3000, height=1600)
+    problem = PolygonNavigationProblem(FIGURE_S, FIGURE_G, world.obstacles())
+    state, path = FIGURE_S, [FIGURE_S]
+    while state != FIGURE_G:
+        best = min(problem.actions(state), key=lambda q: distance(q, FIGURE_G))
+        assert distance(best, FIGURE_G) < distance(state, FIGURE_G)  # never stuck here
+        state = best
+        path.append(state)
+    # as in the community answer: pentagon left and top vertices, quadrilateral top-left
+    # corner, top of the thin quadrilateral, G; about 3816 against 3344
+    assert path == [FIGURE_S, (146.875, 1127.61), (602.016, 1537.24), (1590.6, 1537.33),
+                    (2661.84, 1505.6), FIGURE_G]
+    length = sum(distance(a, b) for a, b in zip(path, path[1:]))
+    shortest = astar_search(problem).path_cost
+    assert round(length) == 3816 and round(shortest) == 3344
+    assert round(length / shortest - 1, 2) == 0.14
+
+
+def test_ch04_ex14():
+    # 4-Beyond-Classical-Search/ex_14
+    # as in the community answer: the depth-first contingency plan from (3,3) to (1,1) in the 3x3 maze
+    # with unknown internal walls, trying Left, Down, Right, Up, over all 2^12 wall configurations
+    cells = [(x, y) for x in (1, 2, 3) for y in (1, 2, 3)]
+    edges = [(c, (c[0] + 1, c[1])) for c in cells if c[0] < 3] + [(c, (c[0], c[1] + 1)) for c in cells if c[1] < 3]
+    moves = [(-1, 0), (0, -1), (1, 0), (0, 1)]  # Left, Down, Right, Up
+
+    def run(walls):
+        def legal(c):
+            return tuple(m for m in moves if (c[0] + m[0], c[1] + m[1]) in cells
+                         and frozenset((c, (c[0] + m[0], c[1] + m[1]))) not in walls)
+        c, visited, path, percepts, n_moves = (3, 3), {(3, 3)}, [(3, 3)], [legal((3, 3))], 0
+        while c != (1, 1):
+            new = [(c[0] + m[0], c[1] + m[1]) for m in legal(c) if (c[0] + m[0], c[1] + m[1]) not in visited]
+            if new:
+                c = new[0]
+                visited.add(c)
+                path.append(c)
+            else:
+                path.pop()
+                if not path:
+                    break
+                c = path[-1]
+            n_moves += 1
+            percepts.append(legal(c))
+        return tuple(percepts), n_moves
+
+    assert len(edges) == 12
+    runs = [run({frozenset(e) for e, wall in zip(edges, bits) if wall})
+            for bits in itertools.product((False, True), repeat=12)]
+    leaves = {p for p, _ in runs}
+    nodes = {p[:i] for p in leaves for i in range(len(p) + 1)}
+    assert len({p[0] for p in leaves}) == 4
+    assert len(leaves) == 706 and len(nodes) == 2989
+    assert max(n for _, n in runs) == 14

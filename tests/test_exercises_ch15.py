@@ -79,6 +79,17 @@ def test_ch15_ex2():
     for _ in range(40):
         f = [f[0] * 0.7 + f[1] * 0.3, f[0] * 0.3 + f[1] * 0.7]
     assert math.isclose(f[0], 0.5, abs_tol=1e-9)
+    # as in the community answer: the filtered values, the fixed point and the forecasts
+    assert [round(v, 3) for v in values[:3]] == [0.818, 0.883, 0.895]
+    assert round(p, 4) == 0.8967 and math.isclose(p, (-0.05 + math.sqrt(0.3049)) / 0.56)
+    f, forecast = forward(UMBRELLA, forward(UMBRELLA, [0.5, 0.5], T), T), []
+    assert round(f[0], 4) == 0.8834
+    for _ in range(20):
+        f = [f[0] * 0.7 + f[1] * 0.3, f[0] * 0.3 + f[1] * 0.7]
+        forecast.append(f[0])
+    assert [round(forecast[k - 1], 4) for k in range(1, 9)] == [0.6533, 0.5613, 0.5245, 0.5098, 0.5039, 0.5016,
+                                                                 0.5006, 0.5003]
+    assert all(math.isclose(forecast[k - 1], 0.5 + 0.38336 * 0.4 ** k, abs_tol=1e-5) for k in range(1, 21))
 
 
 def divide_and_conquer_smoothing(hmm, evidence):
@@ -109,7 +120,7 @@ def test_ch15_ex3():
     for hmm in (UMBRELLA, asymmetric):
         for _ in range(10):
             evidence = [rng.random() < 0.5 for _ in range(rng.randint(1, 9))]
-            assert np.allclose(divide_and_conquer_smoothing(hmm, evidence), forward_backward(hmm, evidence)[1:])
+            assert np.allclose(divide_and_conquer_smoothing(hmm, evidence), forward_backward(hmm, evidence))
 
 
 def test_ch15_ex4():
@@ -372,6 +383,19 @@ def test_ch15_ex14():
             mean, cov = kf.filter(mean, cov, z)
         fixed = (-sx + math.sqrt(sx * sx + 4 * sx * sz)) / 2
         assert math.isclose(cov[0, 0], fixed, rel_tol=1e-9)
+    # as in the community answer: sigma_t^2 from sigma_0^2 = 1 at t = 1, 2, 3, 5, 10, and the limit
+    table = {(1, 1): [0.667, 0.625, 0.619, 0.618, 0.618, 0.618], (4, 1): [0.833, 0.829, 0.828, 0.828, 0.828, 0.828],
+             (1, 4): [1.333, 1.474, 1.528, 1.557, 1.562, 1.562], (0.01, 1): [0.502, 0.339, 0.259, 0.181, 0.120, 0.095],
+             (1, 0.01): [0.00995, 0.00990, 0.00990, 0.00990, 0.00990, 0.00990]}
+    for (sx, sz), row in table.items():
+        kf = KalmanFilter([[1.0]], [[1.0]], [[sx]], [[sz]])
+        mean, cov, out = np.array([0.0]), np.array([[1.0]]), []
+        for z in range(10):
+            mean, cov = kf.filter(mean, cov, 0.0)
+            out.append(cov[0, 0])
+        fixed = (-sx + math.sqrt(sx * sx + 4 * sx * sz)) / 2
+        digits = 5 if sz < 0.1 else 3
+        assert [round(v, digits) for v in [out[0], out[1], out[2], out[4], out[9], fixed]] == row
 
 
 def sleep_models(prior, stay, change):
@@ -447,6 +471,10 @@ def test_ch15_ex18():
         p = 0.02 * q / (0.02 * q + 0.21 * (1 - q))
     long_run = filtering(A, B, [0.7, 0.3], [symbols.index((T, T))] * 60)[-1][0]
     assert math.isclose(long_run, p) and abs(values[-1] - p) < 1e-3
+    # as in the community answer: the filtered values from P(es_0) = 0.7, and the fixed point
+    assert [round(v, 4) for v in values[:4]] == [0.1503, 0.0541, 0.0442, 0.0433]
+    assert round(p, 4) == 0.0432
+    assert math.isclose(p, (0.143 - math.sqrt(0.018169)) / 0.19)
 
 
 def eliminate(X, e, net, order):

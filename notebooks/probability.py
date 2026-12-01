@@ -479,9 +479,9 @@ elimination_ask('Burglary', dict(JohnCalls=True, MaryCalls=True), burglary).show
 # %% [markdown]
 # ## MULTI-VALUED NETWORKS: THE CAR-INSURANCE CASE STUDY
 #
-# The Bayesian networks above all use **boolean** variables. Many real models have variables with more than two values. AIMA's car-insurance case study (Section 16) is the classic example: the *Insurance* network of Binder, Koller, Russell & Kanazawa (1997), with 27 discrete variables.
+# The Bayesian networks above have boolean variables, while many models have variables with more than two values, e.g., the car-insurance case study of the book (Section 16), i.e., the *Insurance* network of Binder, Koller, Russell & Kanazawa (1997), with 27 discrete variables.
 #
-# aima-python represents such networks with `DiscreteBayesNode` / `DiscreteBayesNet`. These expose the same `node.p(value, event)` / `variable_values` interface that inference relies on, so the very same `enumeration_ask` and `elimination_ask` used above work **unchanged** on multi-valued networks. Here is a tiny one built by hand:
+# aima-python represents such networks with `DiscreteBayesNode` and `DiscreteBayesNet`, which have the interface used by inference (`node.p(value, event)` and `variable_values`); hence, the `enumeration_ask` and `elimination_ask` used above also work on multi-valued networks, such as the small one below, built by hand:
 
 # %%
 rain_net = DiscreteBayesNet([
@@ -495,14 +495,14 @@ enumeration_ask('Rain', {'Traffic': 'high'}, rain_net).show_approx()
 # %% [markdown]
 # ### Loading the Insurance network
 #
-# Networks in the standard **BIF** (Bayesian Interchange Format) of the [bnlearn Bayesian Network Repository](https://www.bnlearn.com/bnrepository/) can be read with `read_bif`. The Insurance network ships in `aima-data`, so `insurance()` returns it directly — these are the discrete conditional distributions the book refers to:
+# Networks in the BIF format (Bayesian Interchange Format) of the [bnlearn Bayesian Network Repository](https://www.bnlearn.com/bnrepository/) can be read with `read_bif`. The Insurance network is in `aima-data`, and `insurance()` returns it, with the discrete conditional distributions to which the book refers:
 
 # %%
 insurance_net = insurance()
 len(insurance_net.variables), insurance_net.variables[:8]
 
 # %% [markdown]
-# Its variables are multi-valued, e.g. the driver's `Age` and the medical-cost outcome `MedCost`:
+# Its variables are multi-valued, e.g., the driver's `Age` and the medical-cost outcome `MedCost`:
 
 # %%
 insurance_net.variable_values('Age'), insurance_net.variable_values('MedCost')
@@ -514,7 +514,7 @@ insurance_net.variable_values('Age'), insurance_net.variable_values('MedCost')
 elimination_ask('Age', dict(), insurance_net).show_approx()
 
 # %% [markdown]
-# And a query with evidence — the good-student probability for a wealthy adolescent (both of `GoodStudent`'s parents are observed here, so this reads straight off its CPT):
+# A query with evidence, the probability of a good student for a wealthy adolescent (both parents of `GoodStudent` are observed here, so the answer is an entry of its CPT):
 
 # %%
 elimination_ask('GoodStudent', dict(Age='Adolescent', SocioEcon='Wealthy'), insurance_net).show_approx()
@@ -847,7 +847,7 @@ pseudocode('Forward-Backward')
 # %%
 umbrella_prior = [0.5, 0.5]
 prob = forward_backward(hmm, ev=[T, T])
-print ('The probability of raining in Day 0 is {:.2f} and in Day 1 is {:.2f}'.format(prob[0][0], prob[1][0]))
+print ('The probability of raining in Day 1 is {:.2f} and in Day 2 is {:.2f}'.format(prob[0][0], prob[1][0]))
 
 # %% [markdown]
 #

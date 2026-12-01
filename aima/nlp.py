@@ -521,6 +521,8 @@ def parse_treebank(text):
     '(S (NP-2 Her eyes) (VP were ...))', into a Tree whose leaves are the
     words (strings) and the subtrees."""
     tokens = text.replace('(', ' ( ').replace(')', ' ) ').split()
+    if not tokens:
+        raise ValueError('no tree in an empty text')
 
     def read(i):
         assert tokens[i] == '(', 'a tree starts with ('
@@ -818,12 +820,16 @@ def relevant_pages(query):
 def normalize(pages):
     """Normalize divides each page's score by the sum of the squares of all
     pages' scores (separately for both the authority and hub scores).
+    Scores that are all 0 (e.g., pages without links among them) have no norm
+    to divide by, and are left as they are.
     """
     summed_hub = sum(page.hub ** 2 for _, page in pages.items())
     summed_auth = sum(page.authority ** 2 for _, page in pages.items())
     for _, page in pages.items():
-        page.hub /= summed_hub ** 0.5
-        page.authority /= summed_auth ** 0.5
+        if summed_hub:
+            page.hub /= summed_hub ** 0.5
+        if summed_auth:
+            page.authority /= summed_auth ** 0.5
 
 
 class ConvergenceDetector(object):
@@ -844,6 +850,8 @@ class ConvergenceDetector(object):
         """Return True once the average change in hub and authority values across all
         pages falls below the convergence threshold, otherwise False."""
         pages = pages_index if self.pages is None else self.pages
+        if not pages:
+            return True  # no page has a value that could still change
         curr_hubs = [page.hub for addr, page in pages.items()]
         curr_auths = [page.authority for addr, page in pages.items()]
         if self.hub_history is None:
@@ -898,7 +906,9 @@ convergence = ConvergenceDetector()  # assign function to variable to mimic pseu
 
 
 def HITS(query):
-    """The HITS algorithm for computing hubs and authorities with respect to a query."""
+    """[Figure 22.1] The HITS algorithm for computing hubs and authorities with
+    respect to a query. If no page contains the query, pages is empty, the loop
+    has nothing to update and the result is the empty set of pages."""
     pages = expand_pages(relevant_pages(query))
     for p in pages.values():
         p.authority = 1

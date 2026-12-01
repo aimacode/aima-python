@@ -172,7 +172,8 @@ def test_planner_leveloff():
         assert False  # ran for 3 seconds and did not exit in level-off
     else:
         result = result_queue.get()
-        assert result is None or result == [] or result == [[]]
+        # the three blocks cannot be on each other in a cycle, so GraphPlan fails (None)
+        assert result is None
 
 
 def test_impossible_cake_exits_via_leveloff():

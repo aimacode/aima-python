@@ -152,14 +152,23 @@ def test_edge_detectors_on_uniform_image():
     for detector in (gradient_edge_detector, laplacian_edge_detector):
         edges = detector(image)
         assert not np.isnan(edges).any()
-        # away from the zero-padded border a uniform image has no edge at all
-        assert len(set(edges[2:-2, 2:-2].ravel())) == 1
+        # away from the zero-padded border a uniform image has no edge at all; the
+        # border responses are positive, so no edge is the bottom of the range, 0
+        assert np.all(edges[2:-2, 2:-2] == 0) and edges.max() == 255
+    # the derivative of gaussian responds negatively at some border, so its zero
+    # response is normalized above 0: the interior is constant, and below a real edge
+    edges = gaussian_derivative_edge_detector(np.full((8, 8), 7.0))
+    assert len(set(edges[3:-3, 3:-3].ravel())) == 1
+    step = np.full((8, 8), 7.0)
+    step[:, 4:] = 0
+    assert gaussian_derivative_edge_detector(step)[3:-3, 3:5].max() > edges[3, 3]
 
 
 def test_sum_squared_difference_of_identical_frames():
     frame = np.zeros((5, 5))
     frame[2, 2] = 1
-    assert sum_squared_difference(frame, frame)[1] == 0
+    # every multiple of 5 ties with the zero displacement (np.roll wraps): the smallest is kept
+    assert sum_squared_difference(frame, frame) == ((0, 0), 0)
 
 
 def test_hog_on_image_of_a_single_cell():
@@ -172,3 +181,31 @@ def test_hog_on_image_of_a_single_cell():
 def test_pool_roi_whole_map_to_one_value():
     feature_map = np.arange(16).reshape(4, 4, 1)
     assert pool_roi(feature_map, [0, 0, 1, 1], 1, 1).tolist() == [[15]]
+
+
+def test_edge_detectors_on_a_single_pixel():
+    for detector in (gradient_edge_detector, laplacian_edge_detector, gaussian_derivative_edge_detector):
+        assert detector(np.array([[5.0]])).tolist() == [[0.0]]
+
+
+def test_optical_flow_of_blank_frames():
+    # no pattern to follow: no displacement and no difference
+    assert sum_squared_difference(np.zeros((4, 4)), np.zeros((4, 4))) == ((0, 0), 0)
+
+
+def test_segmentation_of_a_single_pixel_and_of_a_constant_image():
+    assert image_to_graph(np.zeros((1, 1))) == {(0, 0): [None, None]}
+    assert group_contour_detection(np.array([[7]], dtype=np.uint8), cluster_num=1).tolist() == [[7]]
+    # one cluster for a constant image: the image itself
+    assert np.all(group_contour_detection(np.full((4, 4), 100, dtype=np.uint8), cluster_num=1) == 100)
+
+
+def test_roi_pooling_without_regions():
+    assert pool_rois(np.arange(16).reshape(4, 4, 1), [], 1, 1) == []
+
+
+def test_hog_of_a_constant_image():
+    # no gradient anywhere: every histogram, and so every feature, is 0
+    features = hog(np.full((16, 16), 9.0), cell_size=8, bins=9, block_size=2)
+    assert features.shape == (36,) and not features.any()
+

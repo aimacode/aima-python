@@ -531,8 +531,9 @@ def test_vacuum_agents_on_clean_world():
         env.add_thing(agent, (0, 0))
         env.run(10)
         assert env.status == {(0, 0): 'Clean', (1, 0): 'Clean'}
-    # the model-based agent stops after learning that both squares are clean
-    assert agent.performance == -1
+        # the reflex agent moves at every step, while the model-based one stops
+        # after learning that both squares are clean
+        assert agent.performance == {ReflexVacuumAgent: -10, ModelBasedVacuumAgent: -1}[factory]
 
 
 def test_Environment_run_zero_steps():
@@ -610,3 +611,55 @@ def test_wumpus_environment_book_conventions():
     w.execute_action(agent, 'TurnRight')
     w.execute_action(agent, 'Forward')
     assert agent.location == (1, 3) and not agent.alive and agent.killed_by == 'Pit' and w.is_done()
+
+
+class _Rule:
+    """A condition-action rule that matches one state."""
+
+    def __init__(self, state, action):
+        self.state, self.action = state, action
+
+    def matches(self, state):
+        return self.state == state
+
+
+def test_reflex_agent_programs_without_a_matching_rule():
+    # no rule matches the state (or there is no rule at all): no action
+    rules = [_Rule(('A', 'Dirty'), 'Suck')]
+    assert SimpleReflexAgentProgram(rules, lambda percept: percept)(('A', 'Smoke')) is None
+    assert SimpleReflexAgentProgram([], lambda percept: percept)(('A', 'Dirty')) is None
+    program = ModelBasedReflexAgentProgram(rules, lambda state, action, percept, model: percept, None)
+    assert program(('A', 'Smoke')) is None
+    assert program(('A', 'Dirty')) == 'Suck'
+
+
+def test_reflex_agent_programs_with_rules_that_tie():
+    # RULE-MATCH returns the first of the rules that match the state
+    rules = [_Rule('A', 'Suck'), _Rule('A', 'Right')]
+    assert SimpleReflexAgentProgram(rules, lambda percept: percept)('A') == 'Suck'
+    program = ModelBasedReflexAgentProgram(rules, lambda state, action, percept, model: percept, None)
+    assert program('A') == 'Suck'
+
+
+def test_TableDrivenVacuumAgent_on_an_unknown_percept_and_a_clean_world():
+    agent = TableDrivenVacuumAgent()
+    assert agent.program(((0, 0), 'Wet')) is None
+    # in a clean world the table moves the agent to the other square, then has no entry
+    env = TrivialVacuumEnvironment()
+    env.status = {(0, 0): 'Clean', (1, 0): 'Clean'}
+    agent = TableDrivenVacuumAgent()
+    env.add_thing(agent, (0, 0))
+    env.run(3)
+    assert env.status == {(0, 0): 'Clean', (1, 0): 'Clean'} and agent.location == (1, 0)
+
+
+def test_RandomAgentProgram_without_actions():
+    assert RandomAgentProgram([])(('A', 'Clean')) is None
+
+
+def test_Agent_without_a_program_asks_for_the_action(monkeypatch):
+    # an Agent built without a program falls back to asking the user for each action
+    monkeypatch.setattr('builtins.input', lambda prompt: "'NoOp'")
+    agent = Agent()
+    assert agent.program(('A', 'Clean')) == 'NoOp'
+

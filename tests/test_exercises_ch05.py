@@ -3,10 +3,12 @@ import functools
 import itertools
 import math
 import random
+from collections import deque
 
 from aima.games import (ConnectFour, Fig52Game, Game, GameState, Gomoku, StochasticGame,
                         TicTacToe, alpha_beta_cutoff_search, alpha_beta_search,
                         expect_minmax, minmax_decision)
+from aima.search import EightPuzzle
 
 
 def minimax_value(game, state, player, depth=math.inf, eval_fn=None):
@@ -20,10 +22,38 @@ def minimax_value(game, state, player, depth=math.inf, eval_fn=None):
     return max(values) if game.to_move(state) == player else min(values)
 
 
+# ex_2 ________________________________________________________________________
+
+def test_ch05_ex2():
+    # 5-Adversarial-Search/ex_2
+    goal = (1, 2, 3, 4, 5, 6, 7, 8, 0)
+    puzzle = EightPuzzle(goal)
+    distance = {goal: 0}
+    frontier = deque([goal])
+    while frontier:
+        state = frontier.popleft()
+        for action in puzzle.actions(state):
+            child = puzzle.result(state, action)
+            if child not in distance:
+                distance[child] = distance[state] + 1
+                frontier.append(child)
+    assert len(distance) == math.factorial(9) // 2 == 181440  # as in the community answer
+    assert len(distance) ** 2 == 32920473600  # as in the community answer
+
+    def neighbors(state):
+        return [puzzle.result(state, a) for a in puzzle.actions(state)]
+
+    assert all(abs(distance[n] - distance[s]) == 1
+               for s in distance for n in neighbors(s))  # bipartite, as in the community answer
+    assert all(any(distance[n] == 3 for n in neighbors(s))
+               for s in distance if distance[s] == 2)  # as in the community answer
+
+
 # ex_3 ________________________________________________________________________
 
-MAP = {'a': {'b', 'c'}, 'b': {'a', 'd'}, 'c': {'a', 'd', 'e'}, 'd': {'b', 'c', 'f'},
-       'e': {'c', 'f'}, 'f': {'d', 'e'}}
+# the map of the figure: the path a-b-c-d, with e and f hanging from d
+MAP = {'a': {'b'}, 'b': {'a', 'c'}, 'c': {'b', 'd'}, 'd': {'c', 'e', 'f'},
+       'e': {'d'}, 'f': {'d'}}
 
 
 class PursuitEvasion(Game):
@@ -61,6 +91,15 @@ def test_ch05_ex3():
         for search in (minmax_decision, alpha_beta_search):
             move = search(game.initial, game)
             assert minimax_value(game, game.result(game.initial, move), 'P') == root
+    # P on b, E on d: the root is worth -4 and P moves to c; cc is -2, de and df are -4,
+    # as in the community answer
+    game = PursuitEvasion('b', 'd', 10)
+    assert minimax_value(game, game.initial, 'P') == -4
+    assert minmax_decision(game.initial, game) == alpha_beta_search(game.initial, game) == 'c'
+    assert minimax_value(game, ('E', 'c', 'd', 1), 'P') == -4
+    assert game.utility(('P', 'c', 'c', 2), 'P') == -2
+    assert minimax_value(game, ('E', 'd', 'e', 3), 'P') == -4
+    assert minimax_value(game, ('E', 'd', 'f', 3), 'P') == -4
 
 
 # ex_7 ________________________________________________________________________
@@ -104,6 +143,31 @@ def test_ch05_ex7():
                     move = rng.choice(game.actions(state))
                 state = game.result(state, move)
             assert game.utility(state, me) >= root_value
+    # the tree of the community answer: minimax takes a1 and gets 5 against any MIN, while
+    # against a MIN that always plays its right-hand move a2 would get 10
+    leaves = {('a1', 'l'): 5, ('a1', 'r'): 5, ('a2', 'l'): 0, ('a2', 'r'): 10}
+
+    class TwoMoves(Game):
+        initial = ()
+
+        def actions(self, state):
+            return ['a1', 'a2'] if not state else ['l', 'r']
+
+        def result(self, state, move):
+            return state + (move,)
+
+        def terminal_test(self, state):
+            return len(state) == 2
+
+        def utility(self, state, player):
+            return leaves[state] if player == 'MAX' else -leaves[state]
+
+        def to_move(self, state):
+            return 'MAX' if not state else 'MIN'
+
+    tree = TwoMoves()
+    assert minmax_decision((), tree) == 'a1' and minimax_value(tree, (), 'MAX') == 5
+    assert [leaves[(a, 'r')] for a in ('a1', 'a2')] == [5, 10]
 
 
 # ex_8 ________________________________________________________________________
@@ -171,8 +235,12 @@ def loop_aware_values(game):
 
 def test_ch05_ex8():
     # 5-Adversarial-Search/ex_8
-    for n in range(3, 9):
+    for n in range(3, 12):
         assert loop_aware_values(LineGame(n))[LineGame(n).initial] == (1 if n % 2 == 0 else -1)
+    # the backed-up values of the tree for n = 4, as in the community answer
+    values = loop_aware_values(LineGame(4))
+    assert values[('A', 1, 4)] == values[('B', 2, 4)] == values[('A', 2, 3)] == 1
+    assert values[('B', 1, 3)] == values[('A', 1, 2)] == values[('B', 3, 2)] == -1
 
 
 # ex_9 ________________________________________________________________________
@@ -214,6 +282,15 @@ def test_ch05_ex9():
               for a in game.actions(game.initial)}
     assert values[move] == max(values.values())
     assert move == (2, 2) and values[(2, 2)] == 1
+    # the twelve positions at depth 2, as in the community answer
+    depth2 = {((2, 2), (1, 1)): 1, ((2, 2), (1, 2)): 2,
+              ((1, 1), (1, 2)): 1, ((1, 1), (1, 3)): 0, ((1, 1), (2, 2)): -1,
+              ((1, 1), (2, 3)): 1, ((1, 1), (3, 3)): 0,
+              ((1, 2), (1, 1)): -1, ((1, 2), (2, 2)): -2, ((1, 2), (2, 1)): 0,
+              ((1, 2), (3, 1)): -1, ((1, 2), (3, 2)): 0}
+    for (x, o), expected in depth2.items():
+        state = game.result(game.result(game.initial, x), o)
+        assert linear_eval(state) == expected
     assert values[(1, 1)] == -1 and values[(1, 2)] == -2
     assert count_games() == 255168 <= math.factorial(9) * 3
 
@@ -259,6 +336,17 @@ def test_ch05_ex10():
     game = GeneralizedTicTacToe(range(5), [{0, 1}, {2, 3}])
     assert count_nodes(game, game.initial) < sum(math.factorial(5) // math.factorial(5 - k)
                                                  for k in range(6))
+    # as in the community answer
+    assert [count_nodes(g, g.initial) for g in (GeneralizedTicTacToe(range(n), []) for n in range(1, 7))] == \
+        [2, 5, 16, 65, 326, 1957]
+    assert count_nodes(game, game.initial) == 262
+
+    def largest(seconds, visited):
+        size = lambda n: sum(math.factorial(n) // math.factorial(n - k) for k in range(n + 1))
+        return max(n for n in range(1, 40) if visited(size(n)) * 100 * n <= 2e9 * seconds)
+
+    assert [largest(t, lambda s: s) for t in (1, 60, 3600)] == [9, 11, 12]
+    assert [largest(t, math.sqrt) for t in (1, 60, 3600)] == [14, 17, 20]
 
 
 # ex_11 _______________________________________________________________________
@@ -356,8 +444,14 @@ def expectiminimax(node):
 
 
 def star_alpha_beta(node, alpha, beta, low, high, counter):
-    """Expectiminimax with alpha-beta at decision nodes and, at chance nodes,
-    pruning by the bounds [low, high] that every leaf value is known to respect."""
+    """*-alpha-beta (Section 5.5): expectiminimax with alpha-beta at the decision
+    nodes and, at a chance node, a window for each child derived from the bounds
+    [low, high] that every leaf value respects. With the children before it
+    worth done and probability rest left after it, child i of probability p
+    keeps the chance node inside (alpha, beta) only if its value is above
+    (alpha - done - rest * high) / p and below (beta - done - rest * low) / p,
+    so it is searched with that window, and the node is cut off as soon as a
+    child falls outside it."""
     if not isinstance(node, tuple):
         counter[0] += 1
         return node
@@ -366,11 +460,14 @@ def star_alpha_beta(node, alpha, beta, low, high, counter):
         done, rest = 0.0, 1.0
         for p, child in children:
             rest -= p
-            done += p * star_alpha_beta(child, -math.inf, math.inf, low, high, counter)
-            if done + rest * high <= alpha:
-                return done + rest * high
-            if done + rest * low >= beta:
-                return done + rest * low
+            lower = (alpha - done - rest * high) / p
+            upper = (beta - done - rest * low) / p
+            value = star_alpha_beta(child, max(lower, low), min(upper, high), low, high, counter)
+            if value <= lower:
+                return done + p * value + rest * high  # an upper bound, at most alpha
+            if value >= upper:
+                return done + p * value + rest * low  # a lower bound, at least beta
+            done += p * value
         return done
     v = -math.inf if kind == 'max' else math.inf
     for child in children.values():
@@ -418,12 +515,17 @@ def test_ch05_ex18():
     counter = [0]
     assert star_alpha_beta(TRIVIAL_TREE, -math.inf, math.inf, -2, 2, counter) == 1.5
     assert counter[0] < leaves(TRIVIAL_TREE)
+    # as in the community answer: the internal values, and the leaves 6, 7 and 8 pruned
+    # (the leaves are searched from left to right, so the 5 evaluated are the first 5)
+    assert [expectiminimax(m) for _, c in TRIVIAL_TREE[1].items() for _, m in c[1]] == [2, 1, 0, -1]
+    assert [expectiminimax(c) for c in TRIVIAL_TREE[1].values()] == [1.5, -0.5]
+    assert counter[0] == 5
 
 
 def test_ch05_ex19():
     # 5-Adversarial-Search/ex_19
     rng = random.Random(19)
-    pruned = 0
+    pruned = total = 0
     for _ in range(30):
         tree = random_tree(rng, ['max', 'chance', 'min', 'chance', 'max'])
         counter = [0]
@@ -431,7 +533,12 @@ def test_ch05_ex19():
                             expectiminimax(tree))
         assert counter[0] <= leaves(tree)
         pruned += leaves(tree) - counter[0]
+        total += leaves(tree)
     assert pruned > 0
+    # the community answer has 188 leaves pruned, from a version that searched the
+    # children of a chance node with the full window; with the window of each child
+    # (exercise 5.18) the same trees prune 617 leaves of 1970
+    assert (total, pruned) == (1970, 617)
 
 
 def transform(node, a, b):
@@ -455,3 +562,69 @@ def test_ch05_ex20():
         for a, b in [(2, 0), (0.5, 7), (3, -11)]:
             changed = transform(tree, a, b)
             assert expect_minmax(changed, ChanceTree(changed)) == move
+
+
+def test_ch05_ex15():
+    # 5-Adversarial-Search/ex_15
+    # as in the community answer: with perfect move ordering alpha-beta examines
+    # b^ceil(m/2) + b^floor(m/2) - 1 leaves of a uniform tree of branching b and depth m
+    class OrderedTree(Game):
+        def __init__(self, b, m, seed):
+            rng = random.Random(seed)
+            self.b, self.m, self.leaves = b, m, 0
+            self.value, self.order = {}, {}
+
+            def build(path):
+                if len(path) == m:
+                    self.value[path] = rng.random()
+                    return self.value[path]
+                vals = [build(path + (i,)) for i in range(b)]
+                v = max(vals) if len(path) % 2 == 0 else min(vals)
+                order = sorted(range(b), key=lambda i: vals[i], reverse=len(path) % 2 == 0)
+                self.value[path], self.order[path] = v, order
+                return v
+
+            build(())
+            self.initial = ()
+
+        def actions(self, state):
+            return self.order[state] if len(state) < self.m else []
+
+        def result(self, state, move):
+            return state + (move,)
+
+        def utility(self, state, player):
+            self.leaves += 1
+            return self.value[state]
+
+        def terminal_test(self, state):
+            return len(state) == self.m
+
+        def to_move(self, state):
+            return 'MAX' if len(state) % 2 == 0 else 'MIN'
+
+    for b, m in [(2, 3), (3, 4), (3, 5), (4, 4), (2, 8)]:
+        game = OrderedTree(b, m, seed=b * 10 + m)
+        move = alpha_beta_search(game.initial, game)
+        assert game.value[(move,)] == game.value[()]
+        assert game.leaves == b ** math.ceil(m / 2) + b ** (m // 2) - 1
+
+
+def test_ch05_ex16():
+    # 5-Adversarial-Search/ex_16
+    # as in the community answer: 16-byte entries in 1 GB, nodes in three minutes, evaluations per disk seek
+    entries = 2 ** 30 // 16
+    assert entries == 2 ** 26 and round(entries / 1e7, 1) == 6.7
+    nodes = 5_000_000 * 180
+    assert nodes == 9 * 10 ** 8 and round(nodes / entries) == 13
+    assert 10e-3 * 5_000_000 == 5e4 and round(0.1e-3 * 5_000_000) == 500
+
+
+def test_ch05_ex17():
+    # 5-Adversarial-Search/ex_17
+    # as in the community answer: 16-byte entries in 2 GB, nodes in three minutes, evaluations per disk seek
+    entries = 2 ** 31 // 16
+    assert entries == 2 ** 27 and round(entries / 1e8, 2) == 1.34
+    nodes = 10_000_000 * 180
+    assert nodes == 1.8 * 10 ** 9 and round(nodes / entries) == 13
+    assert 10e-3 * 10_000_000 == 1e5 and round(0.1e-3 * 10_000_000) == 1000

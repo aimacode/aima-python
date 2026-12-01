@@ -364,6 +364,17 @@ def iterative_deepening_search(problem):
             return result
 
 
+def join_nodes(problem, forward, backward):
+    """[Figure 3.14] JOIN-NODES: the forward node extended along the states of
+    the backward path, which ends in the goal; the actions must be reversible, so
+    that the action leading to each state is found with problem.actions."""
+    node = forward
+    for state in [n.state for n in reversed(backward.path()[:-1])]:
+        action = first(a for a in problem.actions(node.state) if problem.result(node.state, a) == state)
+        node = node.child_node(problem, action)
+    return node
+
+
 def bidirectional_breadth_first_search(problem):
     """[Section 3.4.5] Uninformed bidirectional search: two breadth-first
     searches, one forward from problem.initial and one backward from the single
@@ -372,14 +383,6 @@ def bidirectional_breadth_first_search(problem):
     must be reversible (the predecessors of a state are found with
     problem.actions and problem.result), as on an undirected graph or the
     8-puzzle. Returns the goal Node of a path with the fewest steps, or None."""
-
-    def join(forward, backward):
-        """The forward node extended along the states of the backward path."""
-        node = forward
-        for state in [n.state for n in reversed(backward.path()[:-1])]:
-            action = first(a for a in problem.actions(node.state) if problem.result(node.state, a) == state)
-            node = node.child_node(problem, action)
-        return node
 
     if problem.goal_test(problem.initial):
         return Node(problem.initial)
@@ -400,7 +403,7 @@ def bidirectional_breadth_first_search(problem):
                         if best is None or f.depth + b.depth < best[0].depth + best[1].depth:
                             best = (f, b)
         if best:
-            return join(*best)
+            return join_nodes(problem, *best)
         if forward:
             frontier_f = level
         else:
@@ -413,9 +416,13 @@ def bidirectional_breadth_first_search(problem):
 # Pseudocode from https://webdocs.cs.ualberta.ca/%7Eholte/Publications/MM-AAAI2016.pdf
 
 def bidirectional_search(problem):
-    """Meet-in-the-middle (MM) bidirectional search. Searches forward from the
-    initial state and backward from the goal at the same time, returning the cost
-    of the optimal path where the two frontiers meet (np.inf if no path exists)."""
+    """[Figure 3.14] Meet-in-the-middle (MM) bidirectional search. Searches forward
+    from the initial state and backward from the goal at the same time, and returns
+    the goal Node of the optimal path, joined where the two frontiers meet, or None
+    (failure) if no path exists; as in BIBF-SEARCH, a start that is already the goal
+    is returned as the solution with the empty path."""
+    if problem.goal_test(problem.initial):
+        return Node(problem.initial)
     e = 0
     if isinstance(problem, GraphProblem):
         e = problem.find_min_edge()
@@ -427,8 +434,14 @@ def bidirectional_search(problem):
     openF, openB = [Node(problem.initial)], [Node(problem.goal)]
     closedF, closedB = [], []
     U = np.inf
+    # the node of the cheapest path found so far to each state, in either direction,
+    # and the pair of nodes whose join is the best solution (failure while None)
+    nodeF, nodeB = {problem.initial: openF[0]}, {problem.goal: openB[0]}
+    solution = None
 
     def extend(U, open_dir, open_other, g_dir, g_other, closed_dir, h):
+        nonlocal solution
+        node_dir, node_other = (nodeF, nodeB) if g_dir is gF else (nodeB, nodeF)
         """Extend search in given direction"""
         n = find_key(C, open_dir, g_dir, h)
 
@@ -443,10 +456,12 @@ def bidirectional_search(problem):
                 (open_dir if c in open_dir else closed_dir).remove(c)
 
             g_dir[c] = problem.path_cost(g_dir[n], n.state, None, c.state)
+            node_dir[c.state] = c
             open_dir.append(c)
 
-            if c in open_other:
-                U = min(U, g_dir[c] + g_other[c])
+            if c in open_other and g_dir[c] + g_other[c] < U:
+                U = g_dir[c] + g_other[c]
+                solution = (c, node_other[c.state]) if g_dir is gF else (node_other[c.state], c)
 
         return U, open_dir, closed_dir, g_dir
 
@@ -483,7 +498,7 @@ def bidirectional_search(problem):
         C = min(pr_min_f, pr_min_b)
 
         if U <= max(C, f_min_f, f_min_b, g_min_f + g_min_b + e):
-            return U
+            break
 
         if C == pr_min_f:
             # Extend forward
@@ -492,7 +507,7 @@ def bidirectional_search(problem):
             # Extend backward
             U, openB, closedB, gB = extend(U, openB, openF, gB, gF, closedB, hB)
 
-    return np.inf
+    return join_nodes(problem, *solution) if solution else None
 
 
 # ______________________________________________________________________________
@@ -1871,6 +1886,13 @@ romania_map.locations = dict(
     Oradea=(131, 571), Pitesti=(320, 368), Rimnicu=(233, 410),
     Sibiu=(207, 457), Timisoara=(94, 410), Urziceni=(456, 350),
     Vaslui=(509, 444), Zerind=(108, 531))
+# [Figure 3.16] the straight-line distances to Bucharest of the book, the heuristic
+# h_SLD; the locations above are only approximate, and are kept for drawing the map
+romania_map.straight_line_distances = dict(Bucharest=dict(
+    Arad=366, Bucharest=0, Craiova=160, Drobeta=242, Eforie=161, Fagaras=176,
+    Giurgiu=77, Hirsova=151, Iasi=226, Lugoj=244, Mehadia=241, Neamt=234,
+    Oradea=380, Pitesti=100, Rimnicu=193, Sibiu=253, Timisoara=329, Urziceni=80,
+    Vaslui=199, Zerind=374))
 
 """ [Figure 4.9]
 Eight possible states of the vacumm world
@@ -1958,7 +1980,12 @@ class GraphProblem(Problem):
         return m
 
     def h(self, node):
-        """h function is straight-line distance from a node's state to goal."""
+        """h function is straight-line distance from a node's state to goal: the
+        table of the graph for that goal if it has one (the book's figure 3.16 for
+        Bucharest on the Romania map), else the distance of the locations."""
+        table = getattr(self.graph, 'straight_line_distances', {}).get(self.goal)
+        if table:
+            return table[node if type(node) is str else node.state]
         locs = getattr(self.graph, 'locations', None)
         if locs:
             if type(node) is str:

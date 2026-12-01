@@ -1,9 +1,11 @@
 """Tests for the exercises of chapter 20 (Learning Probabilistic Models)."""
+import functools
 import itertools
 import math
 import random
 
 import numpy as np
+from scipy.integrate import quad
 
 from aima.learning import DataSet, LinearLearner, WeightedLearner, ada_boost, naive_bayes_em, restaurant
 from aima.probabilistic_learning import CountingProbDist, NaiveBayesLearner
@@ -108,6 +110,10 @@ def test_ch20_ex6():
         assert abs(predict([point, 0]) - (theta[0] + theta[1] * point)) < 1e-3
     sigma2 = np.mean((X @ theta - y) ** 2)
     assert abs(math.sqrt(sigma2) - 0.1) < 0.03
+    # as in the community answer: the closed forms of theta_1 and theta_2
+    n = len(x)
+    theta1 = (n * np.sum(x * y) - np.sum(x) * np.sum(y)) / (n * np.sum(x ** 2) - np.sum(x) ** 2)
+    assert math.isclose(theta1, theta[1]) and math.isclose((np.sum(y) - theta1 * np.sum(x)) / n, theta[0])
 
 
 def test_ch20_ex10():
@@ -195,3 +201,49 @@ def test_ch20_ex11(monkeypatch):
         results.append(naive_bayes_em(X2, 2, epsilon=1e-12, max_iterations=5000))
         assert abs(log_likelihood(X2, results[-1]) - empirical) < 1e-6
     assert np.abs(results[0]['probabilities'] - results[1]['probabilities']).max() > 0.01
+
+
+def test_ch20_ex3():
+    # 20-Learning-Probabilistic-Models/ex_3
+    prior = ProbDist('H', {0: 0.1, 0.25: 0.2, 0.5: 0.4, 0.75: 0.2, 1: 0.1})  # hypotheses by lime fraction
+    c_a, l_a, c_b, l_b = 2, 1, 1, 4
+
+    def value(n):
+        """Expected utility to Ann of the optimal stopping policy for a bag of n candies."""
+        @functools.lru_cache(maxsize=None)
+        def v(cherries, limes):
+            left = n - cherries - limes
+            if left == 0:
+                return 0.0
+            post = ProbDist('H', {t: prior[t] * t ** limes * (1 - t) ** cherries for t in prior.values})
+            p_lime = sum(post[t] * t for t in post.values)
+            sell = left * (c_b + (l_b - c_b) * p_lime)
+            unwrap = 0.0
+            if p_lime > 0:
+                unwrap += p_lime * (l_a + v(cherries, limes + 1))
+            if p_lime < 1:
+                unwrap += (1 - p_lime) * (c_a + v(cherries + 1, limes))
+            return max(sell, unwrap)
+        return v(0, 0)
+
+    for n in (10, 16):
+        assert math.isclose(value(n), 2.5 * n)  # as in the community answer: sell unopened
+    for n in (17, 20, 40):
+        assert abs(value(n) - (2.6 * n - 1.63)) < 0.01  # as in the community answer: unwrap until the first lime
+    assert round(value(20), 2) == 50.37  # as in the community answer
+
+
+def test_ch20_ex8():
+    # 20-Learning-Probabilistic-Models/ex_8
+    for a, b in [(1, 1), (2, 3), (0.5, 0.7), (4.5, 2), (7, 7)]:
+        B = quad(lambda t: t ** (a - 1) * (1 - t) ** (b - 1), 0, 1, limit=200)[0]
+        assert math.isclose(B, math.gamma(a) * math.gamma(b) / math.gamma(a + b), rel_tol=1e-6)  # part (a)
+        mean = quad(lambda t: t ** a * (1 - t) ** (b - 1), 0, 1, limit=200)[0] / B
+        assert math.isclose(mean, a / (a + b), rel_tol=1e-6)  # part (b)
+    for a, b in [(2, 3), (4.5, 2), (7, 7)]:  # part (c): interior mode (a - 1) / (a + b - 2)
+        grid = np.linspace(1e-6, 1 - 1e-6, 100001)
+        density = grid ** (a - 1) * (1 - grid) ** (b - 1)
+        assert abs(grid[density.argmax()] - (a - 1) / (a + b - 2)) < 1e-4  # as in the community answer
+    eps = 1e-3  # part (d)
+    assert math.isclose(math.gamma(2 * eps) / math.gamma(eps) ** 2, eps / 2, rel_tol=0.01)  # as in the community answer
+    assert (1 + eps) / (1 + 2 * eps) > 0.99  # posterior mean after one head

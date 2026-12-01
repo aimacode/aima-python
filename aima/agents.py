@@ -143,8 +143,10 @@ def RandomAgentProgram(actions):
     >>> environment.run()
     >>> environment.status == {(1, 0): 'Clean' , (0, 0): 'Clean'}
     True
+
+    With no action to choose from, the agent does nothing (None).
     """
-    return lambda percept: random.choice(actions)
+    return lambda percept: random.choice(actions) if actions else None
 
 
 # ______________________________________________________________________________
@@ -153,13 +155,15 @@ def RandomAgentProgram(actions):
 def SimpleReflexAgentProgram(rules, interpret_input):
     """
     [Figure 2.10]
-    This agent takes action based solely on the percept.
+    This agent takes action based solely on the percept. When no rule matches
+    the state there is no rule.ACTION, and the agent does nothing (None), as the
+    table-driven agent does on a percept sequence missing from its table.
     """
 
     def program(percept):
         state = interpret_input(percept)
         rule = rule_match(state, rules)
-        action = rule.action
+        action = rule.action if rule else None
         return action
 
     return program
@@ -168,13 +172,14 @@ def SimpleReflexAgentProgram(rules, interpret_input):
 def ModelBasedReflexAgentProgram(rules, update_state, model):
     """
     [Figure 2.12]
-    This agent takes action based on the percept and state.
+    This agent takes action based on the percept and state. When no rule matches
+    the state, the agent does nothing (None), as SimpleReflexAgentProgram does.
     """
 
     def program(percept):
         program.state = update_state(program.state, program.action, percept, model)
         rule = rule_match(program.state, rules)
-        program.action = rule.action
+        program.action = rule.action if rule else None
         return program.action
 
     program.state = program.action = None
@@ -182,7 +187,8 @@ def ModelBasedReflexAgentProgram(rules, update_state, model):
 
 
 def rule_match(state, rules):
-    """Find the first rule that matches state."""
+    """Find the first rule that matches state (None if no rule matches; with rules
+    that match the same state, the one listed first)."""
     for rule in rules:
         if rule.matches(state):
             return rule

@@ -532,11 +532,15 @@ def pomdp_lookahead(pomdp, belief, depth):
     belief-state expectimax search. Decision nodes range over the belief states
     and chance nodes branch over the possible observations, with the belief
     updated by POMDP filtering ([Equation 17.17]) along each branch. Returns the
-    action that maximizes the expected discounted utility from 'belief'.
+    action that maximizes the expected discounted utility from 'belief'. A
+    look-ahead of depth 0 has no decision node, so no action is defined for it,
+    and a depth below 1 raises ValueError.
     """
+    if depth < 1:
+        raise ValueError('pomdp_lookahead needs a depth of at least 1, got {}'.format(depth))
 
     def utility(belief, depth):
-        if depth == 0:
+        if depth <= 0:
             return 0
         return max(q_value(belief, action, depth) for action in pomdp.actions)
 

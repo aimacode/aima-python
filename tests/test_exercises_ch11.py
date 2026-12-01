@@ -1,6 +1,7 @@
 """Tests for the exercises of chapter 11 (Planning and Acting in the Real World)."""
 import itertools
 
+from aima.logic import pl_true, tt_entails
 from aima.planning import (Action, AngelicHLA, AngelicNode, ForwardPlan, PlanningProblem,
                            RealWorldPlanningProblem, blocks_world)
 from aima.search import Problem, and_or_graph_search, breadth_first_graph_search
@@ -31,6 +32,8 @@ def test_ch11_ex3():
              ({'AtParking'}, {'AtSFO'}, {'AtParking'}),
              ({'AtSFO', 'HaveCash'}, {'HaveTicket'}, {'HaveCash'})]
     hla = summarise(steps)
+    # as in the community answer: Pre collects the preconditions no earlier step supplies, Eff the net effect
+    assert hla == ({'AtHome', 'HaveCar', 'HaveCash'}, {'AtSFO', 'HaveTicket'}, {'AtHome', 'AtParking', 'HaveCash'})
     fluents = sorted({f for step in steps for part in step for f in part})
     for r in range(len(fluents) + 1):
         for state in map(set, itertools.combinations(fluents, r)):
@@ -51,15 +54,20 @@ def test_ch11_ex5():
     for step in opt:
         assert {frozenset(s) for s in pes[step]} <= {frozenset(s) for s in opt[step]}
     assert problem.intersects_goal(opt)
+    # as in the community answer: 4 optimistic and 2 pessimistic states after the HLA,
+    # and the pessimistic set contains a goal state
+    assert (len(opt[1]), len(pes[1])) == (4, 2)
+    assert problem.intersects_goal(pes)
 
 
-def assignment_problem():
-    return PlanningProblem(initial='Value(X, A) & Value(Y, B) & Value(T, C)',
+def assignment_problem(temporary=True):
+    variables = ['X', 'Y'] + (['T'] if temporary else [])
+    return PlanningProblem(initial='Value(X, A) & Value(Y, B)' + (' & Value(T, C)' if temporary else ''),
                            goals='Value(X, B) & Value(Y, A)',
                            actions=[Action('Assign(v, w, a, b)', precond='Value(v, a) & Value(w, b)',
                                            effect='Value(v, b) & ~Value(v, a)',
                                            domain='Var(v) & Var(w) & Val(a) & Val(b)')],
-                           domain='Var(X) & Var(Y) & Var(T) & Val(A) & Val(B) & Val(C)')
+                           domain=' & '.join(['Var(%s)' % v for v in variables] + ['Val(A)', 'Val(B)', 'Val(C)']))
 
 
 def test_ch11_ex7():
@@ -69,6 +77,12 @@ def test_ch11_ex7():
     problem = assignment_problem()
     for action in plan:
         problem.act(expr(str(action)))
+    assert problem.goal_test()
+    # as in the community answer: no plan with only the two variables, and T = X; X = Y; Y = T works
+    assert breadth_first_graph_search(ForwardPlan(assignment_problem(temporary=False))) is None
+    problem = assignment_problem()
+    for action in ['Assign(T, X, C, A)', 'Assign(X, Y, A, B)', 'Assign(Y, T, B, A)']:
+        problem.act(expr(action))
     assert problem.goal_test()
 
 
@@ -102,6 +116,7 @@ def test_ch11_ex10():
     # 11-Planning-And-Acting-In-The-Real-World/ex_10
     problems = [('On(C, A) & On(A, Table) & On(B, Table) & Clear(C) & Clear(B)', 'On(A, B) & On(B, C)', 'ABC'),
                 ('On(A, B) & On(B, Table) & Clear(A)', 'On(B, A)', 'AB')]
+    lengths = []
     for initial, goal, blocks in problems:
         blocks = list(blocks)
         two_schemas = breadth_first_graph_search(ForwardPlan(blocks_world(initial, goal, blocks))).solution()
@@ -109,6 +124,8 @@ def test_ch11_ex10():
                   if f.op in ('On', 'Clear')}
         goal_set = {(f.op,) + tuple(map(str, f.args)) for f in blocks_world(initial, goal, blocks).goals}
         assert conditional_plan_length(as_set, goal_set, blocks) == len(two_schemas)
+        lengths.append(len(two_schemas))
+    assert lengths == [3, 2]  # as in the community answer
 
 
 # Medication problem: a world is (dehydrated, disease, side_effect)
@@ -135,6 +152,10 @@ def test_ch11_ex14():
         assert cured(worlds)
     # medicating first gives the dehydrated patient the side effect
     assert not cured({drink(medicate(w)) for w in belief})
+    # as in the community answer: Drink gives the two worlds (~Dehydrated, ~Disease) and (~Dehydrated, Disease),
+    # and neither action alone cures
+    assert {drink(w) for w in belief} == {(False, False, False), (False, True, False)}
+    assert not cured({drink(w) for w in belief}) and not cured({medicate(w) for w in belief})
 
 
 class MedicationWithTest(Problem):
@@ -168,3 +189,23 @@ def test_ch11_ex15():
 
     disease, dehydration = run(start, plan, [])
     assert 'Medicate' in disease and 'Medicate' not in dehydration
+    # as in the community answer: Test, then Medicate or Drink
+    assert (disease, dehydration) == (['Test', 'Medicate'], ['Test', 'Drink'])
+
+
+def test_ch11_ex9():
+    # 11-Planning-And-Acting-In-The-Real-World/ex_9
+    # as in the community answer: Flip (when L: ~L, when ~L: L) maps a 1-CNF belief state to a 1-CNF one,
+    # with L negated if it is known and the belief state unchanged if it is not
+    flip = '(L1 <=> ~L0) & (M1 <=> M0)'
+
+    def possible_after(belief):
+        """The assignments to L1, M1 consistent with the belief state at time 0 and the action."""
+        kb = expr(flip + ' & ' + belief)
+        return {(l, m) for l, m in itertools.product((True, False), repeat=2)
+                if not tt_entails(kb, expr('~({}L1 & {}M1)'.format('' if l else '~', '' if m else '~')))}
+
+    for belief, after in [('L0 & M0', '~L1 & M1'), ('~L0 & M0', 'L1 & M1'), ('M0', 'M1'), ('~M0', '~M1')]:
+        expected = {(l, m) for l, m in itertools.product((True, False), repeat=2)
+                    if pl_true(expr(after), {expr('L1'): l, expr('M1'): m})}
+        assert possible_after(belief) == expected

@@ -574,11 +574,20 @@ def test_KBAgentProgram():
     # [Figure 7.1] tell the percept, ask for the action, tell the action taken
     kb = FolKB([expr('Percept(Dirty, t) ==> ShouldDo(Suck, t)'), expr('Percept(Clean, t) ==> ShouldDo(Right, t)')])
     program = KBAgentProgram(kb)
-    assert program(expr('Dirty'))[expr('action')] == expr('Suck')
-    assert program(expr('Clean'))[expr('action')] == expr('Right')
-    assert program(expr('Dirty'))[expr('action')] == expr('Suck')
+    assert program(expr('Dirty')) == expr('Suck')
+    assert program(expr('Clean')) == expr('Right')
+    assert program(expr('Dirty')) == expr('Suck')
     assert kb.clauses[-6:] == [expr('Percept(Dirty, 0)'), expr('Did(Suck, 0)'), expr('Percept(Clean, 1)'),
                                expr('Did(Right, 1)'), expr('Percept(Dirty, 2)'), expr('Did(Suck, 2)')]
+
+
+def test_KBAgentProgram_without_an_entailed_action():
+    # ASK finds no action for an unknown percept: no action, and no Did sentence
+    kb = FolKB([expr('Percept(Dirty, t) ==> ShouldDo(Suck, t)')])
+    program = KBAgentProgram(kb)
+    assert program(expr('Smoke')) is None
+    assert kb.clauses[-1] == expr('Percept(Smoke, 0)')
+    assert program(expr('Dirty')) == expr('Suck')
 
 
 def test_unify_mm_numbers():
@@ -799,3 +808,131 @@ def test_hybrid_wumpus_agent_in_the_wumpus_environment():
             assert explorer not in env.things and explorer.alive and explorer.performance > 900
             with_gold += 1
     assert with_gold >= 3
+
+
+def test_pl_resolution_from_a_contradiction():
+    # a contradictory KB entails every sentence
+    kb = PropKB()
+    kb.tell(A)
+    kb.tell(~A)
+    assert pl_resolution(kb, B) and pl_resolution(kb, ~B)
+    assert pl_resolution(PropKB(), A | ~A) and not pl_resolution(PropKB(), A)
+
+
+def test_pl_fc_entails_from_an_empty_kb():
+    assert pl_fc_entails(PropDefiniteKB(), A) is False
+
+
+def test_satisfiability_of_no_clauses():
+    # the empty conjunction True has the empty model; this used to raise AttributeError
+    for sat in (dpll_satisfiable, cdcl_satisfiable):
+        assert sat(associate('&', [])) == {}
+        assert sat(A & ~A) is False
+    assert WalkSAT([], 0.5, 1) == {}
+
+
+def test_WalkSAT_without_flips_and_with_certain_choices():
+    # the model is checked only inside the loop of max_flips steps, so 0 flips is a failure
+    assert WalkSAT([A], 0.5, 0) is None
+    assert WalkSAT([], 0.5, 0) is None
+    # p = 0 always flips the best symbol, p = 1 a random one: both reach the only model
+    for p in (0, 1):
+        random.seed(p)
+        assert WalkSAT([A | B, ~A], p, 100) == {A: False, B: True}
+
+
+def test_hybrid_wumpus_agent_on_the_gold():
+    # the gold is in [1,1]: grab it, and climb out with no move
+    agent = HybridWumpusAgent(2)
+    assert agent.program([Glitter()]) == 'Grab'
+    assert agent.plan == ['Climb']
+
+
+def test_to_cnf_of_a_sentence_already_in_cnf():
+    for s in (A, ~A, A | B, (A | B) & C, (A | ~B) & (~A | C)):
+        assert to_cnf(s) == s
+    assert fol_to_cnf('P(A) & Q(B)') == expr('P(A) & Q(B)')
+    assert fol_to_cnf('P(x) | ~Q(x)') == expr('P(x) | ~Q(x)')
+    assert fol_to_cnf('P(A)') == expr('P(A)')
+
+
+def test_branching_heuristics_on_no_clauses_one_symbol_and_ties():
+    for heuristic in (moms, momsf, posit, zm, dlis, dlcs, jw, jw2):
+        # no clause to score: the only symbol is chosen, positive
+        assert heuristic([A], []) == (A, True)
+        assert heuristic([A], [A | B]) == (A, True)
+        # A and B tie in A | B: max keeps the first symbol
+        assert heuristic([A, B], [A | B]) == (A, True)
+        assert dpll_satisfiable(A, branching_heuristic=heuristic) == {A: True}
+        assert dpll_satisfiable(associate('&', []), branching_heuristic=heuristic) == {}
+
+
+def test_restart_strategies_with_no_and_one_learnt_clause():
+    for restart in (no_restart, luby, glucose):
+        assert restart(1, 1, [], 1) is False
+    assert no_restart(1, 1, [1], 1) is False
+    # luby with unit 1 restarts after 1 * luby(1) = 1 conflict
+    assert luby(1, 1, [1], 1, unit=1) is True
+    # glucose restarts when the recent average LBD, times k, exceeds the global one
+    assert glucose(1, 1, [1], 1, x=1) is False
+    assert glucose(2, 1, [4], 2, x=1) is True
+    for restart in (no_restart, luby, glucose):
+        assert cdcl_satisfiable(A, restart_strategy=restart) == {A: True}
+
+
+def test_MapColoringSAT_with_one_region_and_no_region():
+    sat = MapColoringSAT(list('R'), 'X: ')
+    assert sat == expr('X_R') and dpll_satisfiable(sat) == {expr('X_R'): True}
+    assert MapColoringSAT(list('RG'), {}) is True
+    assert dpll_satisfiable(MapColoringSAT(list('RG'), {})) == {}
+
+
+def test_first_order_chaining_on_an_empty_kb():
+    assert list(fol_fc_ask(FolKB(), expr('P(x)'))) == []
+    assert list(fol_bc_ask(FolKB(), expr('P(x)'))) == []
+
+
+def test_subst_with_no_binding_and_an_unbound_variable():
+    assert subst({}, expr('P(x, A)')) == expr('P(x, A)')
+    assert subst({y: A}, expr('P(x)')) == expr('P(x)')
+    assert subst({x: A}, expr('P(x, y)')) == expr('P(A, y)')
+
+
+def test_fol_resolution_on_no_clauses_a_solved_query_and_a_contradiction():
+    assert fol_resolution([], expr('P(A)')) is False
+    assert fol_resolution([expr('P(A)')], expr('P(A)')) is True
+    assert fol_resolution([expr('P(A)'), expr('~P(A)')], expr('P(A)')) is True
+
+
+def test_demodulation_and_paramodulation_without_a_match():
+    # no subterm is an instance of the left side: the clause is unchanged, and nothing is derived
+    assert demodulate(expr('Equal(A, B)'), expr('P(C)')) == expr('P(C)')
+    assert paramodulate(expr('Equal(A, B)'), expr('P(C)')) == []
+
+
+def test_subsumption_of_the_empty_clause_one_literal_and_ties():
+    # the empty clause (False) subsumes every clause, and only itself subsumes it
+    assert subsumes(False, expr('P(A)')) and subsumes(False, False)
+    assert not subsumes(expr('P(x)'), False)
+    assert subsumes(expr('P(x)'), expr('P(A)'))
+    # P(x) | P(y) maps both literals onto P(A)
+    assert subsumes(expr('P(x) | P(y)'), expr('P(A)'))
+    assert not subsumes(expr('P(x) | Q(x)'), expr('P(A) | Q(B)'))
+
+
+def test_unify_mm_occurs_check():
+    assert unify_mm(x, expr('F(x)')) is None
+    assert unify(x, expr('F(x)')) is None
+
+
+def test_dpll_and_cdcl_do_not_depend_on_the_hash_seed():
+    # the symbols were taken from a set, so the model of A | B changed with PYTHONHASHSEED
+    import os
+    import subprocess
+    import sys
+    code = ('from aima.logic import *; '
+            'print(dpll_satisfiable(expr("A | B | C")), sorted(cdcl_satisfiable(expr("(A | B) & (C | D)")).items(), key=str))')
+    outputs = {subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
+                              env={**os.environ, 'PYTHONHASHSEED': seed}).stdout for seed in ('0', '1', '2', '3')}
+    assert len(outputs) == 1 and outputs != {''}
+    assert dpll_satisfiable(expr('A | B | C')) == {A: True}

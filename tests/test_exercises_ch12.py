@@ -31,6 +31,12 @@ def test_ch12_ex16():
     assert all(b in romania_map.get(a) for a, b in zip(cities, cities[1:]))
     # 0.02 gallons per mile from a 20-gallon tank
     assert 0.02 * sum(romania_map.get(a, b) for a, b in zip(cities, cities[1:])) <= 20
+    # as in the community answer: the roads out of Arad, a path the query returns, and a 1000-mile range
+    assert romania_map.get('Arad') == {'Zerind': 75, 'Sibiu': 140, 'Timisoara': 118}
+    query = expr('Path')(expr('Arad'), expr('Bucharest'), expr('Cons(Arad, Cons(Sibiu, Cons(Fagaras, '
+                                                                'Cons(Bucharest, Nil))))'), bound)
+    assert next(fol_bc_ask(kb, query), None) is not None
+    assert 20 / 0.02 == 1000 >= 140 + 80 + 97 + 101
 
 
 HANDS = ['AA', 'AK', 'KK']
@@ -88,6 +94,18 @@ def test_ch12_ex22():
         assert truthful == (deal[2] == 'AK')
         if truthful:
             assert knows(carlos, deal, worlds)
+    # as in the community answer: 19 deals, and in every order of play someone knows
+    # his hand at the latest on the 5th turn
+    assert len(deals()) == 19
+    longest = 0
+    for order in itertools.permutations(range(3)):
+        for deal in deals():
+            worlds, turn = deals(), 0
+            while not knows(order[turn % 3], deal, worlds):
+                worlds = announce_dont_know(order[turn % 3], worlds)
+                turn += 1
+            longest = max(longest, turn + 1)
+    assert longest == 5
 
 
 TOKEN = re.compile(r'\s*(with|and|,|=|>|<|\$?[\d.]+\s*(?:GHz|GB)?|[A-Za-z]+)')
@@ -122,3 +140,61 @@ def test_ch12_ex29():
     assert modifiers == [('CPU', '>', 2.5), ('price', '<', 500.0)]
     offers = [{'CPU': 3.0, 'price': 450}, {'CPU': 2.0, 'price': 300}, {'CPU': 3.2, 'price': 700}]
     assert [o for o in offers if matches(o, modifiers)] == [offers[0]]
+    # as in the community answer: only the first computer, and a modifier may be a bare attribute
+    assert parse_description('computer with CPU') == ('computer', [('CPU', None, None)])
+
+
+def test_ch12_ex15():
+    # 12-Knowledge-Representation/ex_15
+    # as in the community answer: Allen's relations between the six intervals, from their dates
+    import datetime
+    day = datetime.date
+    intervals = {'LK': (day(1917, 5, 29), day(1963, 11, 22)), 'IK': (day(1917, 5, 29), day(1919, 5, 29)),
+                 'PK': (day(1961, 1, 20), day(1963, 11, 22)), 'LJ': (day(1908, 8, 27), day(1973, 1, 22)),
+                 'PJ': (day(1963, 11, 22), day(1969, 1, 20)), 'LO': (day(1961, 8, 4), day(2026, 12, 1))}
+
+    def relation(i, j):
+        (bi, ei), (bj, ej) = intervals[i], intervals[j]
+        if ei < bj:
+            return 'Before'
+        if ei == bj:
+            return 'Meet'
+        if bi == bj and ei == ej:
+            return 'Equals'
+        if bi == bj and ei < ej:
+            return 'Starts'
+        if ei == ej and bi > bj:
+            return 'Finishes'
+        if bj < bi and ei < ej:
+            return 'During'
+        if bi < bj < ei < ej:
+            return 'Overlap'
+        return None
+
+    expected = [('Starts', 'IK', 'LK'), ('Finishes', 'PK', 'LK'), ('During', 'LK', 'LJ'), ('Meet', 'LK', 'PJ'),
+                ('Overlap', 'LK', 'LO'), ('Before', 'IK', 'PK'), ('During', 'IK', 'LJ'), ('Before', 'IK', 'PJ'),
+                ('Before', 'IK', 'LO'), ('During', 'PK', 'LJ'), ('Meet', 'PK', 'PJ'), ('Overlap', 'PK', 'LO'),
+                ('During', 'PJ', 'LJ'), ('Overlap', 'LJ', 'LO'), ('During', 'PJ', 'LO')]
+    assert len({frozenset((i, j)) for _, i, j in expected}) == 15
+    for rel, i, j in expected:
+        assert relation(i, j) == rel
+
+
+def test_ch12_ex28():
+    # 12-Knowledge-Representation/ex_28
+    # as in the community answer: compatibility through interfaces, conflicts and replacements
+    kb = FolKB([expr('Accepts(x, k, i) & Provides(y, k, i) ==> Compatible(y, x)'),
+                expr('InOrder(o, x) & InOrder(o, y) & Accepts(x, k, j) & Provides(y, k, i) & Different(i, j)'
+                     ' ==> Conflict(o, y, x)'),
+                expr('Conflict(o, y, x) & Provides(y, k, i) & Accepts(x, k, j) & Provides(z, k, j)'
+                     ' ==> Replacement(o, y, z)')])
+    for fact in ['Accepts(CamA, Battery, BT40)', 'Accepts(CamA, Card, SD)', 'Accepts(CamB, Battery, BT60)',
+                 'Accepts(CamB, Card, CFexpress)', 'Provides(Bat1, Battery, BT40)', 'Provides(Bat2, Battery, BT60)',
+                 'Provides(Card1, Card, SD)', 'Provides(Card2, Card, CFexpress)', 'Different(BT40, BT60)',
+                 'Different(BT60, BT40)', 'Different(SD, CFexpress)', 'Different(CFexpress, SD)',
+                 'InOrder(O1, CamA)', 'InOrder(O1, Bat2)']:
+        kb.tell(expr(fact))
+    answers = lambda q, v: {subst(theta, expr(v)) for theta in fol_bc_ask(kb, expr(q))}
+    assert answers('Compatible(y, CamA)', 'y') == {expr('Bat1'), expr('Card1')}
+    assert answers('Conflict(O1, y, x)', 'y') == {expr('Bat2')}
+    assert answers('Replacement(O1, Bat2, z)', 'z') == {expr('Bat1')}

@@ -44,6 +44,8 @@ def test_ch10_ex1():
         assert sum(1 for f in state if f.op == 'Holding') <= 1
     assert problem.goal_test()
     assert len(plan) == 7
+    # as in the community answer: one object at a time, so three trips
+    assert sorted(a.name for a in plan) == ['Drop', 'Drop', 'Go', 'Go', 'Go', 'Pick', 'Pick']
 
 
 def test_ch10_ex3():
@@ -60,14 +62,16 @@ def test_ch10_ex3():
     expected = {(str(f.args[0]), str(f.args[1]), str(to)) for f in facts if f.op == 'At'
                 and f.args[0] in planes for to in airports if to != f.args[1]}
     assert {a for a in applicable if a[1] != a[2]} == expected
+    # as in the community answer: two flights, and two more with from = to
+    assert applicable == {('P1', 'JFK', 'SFO'), ('P2', 'SFO', 'JFK'), ('P1', 'JFK', 'JFK'), ('P2', 'SFO', 'SFO')}
 
 
-def monkey_problem():
+def monkey_problem(goals='Have(Bananas)', extra=()):
     return PlanningProblem(
         initial='At(Monkey, A) & At(Bananas, B) & At(Box, C) & Height(Monkey, Low) & Height(Box, Low) & '
                 'Height(Bananas, High) & Pushable(Box) & Climbable(Box) & OnFloor',
-        goals='Have(Bananas)',
-        actions=[Action('Go(x, y)', precond='At(Monkey, x) & OnFloor', effect='At(Monkey, y) & ~At(Monkey, x)',
+        goals=goals,
+        actions=list(extra) + [Action('Go(x, y)', precond='At(Monkey, x) & OnFloor', effect='At(Monkey, y) & ~At(Monkey, x)',
                         domain='Place(x) & Place(y)'),
                  Action('Push(b, x, y)', precond='At(Monkey, x) & At(b, x) & Pushable(b) & OnFloor',
                         effect='At(b, y) & At(Monkey, y) & ~At(b, x) & ~At(Monkey, x)',
@@ -87,6 +91,13 @@ def test_ch10_ex4():
     execute(problem, plan)
     assert problem.goal_test() and expr('Have(Bananas)') in problem.initial
     assert [a.name for a in plan] == ['Go', 'Push', 'ClimbUp', 'Grasp']
+    # as in the community answer: grab the bananas and leave the box where it was
+    climb_down = Action('ClimbDown(b)', precond='On(Monkey, b)',
+                        effect='~On(Monkey, b) & ~Height(Monkey, High) & Height(Monkey, Low) & OnFloor',
+                        domain='Climbable(b)')
+    plan = bfs_plan(monkey_problem('Have(Bananas) & At(Box, C)', [climb_down]))
+    assert list(map(str, plan)) == ['Go(A, C)', 'Push(Box, C, B)', 'ClimbUp(Box, B)', 'Grasp(Bananas, B, High)',
+                                    'ClimbDown(Box)', 'Push(Box, B, C)']
 
 
 def shakey_problem():
@@ -110,6 +121,7 @@ def test_ch10_ex5():
     execute(problem, plan)
     assert problem.goal_test()
     assert [a.name for a in plan] == ['Push', 'Push']
+    assert [str(a) for a in plan] == ['Push(Box2, L1, D12, R1)', 'Push(Box2, D12, L2, R2)']  # as in the community answer
 
 
 def test_ch10_ex8():
@@ -131,6 +143,21 @@ def test_ch10_ex8():
             sub = PlanningProblem(initial=associate('&', problem.initial), goals=goal, actions=problem.actions)
             execute(problem, bfs_plan(sub))
         assert expr(second) in problem.initial and expr(first) not in problem.initial
+    # as in the community answer: the three-step plan, and the subplans of the noninterleaved planner
+    assert [str(a) for a in bfs_plan(three_block_tower())] == ['MoveToTable(C, A)', 'Move(B, Table, C)',
+                                                              'Move(A, Table, B)']
+    subplans = {}
+    for first, second in [('On(A, B)', 'On(B, C)'), ('On(B, C)', 'On(A, B)')]:
+        problem, subplans[first] = three_block_tower(), []
+        for goal in (first, second):
+            sub = PlanningProblem(initial=associate('&', problem.initial), goals=goal, actions=problem.actions)
+            plan = bfs_plan(sub)
+            subplans[first].append([str(a) for a in plan])
+            execute(problem, plan)
+    assert subplans == {'On(A, B)': [['MoveToTable(C, A)', 'Move(A, Table, B)'],
+                                     ['MoveToTable(A, B)', 'Move(B, Table, C)']],
+                        'On(B, C)': [['Move(B, Table, C)'],
+                                     ['MoveToTable(B, C)', 'MoveToTable(C, A)', 'Move(A, Table, B)']]}
 
 
 def test_ch10_ex10():
@@ -143,7 +170,20 @@ def test_ch10_ex10():
         assert set(previous.current_state) <= set(level.current_state)
     for level in graph.levels:
         for pair in level.state_mutexes:
-            assert len(pair) == 2 and set(pair) in [set(p) for p in level.state_mutexes]
+            assert len(set(pair)) == 2 and set(pair) <= set(level.current_state)
+    # a literal and its negation are mutex (inconsistent support), as are At(C1, SFO)
+    # and In(C1, P1), whose only supports are the persistence of the one and Load
+    assert {expr('At(C1, SFO)'), expr('NotAt(C1, SFO)')} in [set(m) for m in graph.levels[1].state_mutexes]
+    assert {expr('At(C1, SFO)'), expr('In(C1, P1)')} in [set(m) for m in graph.levels[1].state_mutexes]
+    # as in the community answer: literals per level, actions per level (besides the
+    # persistence actions), the 16 mutexes of S1, and the goal first in S3
+    assert [len(level.current_state) for level in graph.levels] == [10, 18, 24]
+    assert [len([a for a in level.current_action_links if not str(a).startswith('P')])
+             for level in graph.levels[:2]] == [4, 10]
+    assert len({frozenset(m) for m in graph.levels[1].state_mutexes}) == 16
+    assert not any(expr(g) in graph.levels[2].current_state for g in ('At(C1, JFK)', 'At(C2, SFO)'))
+    graph.expand_graph()
+    assert all(expr(g) in graph.levels[3].current_state for g in ('At(C1, JFK)', 'At(C2, SFO)'))
 
 
 def test_ch10_ex11():
@@ -173,6 +213,9 @@ def test_ch10_ex11():
         assert literal in final
         level = next(i for i, l in enumerate(graph.levels) if literal in l.current_state)
         assert level <= depth
+    # as in the community answer
+    assert final == {expr('Have(Cake)'), expr('Eaten(Cake)'), expr('NotHave(Cake)')}
+    assert cost[expr('Eaten(Cake)')] == 1
 
 
 def test_ch10_ex16():
@@ -181,6 +224,8 @@ def test_ch10_ex16():
               '(WumpusAlive1 <=> (WumpusAlive0 & ~(Shoot0 & HaveArrow0)))')
     illegal = '%s & ~HaveArrow0 & Shoot0 & WumpusAlive0' % axioms
     assert tt_entails(expr(illegal), expr('~HaveArrow1 & WumpusAlive1'))
+    # as in the community answer: with the arrow the same axioms kill the wumpus
+    assert tt_entails(expr('%s & HaveArrow0 & Shoot0 & WumpusAlive0' % axioms), expr('~HaveArrow1 & ~WumpusAlive1'))
 
 
 def sat_plan_disjunctive(transitions, init, goal, t_max):
@@ -222,3 +267,6 @@ def test_ch10_ex18():
         visited.append(state)
     assert 'C' in visited
     assert sat_plan_disjunctive(transitions, 'A', 'C', 1) is None
+    # as in the community answer: the model may go on after the goal (which state it ends
+    # in depends on the model DPLL finds), and with T_max = 2 the plan is Right, Right
+    assert sat_plan_disjunctive(transitions, 'A', 'C', 2) == ['Right', 'Right']

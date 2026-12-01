@@ -39,6 +39,11 @@ def test_ch18_ex8():
     assert all(tree(e) == e[-1] for e in examples)
     gains = [gain(examples, a) for a in range(3)]
     assert tree.attr == int(np.argmax(gains)) == 1  # A2
+    # as in the community answer: the gains at the root and at the node A2 = 1, and y = A1 and A2
+    assert [round(g, 3) for g in gains] == [0.171, 0.420, 0.020]
+    below = [e for e in examples if e[1] == 1]
+    assert [round(gain(below, a), 3) for a in (0, 2)] == [0.918, 0.252]
+    assert repr(tree) == "DecisionFork(1, 'A2', {0: 0, 1: DecisionFork(0, 'A1', {0: 0, 1: 1})})"
 
 
 def minimal_leaves(examples, attrs, target=-1):
@@ -273,16 +278,17 @@ def exercise_decision_list(examples, target=-1):
     return rules
 
 
-def perceptron(X, y, epochs=1000, w=None, rate=1.0):
-    """The perceptron learning rule with a hard threshold; X already has a bias column.
-    Returns the weights and the training accuracy after each epoch."""
+def perceptron(X, y, epochs=1000, w=None, rate=1.0, strict=False):
+    """The perceptron learning rule with a hard threshold (output 1 when w.x >= 0, or when
+    w.x > 0 if strict); X already has a bias column. Returns the weights and the training
+    accuracy after each epoch."""
     X, y = np.asarray(X, dtype=float), np.asarray(y, dtype=int)
     w = np.zeros(X.shape[1]) if w is None else np.array(w, dtype=float)
     history = []
     for _ in range(epochs):
         for x, t in zip(X, y):
-            w += rate * (t - (x @ w >= 0)) * x
-        history.append(np.mean((X @ w >= 0) == y))
+            w += rate * (t - (x @ w > 0 if strict else x @ w >= 0)) * x
+        history.append(np.mean(((X @ w > 0) if strict else (X @ w >= 0)) == y))
         if history[-1] == 1:
             break
     return w, history
@@ -412,6 +418,17 @@ def test_ch18_ex27():
     y = [e[-1] for e in examples]
     w, history = perceptron(X, y, epochs=2000)
     assert (history[-1] == 1) == linearly_separable(X, y)
+    # as in the community answer: output 1 when w.x > 0, zero initial weights; the epoch after
+    # the last one listed here is error-free (4 epochs with rate 1, 10 with rate 0.1)
+    w, history = perceptron(X, y, strict=True)
+    assert list(w) == [0, 2, 0, 1, -1, -2, 1] and len(history) == 3
+    w, history = perceptron(X, y, rate=0.1, strict=True)
+    assert np.allclose(w, [-0.1, 0.4, 0, 0.2, -0.1, -0.3, 0.1]) and len(history) == 9
+    # the tree of the answer (under I1 = 0, I3 and I5 tie, and the learner breaks ties at random),
+    # and the information gains at the root
+    assert tree.attr == 0 and tree.branches[0].attr in (2, 4)
+    assert repr(tree.branches[1]) == "DecisionFork(2, 'I3', {0: DecisionFork(5, 'I6', {0: 0, 1: 1}), 1: 1})"
+    assert [round(gain(examples, a), 3) for a in range(6)] == [0.408, 0.015, 0.061, 0.015, 0.015, 0.015]
 
 
 def test_ch18_ex29():
@@ -515,3 +532,109 @@ def test_ch18_ex33():
     square = [[1, 0, 0], [1, 0, 1], [1, 1, 0], [1, 1, 1]]
     xor = [0, 1, 1, 0]
     assert max(perceptron(square, xor, epochs=500)[1]) < 1 and not linearly_separable(square, xor)
+    # as in the community answer: 4 non-coplanar points in space are always separable, while the
+    # bipyramid with the apexes positive and the middle triangle negative is not
+    tetrahedron = [[1, 0, 0, 0], [1, 1, 0, 0], [1, 0, 1, 0], [1, 0, 0, 1]]
+    assert all(linearly_separable(tetrahedron, labels) for labels in itertools.product((0, 1), repeat=4))
+    bipyramid = [[1, 0, 0, 1], [1, 0, 0, -1], [1, 1, 0, 0], [1, -1, 1, 0], [1, -1, -1, 0]]
+    assert not linearly_separable(bipyramid, [1, 1, 0, 0, 0])
+    # and a point inside the triangle of the other three, labelled differently from them
+    assert not linearly_separable([[1, 0, 0], [1, 3, 0], [1, 0, 3], [1, 1, 1]], [0, 0, 0, 1])
+
+
+def test_ch18_ex15():
+    # 18-Learning-From-Examples/ex_15
+    def examples_to_contradiction(n):
+        """Smallest m with P(contradiction among m random examples) >= 1/2, tracking the
+        distribution of the number of distinct inputs seen without contradiction."""
+        size, dist, m = 2 ** n, {0: 1.0}, 0
+        while 1 - sum(dist.values()) < 0.5:
+            new = {}
+            for k, p in dist.items():
+                new[k + 1] = new.get(k + 1, 0) + p * (size - k) / size
+                new[k] = new.get(k, 0) + p * k / size / 2
+            dist, m = new, m + 1
+        return m
+
+    table = {4: (8, 6.7), 6: (14, 13.3), 8: (28, 26.6), 10: (54, 53.3),
+             12: (108, 106.6), 16: (427, 426.3), 20: (1706, 1705.1)}
+    for n, (exact, approx) in table.items():
+        assert examples_to_contradiction(n) == exact  # as in the community answer
+        assert round(math.sqrt(2 ** (n + 2) * math.log(2)), 1) == approx  # as in the community answer
+
+
+def tree_leaves(node):
+    return 1 if isinstance(node, DecisionLeaf) else sum(tree_leaves(b) for b in node.branches.values())
+
+
+def test_ch18_ex5():
+    # 18-Learning-From-Examples/ex_5
+    examples = [[a, b, c, int(a and b or (not a) and c)] for a, b, c in itertools.product((0, 1), repeat=3)] * 4
+    data = DataSet(examples=examples, attr_names=['A', 'B', 'C', 'F'], target='F')
+    tree = DecisionTreeLearner(data)
+    assert data.attr_names[tree.attr] in ('B', 'C')  # as in the community answer: A has gain 0
+    assert tree_leaves(tree) == 6  # as in the community answer, against 4 for the tree rooted at A
+    assert all(tree(e) == e[3] for e in examples)
+
+
+def test_ch18_ex6():
+    # 18-Learning-From-Examples/ex_6
+    for p, n in [(3, 1), (1, 4), (2, 2), (7, 3)]:
+        grid = np.linspace(0, 1, 10001)
+        abs_err = p * (1 - grid) + n * grid
+        sq_err = p * (1 - grid) ** 2 + n * grid ** 2
+        assert math.isclose(abs_err.min(), min(p, n))  # as in the community answer
+        assert abs(grid[sq_err.argmin()] - p / (p + n)) < 1e-4  # as in the community answer
+        assert math.isclose(sq_err.min(), p * n / (p + n), rel_tol=1e-6)  # as in the community answer
+
+
+def test_ch18_ex17():
+    # 18-Learning-From-Examples/ex_17
+    examples = [[a, b, int(a or b)] for a, b in itertools.product((0, 1), repeat=2)]
+    tree = DecisionTreeLearner(DataSet(examples=examples, attr_names=['A', 'B', 'F'], target='F'))
+    assert tree_leaves(tree) == 3  # as in the community answer
+    decision_list = [(lambda x: not x[0] and not x[1], 0), (lambda x: True, 1)]
+    first_match = lambda x: next(out for test, out in decision_list if test(x))
+    assert len(decision_list) == 2 and all(first_match(e) == e[2] for e in examples)  # as in the community answer
+
+
+def test_ch18_ex19():
+    # 18-Learning-From-Examples/ex_19
+    ys = np.array([7, 6, 8, 4, 7, 11, 100])
+    grid = np.linspace(0, 120, 120001)
+    l1 = np.abs(ys[None, :] - grid[:, None]).sum(axis=1)
+    assert np.median(ys) == 7 and grid[l1.argmin()] == 7 and l1.min() == 102  # as in the community answer
+    assert ys.sum() == 143 and round(ys.mean(), 2) == 20.43  # as in the community answer
+
+
+def test_ch18_ex20():
+    # 18-Learning-From-Examples/ex_20
+    ys = np.array([4, 2, 8, 4, 9, 11, 100])
+    grid = np.linspace(0, 120, 120001)
+    l1 = np.abs(ys[None, :] - grid[:, None]).sum(axis=1)
+    assert np.median(ys) == 8 and grid[l1.argmin()] == 8 and l1.min() == 110  # as in the community answer
+    assert ys.sum() == 138 and round(ys.mean(), 2) == 19.71  # as in the community answer
+
+
+def test_ch18_ex26():
+    # 18-Learning-From-Examples/ex_26
+    def threshold_functions(n):
+        inputs = [[1] + list(x) for x in itertools.product((0, 1), repeat=n)]
+        return sum(linearly_separable(inputs, list(f)) for f in itertools.product((0, 1), repeat=2 ** n))
+
+    assert [threshold_functions(n) for n in (1, 2, 3)] == [4, 14, 104]  # as in the community answer
+
+
+def test_ch18_ex28():
+    # 18-Learning-From-Examples/ex_28
+    rng = np.random.default_rng(28)
+    for _ in range(20):
+        w, x = rng.normal(size=4), np.concatenate([[1.0], rng.normal(size=3)])
+        p = lambda w: sigmoid(w @ x)
+        h = 1e-6
+        for i in range(4):
+            e = np.eye(4)[i] * h
+            d_log_p = (np.log(p(w + e)) - np.log(p(w - e))) / (2 * h)
+            d_log_1mp = (np.log(1 - p(w + e)) - np.log(1 - p(w - e))) / (2 * h)
+            assert math.isclose(d_log_p, (1 - p(w)) * x[i], rel_tol=1e-5, abs_tol=1e-8)  # as in the community answer
+            assert math.isclose(d_log_1mp, -p(w) * x[i], rel_tol=1e-5, abs_tol=1e-8)  # as in the community answer

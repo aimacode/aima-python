@@ -1,7 +1,7 @@
 # How to contribute to aima-python
 
 1. Pick an [open issue](https://github.com/aimacode/aima-python/issues), or a row of the [index of algorithms](README.md#index-of-algorithms) whose Code or Tests cell is missing.
-2. The pseudocode of every algorithm of the book is in [aima-pseudocode](https://github.com/aimacode/aima-pseudocode); follow it, and the style of the surrounding code in the `aima/` package.
+2. Follow the pseudocode of the book, which is in [aima-pseudocode](https://github.com/aimacode/aima-pseudocode), and the style of the code around it in the `aima/` package.
 3. Fork the repository, add the code and a test of it in `tests/test_<module>.py`, run the tests with `pytest` (after `git submodule update --init` for the data of aima-data), and open a pull request (one change per pull request).
 
 ## Port to Python 3; Pythonic Idioms
@@ -9,13 +9,13 @@
 - Check for common problems in [porting to Python 3](http://python3porting.com/problems.html), such as: `print` is now a function; `range` and `map` and other functions no longer produce `list`; objects of different types can no longer be compared with `<`; strings are now Unicode; it would be nice to move `%` string formatting to `.format`; there is a new `next` function for generators; integer division now returns a float; we can now use set literals.
 - Replace old Lisp-based idioms with proper Python idioms. For example, we have many functions that were taken directly from Common Lisp, such as the `every` function: `every(callable, items)` returns true if every element of `items` is callable. This is good Lisp style, but good Python style would be to use `all` and a generator expression: `all(callable(f) for f in items)`. Eventually, fix all calls to these legacy Lisp functions and then remove the functions.
 
-## Editions: target the 4th edition
+## Editions
 
-We are **not** maintaining two parallel editions. As [Peter Norvig stated](https://github.com/aimacode/aima-python/issues/1188#issuecomment-641669882), all new work should move toward the 4th edition. The old 3e/4e module pairs have now been **merged into a single version per topic** (no `*4e.py` files remain), and every module lives in the importable `aima/` package. Add new 4e content directly to the relevant module (e.g. `aima/search.py`); don't reintroduce edition-suffixed files.
+The code follows a single edition of the book, the 4th: as [Peter Norvig wrote](https://github.com/aimacode/aima-python/issues/1188#issuecomment-641669882), new work should move toward it. The modules of the 3rd and of the 4th edition have been merged into one module per topic, with no `*4e.py` file left, in the importable `aima/` package; hence, the code of the 4th edition goes into the module of its topic (e.g., `aima/search.py`), and no file with the suffix of an edition is added again.
 
 ## Jupyter Notebooks
 
-In this project we use Jupyter/IPython Notebooks to showcase the algorithms in the book. They serve as short tutorials on what the algorithms do, how they are implemented and how one can use them. To install Jupyter, you can follow the instructions [here](https://jupyter.org/install). Each notebook has an auto-generated `.py` mirror next to it (produced by the `notebooks-to-py.yml` GitHub Action via jupytext): the `.ipynb` is the source of truth — edit the notebook, never the generated `.py`. These are some ways you can contribute to the notebooks:
+In this project we use Jupyter/IPython Notebooks to showcase the algorithms in the book. They serve as short tutorials on what the algorithms do, how they are implemented and how one can use them. To install Jupyter, you can follow the instructions [here](https://jupyter.org/install). Each notebook has a `.py` mirror next to it, which the workflow `notebooks-to-py.yml` regenerates with jupytext whenever a notebook changes on master; hence, a change goes into the `.ipynb`, since one made to the mirror is overwritten. These are some ways you can contribute to the notebooks:
 
 - Proofread the notebooks for grammar mistakes, typos, or general errors.
 - Move visualization and unrelated to the algorithm code from notebooks to `notebook_utils.py` (a file used to store code for the notebooks, like visualization and other miscellaneous stuff). Make sure the notebooks still work and have their outputs showing!

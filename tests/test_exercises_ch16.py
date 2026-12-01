@@ -3,6 +3,10 @@ import itertools
 import math
 import random
 
+from scipy.integrate import quad
+from scipy.optimize import brentq
+from scipy.stats import norm
+
 from aima.making_simple_decisions import DecisionNetwork
 from aima.probability import BayesNet, enumerate_all, enumeration_ask
 
@@ -17,11 +21,21 @@ def candy(p_straw, p_round_straw, p_red_straw, p_round_anch, p_red_anch):
     s = p_straw * p_round_straw * p_red_straw
     a = (1 - p_straw) * p_round_anch * p_red_anch
     assert math.isclose(enumeration_ask('Strawberry', {'Round': T, 'Red': T}, net)[T], s / (s + a))
+    return net
 
 
 def test_ch16_ex6():
     # 16-Making-Simple-Decisions/ex_6
-    candy(0.75, 0.7, 0.7, 0.1, 0.1)
+    net = candy(0.75, 0.7, 0.7, 0.1, 0.1)
+    # as in the community answer
+    assert math.isclose(enumeration_ask('Red', {}, net)[T], 0.55)
+    assert math.isclose(enumeration_ask('Red', {'Round': T}, net)[T], 0.37 / 0.55)
+    assert math.isclose(enumeration_ask('Strawberry', {'Round': T, 'Red': T}, net)[T], 0.3675 / 0.37)
+    assert round(0.3675 / 0.37, 3) == 0.993
+    # the wrapped candies are worth, on average, what the unopened box is worth
+    straw_red, straw_brown = (enumeration_ask('Strawberry', {'Red': r}, net)[T] for r in (T, F))
+    assert math.isclose(straw_red, 0.525 / 0.55) and math.isclose(straw_brown, 0.5)
+    assert math.isclose(0.55 * straw_red + 0.45 * straw_brown, 0.75)
 
 
 def test_ch16_ex7():
@@ -334,3 +348,133 @@ def test_ch16_ex24():
     assert math.isclose(xor.meu({}), 0.5) and math.isclose(xor.meu({'X': T}), 0.5)
     assert math.isclose(xor.vpi({'X'}), 0, abs_tol=1e-12) and math.isclose(xor.vpi({'Y'}), 0, abs_tol=1e-12)
     assert math.isclose(xor.vpi({'X', 'Y'}), 0.5)
+
+
+def expected_max_normal(k):
+    """Expected maximum of k independent standard normal variables."""
+    return quad(lambda x: x * k * norm.pdf(x) * norm.cdf(x) ** (k - 1), -12, 12)[0]
+
+
+def test_ch16_ex2():
+    # 16-Making-Simple-Decisions/ex_2
+    e4, e10 = expected_max_normal(4), expected_max_normal(10)
+    assert round(e4, 2) == 1.03 and round(e10, 2) == 1.54  # as in the community answer
+    assert round(e10 - e4, 2) == 0.51  # as in the community answer
+
+
+def test_ch16_ex3():
+    # 16-Making-Simple-Decisions/ex_3
+    e5, e11 = expected_max_normal(5), expected_max_normal(11)
+    assert round(e5, 2) == 1.16 and round(e11, 2) == 1.59  # as in the community answer
+    assert round(e11 - e5, 2) == 0.42  # as in the community answer
+
+
+def test_ch16_ex4():
+    # 16-Making-Simple-Decisions/ex_4
+    a, b = 3.0, 1.0
+    eu = sum(2 ** -n * (a * math.log2(2 ** n) + b) for n in range(1, 200))
+    assert math.isclose(eu, 2 * a + b) and math.isclose(eu, a * math.log2(4) + b)  # as in the community answer
+
+    def max_price(k, terms=200):
+        gain = lambda c: sum(2 ** -n * math.log2(k - c + 2 ** n) for n in range(1, terms)) - math.log2(k)
+        return brentq(gain, 0, k + 1.999)
+
+    table = {1: 2.82, 10: 4.97, 100: 7.79, 1000: 10.95, 10000: 14.24, 10 ** 6: 20.87, 10 ** 9: 30.84}
+    for k, price in table.items():
+        assert round(max_price(k), 2) == price  # as in the community answer
+
+
+def test_ch16_ex1():
+    # 16-Making-Simple-Decisions/ex_1
+    p = sum(math.comb(20, k) for k in range(6)) / 2 ** 20  # at most 5 of 20 calibrated quartile intervals hit
+    assert round(p, 2) == 0.02  # as in the community answer
+    assert round(math.sqrt(20 * 0.5 * 0.5), 1) == 2.2  # as in the community answer
+
+
+def test_ch16_ex10():
+    # 16-Making-Simple-Decisions/ex_10
+    emv = 10 / 50 + 1_000_000 / 2_000_000 - 1
+    assert math.isclose(emv, -0.3)  # as in the community answer
+    # EU(buy) = (1/50) 10 U1 + U_M / 2e6 > U1  <=>  U_M > 1.6e6 U1 (with U1 = U(S_k+1) = 1)
+    eu_buy = lambda u_million: 10 / 50 + u_million / 2_000_000
+    assert math.isclose(eu_buy(1_600_000), 1)  # as in the community answer
+    assert eu_buy(1_600_001) > 1 > eu_buy(1_000_000)
+
+
+def exponential_utility_lottery(R, sure, p, prize):
+    """(U(sure), EU([p, prize; 1-p, 0]), certainty equivalent) for U(x) = -exp(-x/R)."""
+    U = lambda x: -math.exp(-x / R)
+    eu = p * U(prize) + (1 - p) * U(0)
+    return U(sure), eu, -R * math.log(-eu)
+
+
+def indifference_R():
+    """R at which 100 for sure ~ [0.5, 500; 0.5, 0] with U(x) = -exp(-x/R)."""
+    U = lambda x, R: -math.exp(-x / R)
+    return brentq(lambda R: U(100, R) - 0.5 * U(500, R) - 0.5 * U(0, R), 10, 10000)
+
+
+def test_ch16_ex14():
+    # 16-Making-Simple-Decisions/ex_14
+    sure, lottery, ce = exponential_utility_lottery(500, 500, 0.6, 5000)
+    assert round(sure, 4) == -0.3679 and round(lottery, 4) == -0.4000  # as in the community answer
+    assert sure > lottery and round(ce) == 458  # as in the community answer
+    R = indifference_R()
+    assert round(R, 2) == 152.38 and round(math.exp(-100 / R), 4) == 0.5188  # as in the community answer
+
+
+def test_ch16_ex15():
+    # 16-Making-Simple-Decisions/ex_15
+    sure, lottery, ce = exponential_utility_lottery(400, 400, 0.6, 5000)
+    assert round(sure, 4) == -0.3679 and round(lottery, 4) == -0.4000  # as in the community answer
+    assert sure > lottery and round(ce) == 367  # as in the community answer
+    assert round(indifference_R()) == 152  # as in the community answer
+
+
+def test_ch16_ex16():
+    # 16-Making-Simple-Decisions/ex_16
+    game1 = [(0.5, 100), (0.5, 0)]
+    game2 = [(0.25, 100), (0.5, 50), (0.25, 0)]
+    mean = lambda g: sum(p * x for p, x in g)
+    var = lambda g: sum(p * (x - mean(g)) ** 2 for p, x in g)
+    assert mean(game1) == mean(game2) == 50  # as in the community answer
+    assert var(game1) == 2500 and var(game2) == 1250  # as in the community answer
+    eu = lambda g, U: sum(p * U(x) for p, x in g)
+    for U in (math.sqrt, lambda x: math.log(1 + x)):  # risk averse: game 2 preferred
+        assert eu(game2, U) > eu(game1, U)
+    assert eu(game2, lambda x: x * x) < eu(game1, lambda x: x * x)  # risk seeking: game 1 preferred
+
+
+def test_ch16_ex17():
+    # 16-Making-Simple-Decisions/ex_17
+    g = {(0, 0): 0, (0, 1): 1, (1, 1): 2, (1, 0): 3}
+    V = lambda x: 4 * x[0] + g[x[1], x[2]]
+    outcomes = list(itertools.product((0, 1), repeat=3))
+    assert sorted(outcomes, key=V) == [(0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0),
+                                       (1, 0, 0), (1, 0, 1), (1, 1, 1), (1, 1, 0)]  # as in the community answer
+
+    def preferentially_independent(pair):
+        """Is the order of outcomes differing only on `pair` the same for every value of the third?"""
+        (i, j), k = pair, 3 - sum(pair)
+
+        def order(z):
+            def outcome(a, b):
+                x = [0, 0, 0]
+                x[i], x[j], x[k] = a, b, z
+                return tuple(x)
+            return sorted(itertools.product((0, 1), repeat=2), key=lambda ab: V(outcome(*ab)))
+        return order(0) == order(1)
+
+    assert preferentially_independent((0, 1)) and preferentially_independent((1, 2))  # as in the community answer
+    assert not preferentially_independent((0, 2))  # as in the community answer
+
+
+def test_ch16_ex11():
+    # 16-Making-Simple-Decisions/ex_11
+    M2 = 10000
+    U = lambda x, R: (1 - math.exp(-x / R)) / (1 - math.exp(-M2 / R))
+    R = brentq(lambda R: U(3000, R) - 0.5, 100, 1e6)  # certainty equivalent 3000 for [0.5, 10000; 0.5, 0]
+    assert round(R, -1) == 5550  # as in the community answer
+    table = {500: 0.10, 1000: 0.20, 2000: 0.36, 3000: 0.50, 5000: 0.71, 7500: 0.89}
+    for m, p in table.items():
+        assert round(U(m, R), 2) == p  # as in the community answer
