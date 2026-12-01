@@ -77,7 +77,6 @@ def test_ch12_ex22():
             truthful = truthful and not knows(player, deal, worlds)
             worlds = announce_dont_know(player, worlds)
         assert truthful == (deal[2] == 'AK')  # only A-K is consistent with the announcements
-        assert truthful == (deal[2] == 'AK')
         if truthful:
             assert knows(carlos, deal, worlds)
     # Game 3: Alice, Carlos, Bob and Alice again do not know; Alice and Bob hold A-K
