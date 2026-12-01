@@ -139,3 +139,36 @@ def test_hog():
 
 if __name__ == '__main__':
     pytest.main()
+
+
+# Edge cases
+
+def test_array_normalization_of_constant_array():
+    assert list(array_normalization([3, 3, 3], 0, 255)) == [0, 0, 0]
+
+
+def test_edge_detectors_on_uniform_image():
+    image = np.full((6, 6), 7.0)
+    for detector in (gradient_edge_detector, laplacian_edge_detector):
+        edges = detector(image)
+        assert not np.isnan(edges).any()
+        # away from the zero-padded border a uniform image has no edge at all
+        assert len(set(edges[2:-2, 2:-2].ravel())) == 1
+
+
+def test_sum_squared_difference_of_identical_frames():
+    frame = np.zeros((5, 5))
+    frame[2, 2] = 1
+    assert sum_squared_difference(frame, frame)[1] == 0
+
+
+def test_hog_on_image_of_a_single_cell():
+    image = np.tile(np.arange(8.0), (8, 1))
+    features = hog(image, cell_size=8, bins=9, block_size=2)
+    # no full block fits: the single cell histogram is returned
+    assert features.shape == (9,) and features.sum() > 0
+
+
+def test_pool_roi_whole_map_to_one_value():
+    feature_map = np.arange(16).reshape(4, 4, 1)
+    assert pool_roi(feature_map, [0, 0, 1, 1], 1, 1).tolist() == [[15]]
