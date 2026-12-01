@@ -432,6 +432,9 @@ def test_data_set_without_examples_and_with_one():
     assert empty.attrs == [0, 1] and empty.inputs == [0] and empty.target == 1
     one = DataSet(examples=[[1, 'y']], attr_names=['a', 'c'])
     assert one.values == [[1], ['y']] and one.inputs == [0]
+    # the values of each attribute in order of first occurrence, whatever the hash seed
+    data = DataSet(examples=[['b', 'yes'], ['a', 'no'], ['c', 'yes'], ['a', 'yes']], attr_names=['a', 'c'])
+    assert data.values == [['b', 'a', 'c'], ['yes', 'no']]
 
 
 def test_learners_without_examples():
