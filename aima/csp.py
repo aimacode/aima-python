@@ -214,7 +214,8 @@ def dom_j_up(csp, queue):
     """Order the arc queue so arcs whose second variable has the smallest current
     domain are popped first (a SortedSet keyed by the negated domain size). The arcs
     are added one at a time, since SortedSet(queue) would go through a set: arcs with
-    domains of the same size then keep the order of queue, not that of their hash."""
+    domains of the same size then keep the order of queue (a set would order them by
+    their hash, which changes with PYTHONHASHSEED)."""
     sorted_queue = SortedSet(key=lambda t: neg(len(csp.curr_domains[t[1]])))
     for arc in queue:
         sorted_queue.add(arc)
@@ -322,8 +323,8 @@ def partition(csp, Xi, Xj, checks=0):
     Returns (Si_p, Sj_p, Sj_u, checks) where Si_p is the set of Xi values supported
     by Xj, Sj_p the set of Xj values already known to be supported by Xi, Sj_u the
     remaining (as yet unconfirmed) Xj values, and checks the updated check count.
-    The values are tried in the order of the domains, not in the (hash) order of the
-    sets, so that the checks counted are the same in every run."""
+    The values are tried in the order of the domains, so that the checks counted are
+    the same in every run (the order of a set of strings changes with PYTHONHASHSEED)."""
     Si_p = set()
     Sj_p = set()
     Sj_u = set(csp.curr_domains[Xj])

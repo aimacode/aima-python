@@ -866,7 +866,7 @@ def test_root_node():
 
 
 def test_romania_heuristic_is_the_table_of_the_book():
-    # [Figure 3.16] h_SLD to Bucharest, not the distances of the approximate coordinates
+    # [Figure 3.16] h_SLD to Bucharest, from the table of the book
     problem = GraphProblem('Arad', 'Bucharest', romania_map)
     assert [problem.h(city) for city in ('Arad', 'Lugoj', 'Pitesti', 'Bucharest')] == [366, 244, 100, 0]
     # [Figure 3.17] greedy best-first search goes through Sibiu and Fagaras

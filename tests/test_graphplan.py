@@ -172,7 +172,7 @@ def test_planner_leveloff():
         assert False  # ran for 3 seconds and did not exit in level-off
     else:
         result = result_queue.get()
-        # the three blocks cannot be on each other in a cycle: failure, not an empty plan
+        # the three blocks cannot be on each other in a cycle, so GraphPlan fails (None)
         assert result is None
 
 

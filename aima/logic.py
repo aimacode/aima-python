@@ -664,7 +664,7 @@ def posit(symbols, clauses):
     Returns x if f(x) >= f(-x) otherwise -x
     """
     scores = Counter(l for c in min_clauses(clauses) for l in disjuncts(c))
-    # ties go to the first symbol by name, not to the first in the (hash) order of the set
+    # ties go to the first symbol by name (the order of a set changes with PYTHONHASHSEED)
     P = max(sorted(symbols, key=str), key=lambda symbol: scores[symbol] + scores[~symbol])
     return P, True if scores[P] >= scores[~P] else False
 
@@ -749,8 +749,8 @@ def dpll_satisfiable(s, branching_heuristic=no_branching_heuristic):
     """
     if s is True or s is False:
         return {} if s else False
-    # the symbols in the order of their names, not in that of their hash in a set,
-    # so that the model found is the same in every run
+    # the symbols in the order of their names, so that the model found is the same
+    # in every run (the order of a set changes with PYTHONHASHSEED)
     return dpll(conjuncts(to_cnf(s)), sorted(prop_symbols(s), key=str), {}, branching_heuristic)
 
 
