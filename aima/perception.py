@@ -133,7 +133,10 @@ def show_edges(edges):
 
 
 def sum_squared_difference(pic1, pic2):
-    """SSD of two frames"""
+    """SSD of two frames: the displacement (Dx, Dy) of pic2, in -30..30 on each axis,
+    that minimizes the sum of squared differences with pic1, and that sum. As
+    np.roll wraps around, several displacements can tie (e.g., identical frames
+    smaller than 30 pixels); the smallest one, in |Dx| + |Dy|, is returned."""
     pic1 = np.asarray(pic1)
     pic2 = np.asarray(pic2)
     assert pic1.shape == pic2.shape
@@ -148,7 +151,7 @@ def sum_squared_difference(pic1, pic2):
             shifted_pic = np.roll(shifted_pic, Dy, axis=1)
             # calculate the difference
             diff = np.sum((pic1 - shifted_pic) ** 2)
-            if diff < min_ssd:
+            if diff < min_ssd or (diff == min_ssd and abs(Dx) + abs(Dy) < abs(min_dxy[0]) + abs(min_dxy[1])):
                 min_dxy = (Dx, Dy)
                 min_ssd = diff
     return min_dxy, min_ssd
