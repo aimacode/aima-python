@@ -27,6 +27,21 @@ def test_ch16_ex6():
 def test_ch16_ex7():
     # 16-Making-Simple-Decisions/ex_7
     candy(0.7, 0.8, 0.8, 0.1, 0.1)
+    # as in the community answer
+    net = BayesNet([('Strawberry', '', 0.7), ('Round', 'Strawberry', {T: 0.8, F: 0.1}),
+                    ('Red', 'Strawberry', {T: 0.8, F: 0.1})])
+    red = enumeration_ask('Red', {}, net)[T]
+    assert math.isclose(red, 0.59)
+    assert math.isclose(enumeration_ask('Strawberry', {'Round': T, 'Red': T}, net)[T], 0.448 / 0.451)
+    assert round(0.448 / 0.451, 4) == 0.9933
+    # a wrapped candy has the same expected value as the unopened box, for any s and a
+    s_value, a_value = 3.0, -1.0
+    straw_red = enumeration_ask('Strawberry', {'Red': T}, net)[T]
+    straw_brown = enumeration_ask('Strawberry', {'Red': F}, net)[T]
+    assert math.isclose(straw_red, 0.56 / 0.59) and math.isclose(straw_brown, 0.14 / 0.41)
+    wrapped = (red * (straw_red * s_value + (1 - straw_red) * a_value)
+               + (1 - red) * (straw_brown * s_value + (1 - straw_brown) * a_value))
+    assert math.isclose(wrapped, 0.7 * s_value + 0.3 * a_value)
 
 
 class ChanceDecisionNetwork(DecisionNetwork):
@@ -96,6 +111,11 @@ def test_ch16_ex20():
     assert net.best_action() == max(eus, key=eus.get)
     for var in net.variables:
         assert net.vpi({var}) >= -1e-12
+    # as in the community answer
+    assert math.isclose(eus['drill'], 0, abs_tol=1e-12) and eus['pass'] == 0
+    assert math.isclose(net.vpi({'Survey'}), 8.4) and math.isclose(net.vpi({'Oil'}), 12)
+    assert net.best_action({'Survey': T}) == 'drill' and net.best_action({'Survey': F}) == 'pass'
+    assert math.isclose(enumeration_ask('Oil', {'Survey': T}, net)[T], 0.75)
 
 
 def test_ch16_ex21():
@@ -105,6 +125,10 @@ def test_ch16_ex21():
     no_buy = 2000 * (0.7 * 0.8 + 0.3 * 0.3)
     assert math.isclose(eu(True), buy) and math.isclose(eu(False), no_buy)
     assert max((True, False), key=eu) is True
+    # as in the community answer
+    assert math.isclose(eu(True), 1620) and math.isclose(eu(False), 1300)
+    assert math.isclose(enumeration_ask('P', {'B': T}, net)[T], 0.86)
+    assert math.isclose(enumeration_ask('P', {'B': F}, net)[T], 0.65)
 
 
 def airport(noise_weight=1.0, noise_scale=1.0):
@@ -127,6 +151,52 @@ def airport(noise_weight=1.0, noise_scale=1.0):
     return ChanceDecisionNetwork(sites, specs, outcome_utility), outcome, specs, sites
 
 
+# The model of the community answer of exercise 16.22: AirTraffic in {100, 200, 300}
+# thousand flights, P(Litigation = major) = 0.3, P(Construction = difficult) = 0.2,
+# P(Deaths = 150 | site, traffic) = r[site] * traffic / 100, Noise = n[site] * traffic / 100
+# (thousand residents), U = -(Cost + 10 Deaths + 10 Noise) in millions of dollars.
+ANSWER_SITES = ['S1', 'S2', 'S3']
+
+
+def airport_answer(traffic=None, p_litigation=0.3, p_construction=0.2, noise_weight=10, noise_scale=1.0,
+                   p_deaths=None):
+    """Return the action-utility table U(site, traffic, litigation, construction), with the
+    Deaths node summed out, and the joint distribution of the three chance nodes."""
+    traffic = traffic or {100: 0.3, 200: 0.5, 300: 0.2}
+    base, litigation, construction = ({'S1': 1800, 'S2': 2300, 'S3': 2600}, {'S1': 600, 'S2': 300, 'S3': 100},
+                                      {'S1': 200, 'S2': 300, 'S3': 1000})
+    r, n = {'S1': 0.04, 'S2': 0.05, 'S3': 0.06}, {'S1': 30, 'S2': 8, 'S3': 1}
+    p_deaths = p_deaths or {}
+
+    def utility(site, t, lit, con):
+        deaths = 150 * p_deaths.get((site, t), r[site] * t / 100)
+        noise = noise_scale * n[site] * t / 100
+        return -(base[site] + litigation[site] * lit + construction[site] * con + 10 * deaths + noise_weight * noise)
+
+    worlds = [((t, lit, con), pt * (p_litigation if lit else 1 - p_litigation)
+               * (p_construction if con else 1 - p_construction))
+              for t, pt in traffic.items() for lit in (T, F) for con in (T, F)]
+    return utility, worlds
+
+
+def answer_eu(utility, worlds, site, given=lambda w: True):
+    weighted = [(w, p) for w, p in worlds if given(w)]
+    return sum(p * utility(site, *w) for w, p in weighted) / sum(p for _, p in weighted)
+
+
+def answer_meu(utility, worlds, given=lambda w: True):
+    return max(answer_eu(utility, worlds, s, given) for s in ANSWER_SITES)
+
+
+def answer_vpi(utility, worlds, index):
+    """VPI of the chance node at position index (0 traffic, 1 litigation, 2 construction)."""
+    value = 0.0
+    for x in {w[index] for w, _ in worlds}:
+        px = sum(p for w, p in worlds if w[index] == x)
+        value += px * answer_meu(utility, worlds, lambda w: w[index] == x)
+    return value - answer_meu(utility, worlds)
+
+
 def test_ch16_ex18():
     # 16-Making-Simple-Decisions/ex_18
     net, outcome, specs, sites = airport()
@@ -138,6 +208,22 @@ def test_ch16_ex18():
     assert action_utility.best_action() == net.best_action()
     for site in sites:
         assert math.isclose(action_utility.get_expected_utility(site, {}), net.get_expected_utility(site, {}))
+    # as in the community answer
+    for kwargs, eus, vpis in [({}, [-2704, -2744.5, -3020], [37, 50.85, 0]),
+                              ({'noise_scale': 0.5}, [-2419, -2668.5, -3010.5], [0, 0, 0]),
+                              ({'noise_weight': 30}, [-3844, -3048.5, -3058], [46, 39.15, 104.4])]:
+        utility, worlds = airport_answer(**kwargs)
+        for site, eu in zip(ANSWER_SITES, eus):
+            assert math.isclose(answer_eu(utility, worlds, site), eu)
+        for index, vpi in enumerate(vpis):
+            assert math.isclose(answer_vpi(utility, worlds, index), vpi, abs_tol=1e-9)
+    utility, worlds = airport_answer()
+    assert math.isclose(utility('S1', 300, T, T), -3680)
+    assert math.isclose(answer_eu(utility, worlds, 'S1', lambda w: w[0] == 300), -3100)
+    assert math.isclose(answer_eu(utility, worlds, 'S2', lambda w: w[0] == 300), -2915)
+    # the traffic coefficients a = 15 r + 0.1 n of the table
+    for site, a in zip(ANSWER_SITES, [3.6, 1.55, 1.0]):
+        assert math.isclose(utility(site, 200, F, F) - utility(site, 100, F, F), -100 * a)
 
 
 def test_ch16_ex19():
@@ -155,6 +241,33 @@ def test_ch16_ex19():
     assert net.best_action() == 'North'
     assert max(changes, key=changes.get) == 'AirTraffic'
     assert math.isclose(changes['AirTraffic'], 0.45)
+    # as in the community answer: derivatives of MEU = EU(S1) w.r.t. the CPT entries
+    utility, worlds = airport_answer()
+    meu, h = answer_meu(utility, worlds), 1e-6
+
+    def slope(**kwargs):
+        return (answer_meu(*airport_answer(**kwargs)) - meu) / h
+
+    assert math.isclose(meu, -2704)
+    assert math.isclose(slope(p_litigation=0.3 + h), -600, rel_tol=1e-5)
+    assert math.isclose(slope(p_construction=0.2 + h), -200, rel_tol=1e-5)
+    assert math.isclose(slope(traffic={100: 0.3 - h, 200: 0.5, 300: 0.2 + h}), -720, rel_tol=1e-5)
+    assert math.isclose(slope(traffic={100: 0.3 - h, 200: 0.5 + h, 300: 0.2}), -360, rel_tol=1e-5)
+    assert math.isclose(slope(traffic={100: 0.3, 200: 0.5 - h, 300: 0.2 + h}), -360, rel_tol=1e-5)
+    for t, d in [(100, -450), (200, -750), (300, -300)]:
+        assert math.isclose(slope(p_deaths={('S1', t): 0.04 * t / 100 + h}), d, rel_tol=1e-5)
+        assert math.isclose(slope(p_deaths={('S2', t): 0.05 * t / 100 + h}), 0, abs_tol=1e-6)
+
+    def best(**kwargs):
+        utility, worlds = airport_answer(**kwargs)
+        return max(ANSWER_SITES, key=lambda s: answer_eu(utility, worlds, s))
+
+    # how far each entry must move before S2 becomes the best site
+    assert best(p_litigation=0.434) == 'S1' and best(p_litigation=0.436) == 'S2'
+    assert best(p_deaths={('S1', 200): 0.134}) == 'S1' and best(p_deaths={('S1', 200): 0.135}) == 'S2'
+    assert best(traffic={100: 0.202, 200: 0.5, 300: 0.298}) == 'S1'
+    assert best(traffic={100: 0.2, 200: 0.5, 300: 0.3}) == 'S2'
+    assert all(best(p_construction=pc) == 'S1' for pc in (0, 0.5, 1))
 
 
 def test_ch16_ex22():
@@ -186,6 +299,14 @@ def test_ch16_ex23():
     assert math.isclose(net.meu({}), gain(0.7)) and math.isclose(gain(0.7), 290)
     vpi = p_pass * gain(good_pass) + (1 - p_pass) * gain(good_fail) - gain(0.7)
     assert math.isclose(net.vpi({'Pass'}), vpi, abs_tol=1e-9)
+    # as in the community answer
+    assert math.isclose(p_pass, 0.665)
+    assert round(good_pass, 4) == 0.8421 and round(good_fail, 4) == 0.4179
+    assert math.isclose(net.get_expected_utility('buy', {'Pass': T}), 259 / 0.665)
+    assert math.isclose(net.get_expected_utility('buy', {'Pass': F}), 31 / 0.335)
+    assert round(259 / 0.665, 2) == 389.47 and round(31 / 0.335, 2) == 92.54
+    assert net.best_action({'Pass': T}) == net.best_action({'Pass': F}) == 'buy'
+    assert math.isclose(net.vpi({'Pass'}), 0, abs_tol=1e-9)
 
 
 def test_ch16_ex24():
@@ -209,3 +330,7 @@ def test_ch16_ex24():
                                 lambda a, w: 1 if (a == 'a') == (w['X'] != w['Y']) else 0)
     assert math.isclose(xor.vpi({'X'}) - xor.vpi(set()), 0)
     assert xor.vpi({'X', 'Y'}) - xor.vpi({'Y'}) > 0
+    # as in the community answer
+    assert math.isclose(xor.meu({}), 0.5) and math.isclose(xor.meu({'X': T}), 0.5)
+    assert math.isclose(xor.vpi({'X'}), 0, abs_tol=1e-12) and math.isclose(xor.vpi({'Y'}), 0, abs_tol=1e-12)
+    assert math.isclose(xor.vpi({'X', 'Y'}), 0.5)
