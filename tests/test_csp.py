@@ -865,7 +865,9 @@ def test_csp_already_assigned_domains():
     csp = MapColoringCSP(list('RGB'), 'A: B; B: C')
     csp.domains = {'A': ['R'], 'B': ['G'], 'C': ['R']}
     assert backtracking_search(csp, inference=forward_checking) == {'A': 'R', 'B': 'G', 'C': 'R'}
-    assert min_conflicts(csp, max_steps=0) == {'A': 'R', 'B': 'G', 'C': 'R'}
+    assert min_conflicts(csp, max_steps=1) == {'A': 'R', 'B': 'G', 'C': 'R'}
+    # the loop of Figure 6.8 never runs, so there is no step at which to return it
+    assert min_conflicts(csp, max_steps=0) is None
 
 
 def test_nqueens_csp_small_boards():
@@ -876,5 +878,106 @@ def test_nqueens_csp_small_boards():
 
 def test_nary_csp_without_solution():
     csp = NaryCSP({'A': {1, 2}, 'B': {1, 2}}, [Constraint(('A', 'B'), lambda a, b: a + b == 5)])
-    assert ac_solver(csp) is False
+    assert ac_solver(csp) is None
     assert ac_search_solver(csp) is None
+
+
+def test_arc_consistency_with_an_empty_domain_and_a_single_variable():
+    # an empty domain empties its neighbor's: the CSP is inconsistent
+    for ac in (AC3, AC3b, AC4):
+        csp = MapColoringCSP(list('RG'), 'A: B')
+        csp.domains = {'A': [], 'B': ['R', 'G']}
+        assert ac(csp)[0] is False
+        # a variable without neighbors has no arc to revise
+        single = CSP(['X'], {'X': [1, 2]}, {'X': []}, lambda A, a, B, b: True)
+        assert ac(single) == (True, 0) and single.curr_domains['X'] == [1, 2]
+    csp = MapColoringCSP(list('RG'), 'A: B')
+    csp.domains = {'A': [], 'B': ['R', 'G']}
+    assert tree_csp_solver(csp) is None
+    assert tree_csp_solver(MapColoringCSP(list('R'), 'A: B')) is None
+
+
+def test_backtracking_search_without_variables():
+    # the empty assignment is complete, hence a solution
+    csp = CSP([], {}, {}, lambda A, a, B, b: True)
+    assert csp.goal_test({})
+    assert backtracking_search(csp) == {}
+
+
+def test_inference_on_a_single_variable():
+    for inference in (forward_checking, mac):
+        csp = CSP(['X'], {'X': [1, 2]}, {'X': []}, lambda A, a, B, b: True)
+        assert backtracking_search(csp, inference=inference) == {'X': 1}
+
+
+def test_arc_heuristics_with_ties():
+    # both arcs have second variables with domains of the same size: neither is dropped,
+    # and the order does not change the result
+    csp = MapColoringCSP(list('RG'), 'A: B')
+    csp.support_pruning()
+    queue = {('A', 'B'), ('B', 'A')}
+    assert set(dom_j_up(csp, queue)) == queue == set(no_arc_heuristic(csp, set(queue)))
+    for heuristic in (no_arc_heuristic, dom_j_up):
+        csp = MapColoringCSP(list('RG'), 'A: B')
+        assert AC3(csp, arc_heuristic=heuristic)[0] and csp.curr_domains == {'A': ['R', 'G'], 'B': ['R', 'G']}
+
+
+def test_gac_heuristics_with_ties():
+    # two constraints with scopes of the same size are both kept, in any order
+    c1, c2 = Constraint(('A', 'B'), lambda a, b: a != b), Constraint(('B', 'C'), lambda b, c: b != c)
+    to_do = {('A', c1), ('B', c2)}
+    assert set(sat_up(to_do)) == to_do == set(no_heuristic(to_do))
+    csp = NaryCSP({'A': {1, 2}, 'B': {1, 2}, 'C': {1, 2}}, [c1, c2])
+    for heuristic in (no_heuristic, sat_up):
+        assert ac_solver(csp, arc_heuristic=heuristic) in ({'A': 1, 'B': 2, 'C': 1}, {'A': 2, 'B': 1, 'C': 2})
+
+
+def test_nary_csp_without_variables_with_one_and_with_an_empty_domain():
+    for solver in (ac_solver, ac_search_solver):
+        assert solver(NaryCSP({}, [])) == {}
+        assert solver(NaryCSP({'A': {1, 2, 3}}, [Constraint(('A',), lambda a: a > 2)])) == {'A': 3}
+        assert solver(NaryCSP({'A': set(), 'B': {1}}, [Constraint(('A', 'B'), lambda a, b: a != b)])) is None
+    # singleton domains that satisfy the constraints need no split
+    assert ac_solver(NaryCSP({'A': {1}, 'B': {2}}, [Constraint(('A', 'B'), lambda a, b: a != b)])) == {'A': 1, 'B': 2}
+    assert ACSolver(NaryCSP({'A': {1}}, [])).domain_splitting() == {'A': 1}
+
+
+def test_cryptarithmetic_without_solution():
+    # A + B = A has no solution with B in 1..9
+    csp = NaryCSP({'A': set(range(1, 10)), 'B': set(range(1, 10))},
+                  [Constraint(('A', 'B'), all_diff_constraint), Constraint(('A', 'B'), lambda a, b: a + b == a)])
+    assert ac_solver(csp) is None and ac_search_solver(csp) is None
+
+
+def test_sudoku_already_solved_and_without_solution():
+    solved = '483921657967345821251876493548132976729564138136798245372689514814253769695417382'
+    sudoku = Sudoku(solved)
+    assert backtracking_search(sudoku) == Sudoku(solved).infer_assignment()
+    assert sudoku.nassigns == 81  # every cell is assigned once, with no backtracking
+    assert AC3(Sudoku(solved))[0]
+    # two 1s in the first row
+    unsolvable = '11' + '.' * 79
+    assert AC3(Sudoku(unsolvable))[0] is False
+    assert backtracking_search(Sudoku(unsolvable), select_unassigned_variable=mrv,
+                               inference=forward_checking) is None
+
+
+def test_crossword_and_kakuro_without_solution_and_with_one_word_or_cell():
+    assert ac_solver(Crossword([['_', '_']], {'abc'})) is None
+    assert ac_solver(Crossword([['_', '_']], {'ab'})) == {'p0_0': 'a', 'p1_0': 'b'}
+    # two distinct digits from 1 to 9 cannot sum to 2
+    assert ac_solver(Kakuro([[['', 2], '_', '_']])) is None
+    assert ac_solver(Kakuro([[['', 3], '_']])) == {'X0001': 3}
+
+
+def test_arc_consistency_does_not_depend_on_the_hash_seed():
+    # the arcs were queued in a set, so the checks counted changed with PYTHONHASHSEED
+    import os
+    import subprocess
+    import sys
+    code = ('from aima.csp import *; '
+            'print([ac(MapColoringCSP(list("RGB"), "SA: WA NT Q NSW V; NT: WA Q; NSW: Q V; T: "))[1] '
+            'for ac in (AC3, AC3b, AC4)])')
+    outputs = {subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
+                              env={**os.environ, 'PYTHONHASHSEED': seed}).stdout for seed in ('0', '1', '2', '3')}
+    assert len(outputs) == 1 and outputs != {''}

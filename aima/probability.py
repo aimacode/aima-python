@@ -148,12 +148,14 @@ def enumerate_joint_ask(X, e, P):
     >>> P[0,0] = 0.25; P[0,1] = 0.5; P[1,1] = P[2,1] = 0.125
     >>> enumerate_joint_ask('X', dict(Y=1), P).show_approx()
     '0: 0.667, 1: 0.167, 2: 0.167'
+
+    If X is itself observed in e, the evidence extended with any other value of X
+    is contradictory, so all the probability goes to the observed value.
     """
-    assert X not in e, "Query variable must be distinct from evidence"
     Q = ProbDist(X)  # probability distribution for X, initially empty
     Y = [v for v in P.variables if v != X and v not in e]  # hidden variables.
     for xi in P.values(X):
-        Q[xi] = enumerate_joint(Y, extend(e, X, xi), P)
+        Q[xi] = 0 if X in e and e[X] != xi else enumerate_joint(Y, extend(e, X, xi), P)
     return Q.normalize()
 
 
@@ -302,8 +304,11 @@ class InformationGatheringAgent(Agent):
         raise NotImplementedError
 
     def execute(self, percept):
-        """Execute the information gathering algorithm"""
+        """Execute the information gathering algorithm; without variables to observe
+        there is no request to make, and the agent takes the best action."""
         self.observation = self.integrate_percept(percept)
+        if not self.variables:
+            return self.decnet.best_action()
         vpis = self.vpi_cost_ratio(self.variables)
         j = max(range(len(vpis)), key=vpis.__getitem__)
         variable = self.variables[j]
@@ -550,6 +555,8 @@ def read_bif(source):
             for key, probs in re.findall(r'\(([^)]*)\)\s*([^;]+);', body):
                 cpt[tuple(v.strip() for v in key.split(',') if v.strip())] = \
                     [float(x) for x in probs.split(',')]
+        if var not in domains or any(parent not in domains for parent in parents):
+            raise ValueError('BIF probability block for an undeclared variable: {}'.format(header))
         specs[var] = (parents, domains[var], cpt)
 
     # add nodes parents-before-children (the BIF order need not be topological)
@@ -692,11 +699,13 @@ def enumeration_ask(X, e, bn):
     given evidence e, from BayesNet bn.
     >>> enumeration_ask('Burglary', dict(JohnCalls=T, MaryCalls=T), burglary
     ...  ).show_approx()
-    'False: 0.716, True: 0.284'"""
-    assert X not in e, "Query variable must be distinct from evidence"
+    'False: 0.716, True: 0.284'
+
+    If X is itself observed in e, e extended with any other value of X is
+    contradictory, so all the probability goes to the observed value."""
     Q = ProbDist(X)
     for xi in bn.variable_values(X):
-        Q[xi] = enumerate_all(bn.variables, extend(e, X, xi), bn)
+        Q[xi] = 0 if X in e and e[X] != xi else enumerate_all(bn.variables, extend(e, X, xi), bn)
     return Q.normalize()
 
 
@@ -725,8 +734,17 @@ def elimination_ask(X, e, bn):
     Compute bn's P(X|e) by variable elimination.
     >>> elimination_ask('Burglary', dict(JohnCalls=T, MaryCalls=T), burglary
     ...  ).show_approx()
-    'False: 0.716, True: 0.284'"""
-    assert X not in e, "Query variable must be distinct from evidence"
+    'False: 0.716, True: 0.284'
+
+    If X is itself observed in e, the elimination runs on the rest of the evidence
+    and the values of X other than the observed one get probability 0, so that all
+    the probability goes to the observed value."""
+    if X in e:
+        Q = elimination_ask(X, {var: val for var, val in e.items() if var != X}, bn)
+        for xi in Q.values:
+            if xi != e[X]:
+                Q[xi] = 0
+        return Q.normalize()
     factors = []
     for var in reversed(bn.variables):
         factors.append(make_factor(var, e, bn))
@@ -905,8 +923,10 @@ def weighted_sample(bn, e):
 def gibbs_ask(X, e, bn, N=1000):
     """[Figure 14.16] Approximate P(X | e) by Gibbs sampling: from a random state
     consistent with the evidence, repeatedly resample each nonevidence variable from
-    its Markov blanket and tally how often X takes each value."""
-    assert X not in e, "Query variable must be distinct from evidence"
+    its Markov blanket and tally how often X takes each value. If X is itself
+    observed in e, it is not among the nonevidence variables Z and keeps its
+    observed value, which gets every count; if every variable is observed, Z is
+    empty and the fixed state is counted once per step."""
     counts = {x: 0 for x in bn.variable_values(X)}  # bold N in [Figure 14.16]
     Z = [var for var in bn.variables if var not in e]
     state = dict(e)  # boldface x in [Figure 14.16]
@@ -915,6 +935,8 @@ def gibbs_ask(X, e, bn, N=1000):
     for j in range(N):
         for Zi in Z:
             state[Zi] = markov_blanket_sample(Zi, state, bn)
+            counts[state[X]] += 1
+        if not Z:
             counts[state[X]] += 1
     return ProbDist(X, counts)
 
@@ -930,6 +952,10 @@ def markov_blanket_sample(X, e, bn):
         ei = extend(e, X, xi)
         # [Equation 14.12]
         Q[xi] = Xnode.p(xi, e) * product(Yj.p(ei[Yj.variable], ei) for Yj in Xnode.children)
+    if not any(Q[xi] for xi in Q.values):
+        # the rest of the state has probability 0 (e.g., a random initial state that a
+        # deterministic CPT rules out): no value is better, so pick one uniformly
+        return random.choice(Q.values)
     Q.normalize()
     if set(Q.values) == {True, False}:
         return probability(Q[True])
@@ -993,7 +1019,10 @@ def forward_backward(HMM, ev):
     """
     [Figure 15.4]
     Forward-Backward algorithm for smoothing. Computes posterior probabilities
-    of a sequence of states given a sequence of observations.
+    of a sequence of states given a sequence of observations: as in the figure,
+    the result sv holds the smoothed estimates for the steps 1, ..., t, one per
+    observation (the empty list when there is no evidence), and the prior of
+    step 0 is not among them.
     """
     t = len(ev)
     ev = [None] + list(ev)  # ev[1..t], as in the pseudocode
@@ -1004,12 +1033,11 @@ def forward_backward(HMM, ev):
 
     b = [1.0] * len(HMM.prior)
     sv = [None] * (t + 1)
-    for i in range(t, -1, -1):
+    for i in range(t, 0, -1):
         sv[i] = normalize(element_wise_product(fv[i], b))
-        if i > 0:
-            b = backward(HMM, b, ev[i])
+        b = backward(HMM, b, ev[i])
 
-    return sv
+    return sv[1:]
 
 
 def viterbi(HMM, ev):
@@ -1019,8 +1047,12 @@ def viterbi(HMM, ev):
     corresponding probabilities, given an HMM model and a sequence of observations.
     The path is a list of HMM.states; the probability of step i is that of the best path
     ending there, divided by P(e_1), since the recursion starts from forward(prior, e_1).
+    With no evidence (t = 0) the recursion over the steps 1, ..., t is empty, and the
+    most likely sequence is the empty one.
     """
     t = len(ev)
+    if t == 0:
+        return [], []
     ev = ev.copy()
     ev.insert(0, None)
 
@@ -1166,7 +1198,10 @@ def baum_welch(HMM, observations, iterations=100):
         A_ij        = sum_t xi_t(i, j) / sum_t gamma_t(i)
         sensor_oi   = sum_{t: e_t = o} gamma_t(i) / sum_t gamma_t(i)
 
-    Returns a new HiddenMarkovModel with the learned parameters.
+    Returns a new HiddenMarkovModel with the learned parameters. A parameter with
+    no expected count keeps its value: with no observation nothing changes, and
+    with a single one there is no transition to count, so the transition model
+    stays as it is.
     """
     A = np.array(HMM.transition_model, dtype=float)
     prior = np.array(HMM.prior, dtype=float)
@@ -1175,7 +1210,7 @@ def baum_welch(HMM, observations, iterations=100):
     obs = list(observations)
     n, t_max = len(prior), len(obs)
 
-    for _ in range(iterations):
+    for _ in range(iterations if t_max else 0):
         # emission vectors b_t(i) = P(e_t | X_t = i), recomputed from current sensor
         B = np.array([sensor[0] if e else sensor[1] for e in obs])
 
@@ -1204,7 +1239,8 @@ def baum_welch(HMM, observations, iterations=100):
 
         # M-step: re-estimate every parameter from the expected counts
         prior = gamma[0]
-        A = xi.sum(axis=0) / gamma[:-1].sum(axis=0)[:, None]
+        if t_max > 1:
+            A = xi.sum(axis=0) / gamma[:-1].sum(axis=0)[:, None]
         mask = np.array(obs, dtype=bool)
         p_true = gamma[mask].sum(axis=0) / gamma.sum(axis=0)
         sensor = np.array([p_true, 1 - p_true])
@@ -1268,9 +1304,10 @@ def particle_filtering(e, N, HMM):
         w[i] = w_i
         w_tot += w_i
 
-    # Normalize all the weights
+    # Normalize all the weights; evidence of probability 0 in every state gives no
+    # reason to prefer a particle, and the propagated particles are kept with equal weights
     for i in range(N):
-        w[i] = w[i] / w_tot
+        w[i] = w[i] / w_tot if w_tot else 1 / N
 
     # Limit weights to 4 digits
     for i in range(N):
@@ -1441,7 +1478,10 @@ class MCLmap:
 def monte_carlo_localization(a, z, N, P_motion_sample, P_sensor, m, S=None):
     """
     [Figure 25.9]
-    Monte Carlo localization algorithm
+    Monte Carlo localization algorithm. When every weight is 0 (no moved sample
+    agrees with the readings z), WEIGHTED-SAMPLE-WITH-REPLACEMENT has nothing to
+    draw from: the robot is lost, and the samples are drawn again from P(X0), as
+    in the initialization phase.
     """
 
     def ray_cast(sensor_num, kin_state, m):
@@ -1463,6 +1503,8 @@ def monte_carlo_localization(a, z, N, P_motion_sample, P_sensor, m, S=None):
             z_ = ray_cast(j, S_[i], m)
             W_[i] = W_[i] * P_sensor(z[j], z_)
 
+    if N and not any(W_):
+        return [m.sample() for _ in range(N)]
     S = weighted_sample_with_replacement(N, S_, W_)
     return S
 

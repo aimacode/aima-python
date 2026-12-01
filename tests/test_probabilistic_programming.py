@@ -77,4 +77,33 @@ def test_markov_letters_from_single_letter_words():
     initial, transition = letter_bigram_model(['a', 'a'])
     assert initial == {'a': 1.0} and transition == {}
     letters = generate_markov_letters(10, initial, transition, np.random.default_rng(8))
-    assert set(letters) <= {'a'}
+    # n ~ Poisson(10) is 8 with this seed, and every letter is the only one seen
+    assert letters == ['a'] * 8
+
+
+def test_markov_letters_from_no_words_and_with_no_letters():
+    assert letter_bigram_model([]) == ({}, {})
+    assert generate_markov_letters(0, {'a': 1.0}, {}, np.random.default_rng(0)) == []
+
+
+def test_citation_world_with_one_citation():
+    researchers, papers, citations = generate_citation_world(1, np.random.default_rng(2))
+    assert len(citations) == 1 and citations[0]['cited_paper'] in papers
+
+
+def test_seismic_world_with_one_station():
+    events, detections = generate_seismic_world([(0.0, 0.0)], rng=np.random.default_rng(3))
+    assert detections and all(d['station'] == 0 for d in detections)
+    assert all(d['event'] is None or d['event'] in events for d in detections)
+
+
+def test_radar_world_with_certain_and_impossible_detection():
+    # no aircraft is ever detected and there is no false alarm: no blip at all
+    aircraft, blips = generate_radar_world(10, false_alarm_rate=0, detection_prob=lambda x: 0.0,
+                                           rng=np.random.default_rng(4))
+    assert aircraft and blips == []
+    # every aircraft in flight is detected at every step, and none leaves
+    aircraft, blips = generate_radar_world(10, exit_prob=0.0, false_alarm_rate=0, detection_prob=lambda x: 1.0,
+                                           rng=np.random.default_rng(4))
+    assert len(blips) == sum(len(a['track']) for a in aircraft)
+

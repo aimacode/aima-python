@@ -341,7 +341,16 @@ def test_priority_queue_single_item_and_ties():
 
 def test_powers_of_2_first_value():
     assert next(powers_of_2()) == 1
-    assert list(itertools.islice(powers_of_2(), 0)) == []
+    # taking no element does not run the generator, which still starts from 1
+    powers = powers_of_2()
+    assert list(itertools.islice(powers, 0)) == [] and next(powers) == 1
+
+
+def test_powers_of_2_beyond_64_bits():
+    # the integers 2^k for every k: no overflow at 2^31, 2^63 or 2^100
+    powers = list(itertools.islice(powers_of_2(), 101))
+    assert powers[31] == 2 ** 31 and powers[64] == 2 ** 64 and powers[100] == 2 ** 100
+    assert all(b == 2 * a for a, b in zip(powers, powers[1:]))
 
 
 def test_expr_constants_and_single_symbol():

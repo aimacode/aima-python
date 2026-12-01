@@ -22,11 +22,11 @@ def tests():
 
     random.seed(21)
     p = rejection_sampling('Earthquake', {}, burglary, 1000)
-    assert p[True], p[False] == (0.001, 0.999)
+    assert (p[True], p[False]) == (0.001, 0.999)
 
     random.seed(71)
     p = likelihood_weighting('Earthquake', {}, burglary, 1000)
-    assert p[True], p[False] == (0.002, 0.998)
+    assert (p[True], p[False]) == (0.002, 0.998)
 
 
 def test_probdist_basic():
@@ -296,15 +296,15 @@ def test_forward_backward():
 
     umbrella_evidence = [T, T, F, T, T]
     assert rounder(forward_backward(umbrellaHMM, umbrella_evidence)) == [
-        [0.6469, 0.3531], [0.8673, 0.1327], [0.8204, 0.1796], [0.3075, 0.6925], [0.8204, 0.1796], [0.8673, 0.1327]]
+        [0.8673, 0.1327], [0.8204, 0.1796], [0.3075, 0.6925], [0.8204, 0.1796], [0.8673, 0.1327]]
 
     umbrella_evidence = [T, F, T, F, T]
     assert rounder(forward_backward(umbrellaHMM, umbrella_evidence)) == [
-        [0.5871, 0.4129], [0.7177, 0.2823], [0.2324, 0.7676], [0.6072, 0.3928], [0.2324, 0.7676], [0.7177, 0.2823]]
+        [0.7177, 0.2823], [0.2324, 0.7676], [0.6072, 0.3928], [0.2324, 0.7676], [0.7177, 0.2823]]
 
     # a sequence that is not a palindrome: the smoothed estimates come in time order
     # (checked against enumeration of the joint distribution)
-    assert [round(p[0], 4) for p in forward_backward(umbrellaHMM, [T, T, F])] == [0.6448, 0.8619, 0.7992, 0.1907]
+    assert [round(p[0], 4) for p in forward_backward(umbrellaHMM, [T, T, F])] == [0.8619, 0.7992, 0.1907]
 
 
 def test_viterbi():
@@ -802,7 +802,7 @@ def test_hmm_smoothing_and_viterbi_on_asymmetric_model():
     paths = list(itertools.product([0, 1], repeat=len(ev) + 1))
     z = sum(joint(x) for x in paths)
     smoothed = [[sum(joint(x) for x in paths if x[k] == s) / z for s in (0, 1)] for k in range(len(ev) + 1)]
-    assert np.allclose(forward_backward(hmm, ev), smoothed)
+    assert np.allclose(forward_backward(hmm, ev), smoothed[1:])
     assert np.allclose(fixed_lag_smoothing(ev[-1], hmm, 2, ev, 4), smoothed[2])
     best = max(paths, key=joint)
     assert viterbi(hmm, ev)[0] == [s == 0 for s in best[1:]]
@@ -849,9 +849,10 @@ def math_isclose(a, b):
 
 def test_forward_backward_on_empty_and_single_evidence():
     hmm = HiddenMarkovModel([[0.7, 0.3], [0.3, 0.7]], [[0.9, 0.2], [0.1, 0.8]])
-    assert forward_backward(hmm, []) == [[0.5, 0.5]]
+    # sv holds the estimates for the steps 1..t, so no evidence gives no estimate
+    assert forward_backward(hmm, []) == []
     smoothed = forward_backward(hmm, [T])
-    assert np.allclose(smoothed[1], forward(hmm, [0.5, 0.5], T))
+    assert len(smoothed) == 1 and np.allclose(smoothed[0], forward(hmm, [0.5, 0.5], T))
     path, probabilities = viterbi(hmm, [T])
     assert path == [T] and len(probabilities) == 1
 
@@ -884,7 +885,7 @@ def test_hmm_with_many_states_and_symbols():
     p_e1 = sum(sum(hmm.prior[i] * T3[i][j] for i in range(3)) * O3['a'][j] for j in range(3))
     assert np.isclose(probabilities[-1] * p_e1, joint(best))
     smoothed = forward_backward(hmm, ev)
-    assert len(smoothed) == 5 and all(np.isclose(sum(s), 1) for s in smoothed)
+    assert len(smoothed) == 4 and all(np.isclose(sum(s), 1) for s in smoothed)
 
 
 def test_hmm_sample_and_mixture():
@@ -931,3 +932,202 @@ def test_probabilistic_wumpus_agent_danger():
     danger = agent.danger()
     assert round(danger[1, 3], 2) == 0.31 and round(danger[2, 2], 2) == 0.86
     assert agent.choose_risk([(2, 2), (3, 1)]) == (3, 1)
+
+
+def test_monte_carlo_localization_without_samples_with_one_and_when_lost():
+    m = MCLmap([[0, 0, 0], [0, 1, 0]])
+    a = {'v': (0, 0), 'w': 0}
+
+    def stay(kin_state, v, w):
+        return kin_state
+
+    def exact(x, y):
+        return 1.0 if x == y else 0.0
+
+    assert monte_carlo_localization(a, (1,), 0, stay, exact, m) == []
+    # a single sample that agrees with the reading is kept
+    s = (0, 0, 0)
+    assert monte_carlo_localization(a, (m.ray_cast(0, s),), 1, stay, exact, m, [s]) == [s]
+    # no sample agrees, every weight is 0: the samples are drawn again from the free cells
+    random.seed(3)
+    S = monte_carlo_localization(a, (99,), 5, stay, exact, m, [s] * 5)
+    assert len(S) == 5 and all(p[:2] in m.empty and p[2] in range(4) for p in S)
+
+
+def test_inference_with_evidence_on_the_query_variable():
+    # e fixes X, so e extended with any other value of X is contradictory: all the
+    # probability goes to the observed value (these used to fail an assertion)
+    P = JointProbDist(['X', 'Y'])
+    P[0, 0] = 0.25
+    P[0, 1] = 0.5
+    P[1, 1] = P[2, 1] = 0.125
+    assert enumerate_joint_ask('X', dict(X=1, Y=1), P).prob == {0: 0, 1: 1, 2: 0}
+    e = dict(Burglary=T, JohnCalls=T)
+    for ask in (enumeration_ask, elimination_ask):
+        assert ask('Burglary', e, burglary).prob == {T: 1, F: 0}
+    random.seed(5)
+    for ask in (rejection_sampling, likelihood_weighting):
+        assert ask('Burglary', dict(Burglary=F), burglary, 200).prob == {T: 0, F: 1}
+    assert gibbs_ask('Burglary', e, burglary, 50).prob == {T: 1, F: 0}
+    # with every variable observed there is nothing to sample, and the state is counted as it is
+    everything = dict(Burglary=T, Earthquake=F, Alarm=T, JohnCalls=T, MaryCalls=F)
+    assert gibbs_ask('Burglary', everything, burglary, 10).prob == {T: 1, F: 0}
+
+
+def test_enumerate_joint_ask_on_a_single_variable():
+    P = JointProbDist(['X'])
+    P[(0,)], P[(1,)] = 0.3, 0.7
+    assert enumerate_joint_ask('X', {}, P).prob == {0: 0.3, 1: 0.7}
+
+
+def test_sampling_with_certain_and_impossible_events():
+    net = BayesNet([('A', '', 1.0), ('B', 'A', {T: 0.0, F: 1.0})])
+    random.seed(3)
+    assert all(prior_sample(net) == {'A': T, 'B': F} for _ in range(50))
+    assert prior_sample(BayesNet([('A', '', 0.3)])).keys() == {'A'}
+    # every sample is inconsistent with B = True, which has probability 0: there is
+    # nothing to normalize
+    with pytest.raises(ZeroDivisionError):
+        rejection_sampling('A', {'B': T}, net, 50)
+    with pytest.raises(ZeroDivisionError):
+        likelihood_weighting('A', {'B': T}, net, 50)
+    # Gibbs sampling leaves a random initial state of probability 0 (this used to raise
+    # ZeroDivisionError), and then B is always False
+    random.seed(4)
+    assert gibbs_ask('B', {}, net, 200)[F] > 0.95
+    random.seed(6)
+    assert 0.2 < gibbs_ask('A', {}, BayesNet([('A', '', 0.3)]), 1000)[T] < 0.4
+
+
+def test_bayes_net_without_nodes():
+    net = BayesNet()
+    assert net.variables == [] and prior_sample(net) == {}
+
+
+def test_continuous_bayes_node_without_parents_and_with_an_unknown_parent_value():
+    node = ContinuousBayesNode('X', '', '', {(): {'a': {}, 'b': 2, 'sigma': 1}}, 'c')
+    assert node.continuous_p(2, {}, {}) == pytest.approx(1 / math.sqrt(2 * math.pi))
+    cost = ContinuousBayesNode('Cost', 'Subsidy', 'Harvest', {True: {'a': {'Harvest': -0.5}, 'b': 5, 'sigma': 1}}, 'c')
+    with pytest.raises(KeyError):
+        cost.continuous_p(4, {'Harvest': 2}, {'Subsidy': False})
+
+
+def test_read_bif_on_empty_input_an_undeclared_variable_and_one_variable():
+    assert read_bif('').variables == []
+    with pytest.raises(ValueError):
+        read_bif('probability ( A ) { table 0.3, 0.7; }')
+    net = read_bif('variable A { type discrete [ 2 ] { yes, no }; } probability ( A ) { table 0.3, 0.7; }')
+    assert net.variables == ['A'] and enumeration_ask('A', {}, net).prob == pytest.approx({'yes': 0.3, 'no': 0.7})
+
+
+def test_hmm_algorithms_with_a_certain_sensor_and_ties():
+    # the umbrella is seen exactly when it rains: smoothing is certain
+    hmm = HiddenMarkovModel([[0.7, 0.3], [0.3, 0.7]], [[1.0, 0.0], [0.0, 1.0]])
+    assert forward_backward(hmm, [T, F, T]) == [[1.0, 0.0], [0.0, 1.0], [1.0, 0.0]]
+    assert viterbi(hmm, [T, F])[0] == [T, F]
+    # every path is as likely as any other: np.argmax keeps the first state
+    uniform = HiddenMarkovModel([[0.5, 0.5], [0.5, 0.5]], [[0.5, 0.5], [0.5, 0.5]])
+    assert viterbi(uniform, [T, T, F])[0] == [T, T, T]
+    assert viterbi(uniform, []) == ([], [])
+
+
+def test_fixed_lag_smoothing_with_no_lag():
+    # with d = 0 the smoothed estimate of X_t is the filtered one
+    hmm = HiddenMarkovModel([[0.7, 0.3], [0.3, 0.7]], [[0.9, 0.2], [0.1, 0.8]])
+    ev = [T, T, F]
+    f = hmm.prior
+    for e in ev:
+        f = forward(hmm, f, e)
+    assert np.allclose(fixed_lag_smoothing(ev[-1], hmm, 0, ev, 3), f)
+
+
+def test_particle_filtering_with_one_particle_and_impossible_evidence():
+    hmm = HiddenMarkovModel([[0.7, 0.3], [0.3, 0.7]], [[0.9, 0.2], [0.1, 0.8]])
+    random.seed(8)
+    assert particle_filtering(T, 1, hmm) in (['A'], ['B'])
+    # no state can produce the evidence: the propagated particles are kept (this used
+    # to raise ZeroDivisionError)
+    never = HiddenMarkovModel([[0.7, 0.3], [0.3, 0.7]], [[0.0, 0.0], [1.0, 1.0]])
+    particles = particle_filtering(T, 20, never)
+    assert len(particles) == 20 and set(particles) <= {'A', 'B'}
+
+
+def test_kalman_filter_without_observations_and_with_a_perfect_sensor():
+    kf = KalmanFilter(1, 1, 1, 1)
+    assert kalman_filter(kf, mean0=[0], cov0=[[1]], observations=[]) == []
+    # a sensor without noise: the estimate is the observation, with no variance left
+    perfect = KalmanFilter(1, 1, 1, 0)
+    (mean, cov), = kalman_filter(perfect, mean0=[0], cov0=[[1]], observations=[2.5])
+    assert np.allclose(mean, [2.5]) and np.allclose(cov, [[0]])
+
+
+def test_dynamic_bayes_net_unrolled_zero_steps_and_with_one_variable():
+    dbn = DynamicBayesNet(prior=[('Rain', '', 0.5)], transition=[('Rain', 'Rain_prev', {T: 0.7, F: 0.3})],
+                          sensors=[('Umbrella', 'Rain', {T: 0.9, F: 0.2})])
+    assert dbn.unroll(0).variables == ['Rain_0']
+    assert dbn.filter([], 'Rain')[T] == pytest.approx(0.5)
+    # a single state variable and no sensor: filtering is prediction
+    alone = DynamicBayesNet(prior=[('Rain', '', 1.0)], transition=[('Rain', 'Rain_prev', {T: 0.7, F: 0.3})],
+                            sensors=[])
+    assert alone.unroll(1).variables == ['Rain_0', 'Rain_1']
+    assert alone.filter([{}], 'Rain')[T] == pytest.approx(0.7)
+
+
+def test_baum_welch_without_observations_with_one_and_without_iterations():
+    hmm = HiddenMarkovModel([[0.7, 0.3], [0.3, 0.7]], [[0.9, 0.2], [0.1, 0.8]])
+    for learned in (baum_welch(hmm, [], iterations=3), baum_welch(hmm, [T, F], iterations=0)):
+        assert learned.transition_model == [[0.7, 0.3], [0.3, 0.7]]
+        assert learned.sensor_model == [[0.9, 0.2], [0.1, 0.8]] and learned.prior == [0.5, 0.5]
+    # one observation: no transition to count, so the transition model is kept (it was NaN)
+    learned = baum_welch(hmm, [T], iterations=3)
+    assert learned.transition_model == [[0.7, 0.3], [0.3, 0.7]]
+    assert learned.sensor_model == [[1.0, 1.0], [0.0, 0.0]]
+
+
+def test_DTAgentProgram_with_one_action_and_ties():
+    class Belief:
+        def __init__(self, utilities):
+            self.utilities = utilities
+
+        def observe(self, action, percept):
+            pass
+
+        def actions(self):
+            return list(self.utilities)
+
+        def expected_outcome_utility(self, action):
+            return self.utilities[action]
+
+    assert DTAgentProgram(Belief({'wait': -1}))('rain') == 'wait'
+    # two actions of the same expected utility: max keeps the first
+    assert DTAgentProgram(Belief({'take': 1, 'leave': 1}))('rain') == 'take'
+
+
+def test_decision_network_with_one_outcome_and_ties():
+    net = OilNetwork()
+    # a certain outcome: the expected utility is its utility
+    assert DecisionNetwork.get_expected_utility(net, 'drill', [False]) == -10
+    # drilling without information is worth 0, as much as not drilling
+    assert net.get_expected_utility('drill', []) == 0 == DecisionNetwork.get_expected_utility(net, 'drill', [])
+
+
+def test_information_gathering_agent_without_variables_and_with_ties():
+    class Prospector(InformationGatheringAgent):
+        def integrate_percept(self, percept):
+            return percept
+
+        def cost(self, var):
+            return 1
+
+        def request(self, variable):
+            return 'ask ' + variable.variable
+
+    # nothing to observe: the best action (this used to raise ValueError)
+    empty = OilNetwork()
+    empty.nodes = []
+    assert Prospector(empty, OilNetwork.oil_given).execute([]) == 'drill'
+    # Oil and Survey have the same value/cost ratio: the first is requested
+    agent = Prospector(OilNetwork(), OilNetwork.oil_given)
+    assert agent.vpi_cost_ratio(agent.variables) == pytest.approx([5, 5])
+    assert agent.execute([]) == 'ask Oil'
+

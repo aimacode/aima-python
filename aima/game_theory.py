@@ -175,10 +175,11 @@ def plurality_winner(preferences):
     [Section 18.4]
     Winner under plurality voting: the candidate ranked first by the most voters.
     'preferences' is a list of ballots, each a list of candidates ordered from
-    most to least preferred.
+    most to least preferred. With no ballot nobody is elected (None); a tie goes
+    to the tied candidate that first appears at the top of a ballot.
     """
     first_choices = Counter(ballot[0] for ballot in preferences)
-    return max(first_choices, key=first_choices.get)
+    return max(first_choices, key=first_choices.get, default=None)
 
 
 def borda_winner(preferences):
@@ -186,13 +187,14 @@ def borda_winner(preferences):
     [Section 18.4]
     Winner under the Borda count: with k candidates each voter awards k points to
     their top choice, k-1 to the next, down to 1 for the last; the candidate with
-    the highest total score wins.
+    the highest total score wins. With no ballot nobody is elected (None); a tie goes
+    to the tied candidate that appears first in the ballots.
     """
     scores = defaultdict(int)
     for ballot in preferences:
         for rank, candidate in enumerate(ballot):
             scores[candidate] += len(ballot) - rank
-    return max(scores, key=scores.get)
+    return max(scores, key=scores.get, default=None)
 
 
 def condorcet_winner(preferences):
@@ -200,8 +202,11 @@ def condorcet_winner(preferences):
     [Section 18.4]
     The Condorcet winner: the candidate that beats every other candidate in a
     pairwise majority comparison. Returns None when no such candidate exists
-    (Condorcet's paradox), in which case majority preference is cyclic.
+    (Condorcet's paradox), in which case majority preference is cyclic, and also
+    with no ballot at all.
     """
+    if not preferences:
+        return None
     candidates = list(preferences[0])
 
     def beats(a, b):  # a majority of voters rank a above b
@@ -218,7 +223,11 @@ def vickrey_auction(bids):
     only the second-highest bid. 'bids' maps each bidder to their bid. Returns the
     (winner, price) pair. Because the winner does not pay their own bid, bidding
     one's true value is a dominant strategy (the mechanism is truth-revealing).
+    With no bid there is no sale, and the result is (None, None); between equal
+    highest bids the first bidder wins, and pays that same bid.
     """
+    if not bids:
+        return None, None
     ranked = sorted(bids.values(), reverse=True)
     winner = max(bids, key=bids.get)
     price = ranked[1] if len(ranked) > 1 else ranked[0]

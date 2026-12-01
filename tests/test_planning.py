@@ -649,9 +649,9 @@ def test_hierarchical_search_max_depth():
     prob = RealWorldPlanningProblem('At(Home)', 'At(Mars)', [walk])
     assert RealWorldPlanningProblem.hierarchical_search(prob, recursive_library, max_depth=8) is None
 
-    # reachable goal: a solution is still found within the bound
+    # a goal that already holds: the empty plan (the refinement of Act with no steps)
     prob_ok = RealWorldPlanningProblem('At(Home)', 'At(Home)', [walk])
-    assert RealWorldPlanningProblem.hierarchical_search(prob_ok, recursive_library, max_depth=8) is not None
+    assert RealWorldPlanningProblem.hierarchical_search(prob_ok, recursive_library, max_depth=8) == []
 
 
 def test_convert_angelic_HLA():
@@ -817,9 +817,9 @@ def test_planning_problem_already_solved():
 
 def test_action_with_unsatisfied_precondition():
     problem = spare_tire()
-    with pytest.raises(Exception):
+    with pytest.raises(Exception, match='pre-conditions not satisfied'):
         problem.act(expr('PutOn(Spare, Axle)'))
-    with pytest.raises(Exception):
+    with pytest.raises(Exception, match='not found'):
         problem.act(expr('Fly(P1, SFO, JFK)'))  # not an action of this problem
 
 
@@ -830,3 +830,120 @@ def test_forward_plan_without_solution():
                               domain='Place(Home) & Place(Work)')
     from aima.search import breadth_first_graph_search
     assert breadth_first_graph_search(ForwardPlan(problem)) is None
+
+
+def test_planning_heuristics_on_solved_solvable_and_unsolvable_problems():
+    from aima.search import Node
+    # the relaxed problem of the spare tire drops the negative preconditions too, so h
+    # is finite on this solvable problem (it was inf); 3 = Remove(Flat, Axle),
+    # Remove(Spare, Trunk), PutOn(Spare, Axle)
+    for plan in (ForwardPlan(spare_tire()), BackwardPlan(spare_tire())):
+        assert plan.h(Node(plan.initial)) == 3
+    go = [Action('Go(A, B)', precond='At(A)', effect='At(B) & ~At(A)')]
+    solved = ForwardPlan(PlanningProblem(initial='At(A)', goals='At(A)', actions=go))
+    assert solved.h(Node(solved.initial)) == 0
+    for plan in (ForwardPlan, BackwardPlan):
+        unsolvable = plan(PlanningProblem(initial='At(A)', goals='At(C)', actions=go))
+        assert unsolvable.h(Node(unsolvable.initial)) == np.inf
+
+
+def test_CSPlan_and_SATPlan_on_solved_and_unsolvable_problems():
+    cake = have_cake_and_eat_cake_too()
+    solved = PlanningProblem(initial='Have(Cake) & Eaten(Cake)', goals='Have(Cake)', actions=cake.actions)
+    # plan lengths start at 0, so a goal that already holds gives the empty plan
+    for planner in (CSPlan, SATPlan):
+        assert planner(solved, 3) == []
+        assert planner(solved, 0) == []
+        # no plan of 0 or 1 actions eats the cake and has it
+        assert planner(cake, 0) is None
+        assert planner(cake, 1) is None
+
+
+def with_initial(problem, initial):
+    """The problem with another initial state (and the same domain facts)."""
+    problem.initial = problem.convert(initial) + (problem.convert(problem.domain) if problem.domain else [])
+    return problem
+
+
+def test_planners_on_problems_already_solved():
+    from aima.search import Node
+    solved = [with_initial(air_cargo(), 'At(C1, JFK) & At(C2, SFO) & At(P1, SFO) & At(P2, JFK)'),
+              with_initial(spare_tire(), 'At(Spare, Axle) & At(Flat, Ground)'),
+              with_initial(three_block_tower(), 'On(A, B) & On(B, C) & On(C, Table) & Clear(A)'),
+              with_initial(have_cake_and_eat_cake_too(), 'Have(Cake) & Eaten(Cake)'),
+              blocks_world('On(A, B) & On(B, Table) & Clear(A)', 'On(A, B)', ['A', 'B'])]
+    for problem in solved:
+        assert problem.goal_test()
+        assert astar_search(ForwardPlan(problem)).solution() == []
+        assert astar_search(BackwardPlan(problem)).solution() == []
+        assert Linearize(problem).execute() == []
+    # the partial-order plan has only Start before Finish, which takes its preconditions from Start
+    pop = PartialOrderPlanner(with_initial(have_cake_and_eat_cake_too(), 'Have(Cake) & Eaten(Cake)'))
+    constraints, causal_links = pop.execute(display=False)
+    assert {(a.name, b.name) for a, b in constraints} == {('Start', 'Finish')}
+    assert {(a.name, b.name) for a, _, b in causal_links} == {('Start', 'Finish')}
+    tennis = double_tennis_problem()
+    tennis.initial = tennis.convert('At(A, LeftNet) & At(B, RightNet) & Returned(Ball)')
+    assert goal_test(tennis.goals, tennis.initial)
+
+
+def test_planners_on_problems_without_solution():
+    # no spare tire to put on the axle
+    tire = with_initial(spare_tire(), 'At(Flat, Axle)')
+    assert astar_search(BackwardPlan(tire)) is None
+    assert GraphPlan(with_initial(spare_tire(), 'At(Flat, Axle)')).execute() is None
+    # no plane to fly the cargo
+    assert astar_search(ForwardPlan(with_initial(air_cargo(), 'At(C1, SFO) & At(C2, JFK)'))) is None
+    assert GraphPlan(with_initial(air_cargo(), 'At(C1, SFO) & At(C2, JFK)')).execute() is None
+    # two blocks cannot be on each other
+    tower = three_block_tower()
+    tower.goals = tower.convert('On(A, B) & On(B, A)')
+    assert GraphPlan(tower).execute() is None
+    assert Linearize(tower).execute() is None
+    pop = PartialOrderPlanner(with_initial(spare_tire(), 'At(Flat, Axle)'))
+    assert pop.execute(display=False) == (None, None)
+    # nobody can hit a ball that is not approaching
+    tennis = double_tennis_problem()
+    tennis.initial = tennis.convert('At(A, LeftBaseLine) & At(B, RightNet) & Partner(A, B) & Partner(B, A)')
+    assert not any(action.name == 'Hit' and action.check_precond(tennis.initial, args)
+                   for action in tennis.actions
+                   for args in [(expr(p), expr('Ball'), expr(loc)) for p in 'AB'
+                                for loc in ('LeftBaseLine', 'RightBaseLine', 'LeftNet', 'RightNet')])
+
+
+def test_refinements_of_an_empty_library_and_of_an_unknown_HLA():
+    empty = {'HLA': [], 'steps': [], 'precond': [], 'effect': []}
+    assert list(RealWorldPlanningProblem.refinements(go_SFO, empty)) == []
+    assert list(RealWorldPlanningProblem.refinements(HLA('Fly(Home, Moon)', 'At(Home)', 'At(Moon)'), library_1)) == []
+
+
+def test_hierarchical_and_angelic_search_on_solved_and_unsolvable_problems():
+    # already at SFO with the cash: the empty plan; it was a plan of two actions
+    # that cannot be executed (Drive needs At(Home))
+    solved = RealWorldPlanningProblem('At(SFO) & Have(Cash)', 'At(SFO) & Have(Cash)', [go_SFO])
+    plan = [AngelicNode(solved.initial, None, [angelic_opt_description], [angelic_pes_description])]
+    assert RealWorldPlanningProblem.hierarchical_search(solved, library_1) == []
+    assert RealWorldPlanningProblem.angelic_search(solved, library_1, plan) == []
+    # without a car the long-term parking is out of reach, and the taxi spends the cash
+    unsolvable = RealWorldPlanningProblem('At(Home) & Have(Cash)', 'At(SFO) & Have(Cash)', [go_SFO])
+    plan = [AngelicNode(unsolvable.initial, None, [angelic_opt_description], [angelic_pes_description])]
+    assert RealWorldPlanningProblem.hierarchical_search(unsolvable, library_1) is None
+    assert RealWorldPlanningProblem.angelic_search(unsolvable, library_1, plan) is None
+
+
+def test_job_shop_without_jobs_with_one_and_without_resources():
+    assert RealWorldPlanningProblem('Car(C1)', '', [], jobs=[], resources={}).goal_test()
+    engine = HLA('AddEngine1', precond='~Has(C1, E1)', effect='Has(C1, E1)', duration=30, use={'EngineHoists': 1})
+    problem = RealWorldPlanningProblem('Car(C1) & ~Has(C1, E1)', 'Has(C1, E1)', [engine], jobs=[[engine]],
+                                       resources={'EngineHoists': 1})
+    problem.act(engine)
+    assert problem.goal_test()
+    # 10 lug nuts are not enough for the 20 that a wheel takes
+    wheels = HLA('AddWheels1', precond='~Has(C1, W1)', effect='Has(C1, W1)', duration=30,
+                 use={'WheelStations': 1}, consume={'LugNuts': 20})
+    problem = RealWorldPlanningProblem('Car(C1) & ~Has(C1, W1)', 'Has(C1, W1)', [wheels], jobs=[[wheels]],
+                                       resources={'WheelStations': 1, 'LugNuts': 10})
+    with pytest.raises(Exception, match='Not enough consumable resources'):
+        problem.act(wheels)
+    assert not problem.goal_test()
+

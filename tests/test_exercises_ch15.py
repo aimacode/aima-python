@@ -120,7 +120,7 @@ def test_ch15_ex3():
     for hmm in (UMBRELLA, asymmetric):
         for _ in range(10):
             evidence = [rng.random() < 0.5 for _ in range(rng.randint(1, 9))]
-            assert np.allclose(divide_and_conquer_smoothing(hmm, evidence), forward_backward(hmm, evidence)[1:])
+            assert np.allclose(divide_and_conquer_smoothing(hmm, evidence), forward_backward(hmm, evidence))
 
 
 def test_ch15_ex4():

@@ -127,3 +127,65 @@ def test_dense_layer_with_zero_weights():
     for node in layer.nodes:
         node.weights = [0, 0]
     assert layer.forward([5, -5]) == [0.5, 0.5, 0.5]
+
+
+def test_convolution_pooling_and_normalization_of_a_constant_input():
+    layer = ConvLayer1D(size=1, kernel_size=3)
+    # an averaging kernel keeps the constant inside, a kernel summing to 0 gives 0 there
+    layer.nodes[0].weights = [1 / 3] * 3
+    assert np.allclose(layer.forward([[2, 2, 2, 2, 2]])[0][1:-1], 2)
+    layer.nodes[0].weights = [1, 0, -1]
+    assert list(layer.forward([[2, 2, 2, 2, 2]])[0][1:-1]) == [0, 0, 0]
+    assert MaxPoolingLayer1D(size=1, kernel_size=2).forward([[2, 2, 2]]) == [[2, 2]]
+    # no deviation from the mean: every input is normalized to beta
+    assert BatchNormalizationLayer(3).forward([4, 4, 4]) == [[0], [0], [0]]
+
+
+def test_convolution_with_a_kernel_longer_than_the_input():
+    # the book does not define it: conv1D (numpy mode 'same') returns max(n, m) values
+    layer = ConvLayer1D(size=1, kernel_size=5)
+    layer.nodes[0].weights = [1, 1, 1, 1, 1]
+    assert list(layer.forward([[1, 2, 3]])[0]) == [3, 6, 6, 6, 5]
+
+
+def weights_of(net):
+    return [np.array(node.weights, dtype=float).tolist() for layer in net for node in layer.nodes]
+
+
+def test_optimizers_without_epochs_and_with_one_example():
+    one = DataSet(examples=[[1.0, 0.5, 0]], attr_names=['a', 'b', 'c'])
+    for optimizer in (stochastic_gradient_descent, adam):
+        random.seed(1)
+        learner = NeuralNetworkLearner(one, [2], epochs=0, optimizer=optimizer)
+        before = weights_of(learner.raw_net)
+        assert weights_of(learner.fit(None, None).learned_net) == before
+        # a single example of class 0 is learned
+        random.seed(1)
+        learner = NeuralNetworkLearner(one, [2], epochs=200, batch_size=1, optimizer=optimizer, l_rate=0.1)
+        assert learner.fit(None, None).predict([1.0, 0.5]) == 0
+
+
+def test_dense_network_without_examples():
+    # nothing to learn from: the weights stay as they were initialized
+    empty = DataSet(examples=[], attr_names=['a', 'b', 'c'], values=[[0], [0], [0, 1]])
+    random.seed(2)
+    learner = NeuralNetworkLearner(empty, [2], epochs=5)
+    before = weights_of(learner.raw_net)
+    assert weights_of(learner.fit(None, None).learned_net) == before
+    assert learner.predict([1.0, 0.5]) in (0, 1)
+
+
+def test_rnn_without_examples_and_with_one():
+    zeros = np.zeros((1, 500), dtype=int)
+    model = SimpleRNNLearner((zeros, np.array([1])), (zeros, np.array([1])), epochs=1)
+    p = model.predict(zeros, verbose=0)
+    assert p.shape == (1, 1) and 0 < p[0, 0] < 1
+    none = np.zeros((0, 500), dtype=int)
+    assert SimpleRNNLearner((none, np.zeros(0)), (none, np.zeros(0)), epochs=1).predict(zeros, verbose=0).shape == (1, 1)
+
+
+def test_autoencoder_with_one_example_and_without_epochs():
+    x = np.array([[1.0, 2.0, 3.0]])
+    assert AutoencoderLearner(x, 2, epochs=0).predict(x, verbose=0).shape == (1, 3)
+    # a single example is reproduced
+    assert np.allclose(AutoencoderLearner(x, 2, epochs=300).predict(x, verbose=0), x, atol=0.05)

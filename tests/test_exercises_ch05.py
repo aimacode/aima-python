@@ -444,8 +444,14 @@ def expectiminimax(node):
 
 
 def star_alpha_beta(node, alpha, beta, low, high, counter):
-    """Expectiminimax with alpha-beta at decision nodes and, at chance nodes,
-    pruning by the bounds [low, high] that every leaf value is known to respect."""
+    """*-alpha-beta (Section 5.5): expectiminimax with alpha-beta at the decision
+    nodes and, at a chance node, a window for each child derived from the bounds
+    [low, high] that every leaf value respects. With the children before it
+    worth done and probability rest left after it, child i of probability p
+    keeps the chance node inside (alpha, beta) only if its value is above
+    (alpha - done - rest * high) / p and below (beta - done - rest * low) / p,
+    so it is searched with that window, and the node is cut off as soon as a
+    child falls outside it."""
     if not isinstance(node, tuple):
         counter[0] += 1
         return node
@@ -454,11 +460,14 @@ def star_alpha_beta(node, alpha, beta, low, high, counter):
         done, rest = 0.0, 1.0
         for p, child in children:
             rest -= p
-            done += p * star_alpha_beta(child, -math.inf, math.inf, low, high, counter)
-            if done + rest * high <= alpha:
-                return done + rest * high
-            if done + rest * low >= beta:
-                return done + rest * low
+            lower = (alpha - done - rest * high) / p
+            upper = (beta - done - rest * low) / p
+            value = star_alpha_beta(child, max(lower, low), min(upper, high), low, high, counter)
+            if value <= lower:
+                return done + p * value + rest * high  # an upper bound, at most alpha
+            if value >= upper:
+                return done + p * value + rest * low  # a lower bound, at least beta
+            done += p * value
         return done
     v = -math.inf if kind == 'max' else math.inf
     for child in children.values():
@@ -506,10 +515,11 @@ def test_ch05_ex18():
     counter = [0]
     assert star_alpha_beta(TRIVIAL_TREE, -math.inf, math.inf, -2, 2, counter) == 1.5
     assert counter[0] < leaves(TRIVIAL_TREE)
-    # as in the community answer: the internal values, and 6 leaves of 8 evaluated
+    # as in the community answer: the internal values, and the leaves 6, 7 and 8 pruned
+    # (the leaves are searched from left to right, so the 5 evaluated are the first 5)
     assert [expectiminimax(m) for _, c in TRIVIAL_TREE[1].items() for _, m in c[1]] == [2, 1, 0, -1]
     assert [expectiminimax(c) for c in TRIVIAL_TREE[1].values()] == [1.5, -0.5]
-    assert counter[0] == 6
+    assert counter[0] == 5
 
 
 def test_ch05_ex19():
@@ -525,8 +535,10 @@ def test_ch05_ex19():
         pruned += leaves(tree) - counter[0]
         total += leaves(tree)
     assert pruned > 0
-    # as in the community answer
-    assert (total, pruned) == (1970, 188)
+    # the community answer has 188 leaves pruned, from a version that searched the
+    # children of a chance node with the full window; with the window of each child
+    # (exercise 5.18) the same trees prune 617 leaves of 1970
+    assert (total, pruned) == (1970, 617)
 
 
 def transform(node, a, b):

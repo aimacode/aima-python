@@ -847,7 +847,7 @@ pseudocode('Forward-Backward')
 # %%
 umbrella_prior = [0.5, 0.5]
 prob = forward_backward(hmm, ev=[T, T])
-print ('The probability of raining in Day 0 is {:.2f} and in Day 1 is {:.2f}'.format(prob[0][0], prob[1][0]))
+print ('The probability of raining in Day 1 is {:.2f} and in Day 2 is {:.2f}'.format(prob[0][0], prob[1][0]))
 
 # %% [markdown]
 #

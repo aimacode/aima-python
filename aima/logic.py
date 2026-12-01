@@ -113,14 +113,19 @@ class PropKB(KB):
 def KBAgentProgram(kb):
     """
     [Figure 7.1]
-    A generic logical knowledge-based agent program.
+    A generic logical knowledge-based agent program. It returns the action that
+    ASK binds in ShouldDo(action, t), or None (no action) when the knowledge base
+    entails none, in which case there is no action sentence to tell.
     """
     steps = itertools.count()
 
     def program(percept):
         t = next(steps)
         kb.tell(make_percept_sentence(percept, t))
-        action = kb.ask(make_action_query(t))
+        answer = kb.ask(make_action_query(t))
+        if not answer:
+            return None
+        action = answer[expr('action')]
         kb.tell(make_action_sentence(action, t))
         return action
 
@@ -131,7 +136,7 @@ def KBAgentProgram(kb):
         return expr('ShouldDo(action, {})'.format(t))
 
     def make_action_sentence(action, t):
-        return Expr('Did')(action[expr('action')], t)
+        return Expr('Did')(action, t)
 
     return program
 
@@ -659,7 +664,8 @@ def posit(symbols, clauses):
     Returns x if f(x) >= f(-x) otherwise -x
     """
     scores = Counter(l for c in min_clauses(clauses) for l in disjuncts(c))
-    P = max(symbols, key=lambda symbol: scores[symbol] + scores[~symbol])
+    # ties go to the first symbol by name (the order of a set changes with PYTHONHASHSEED)
+    P = max(sorted(symbols, key=str), key=lambda symbol: scores[symbol] + scores[~symbol])
     return P, True if scores[P] >= scores[~P] else False
 
 
@@ -736,8 +742,16 @@ def dpll_satisfiable(s, branching_heuristic=no_branching_heuristic):
 
     >>> dpll_satisfiable(A |'<=>'| B) == {A: True, B: True}
     True
+
+    The empty set of clauses (the sentence True, e.g., the empty conjunction that
+    associate('&', []) returns) is satisfied by the empty model, while False has
+    no model.
     """
-    return dpll(conjuncts(to_cnf(s)), prop_symbols(s), {}, branching_heuristic)
+    if s is True or s is False:
+        return {} if s else False
+    # the symbols in the order of their names, so that the model found is the same
+    # in every run (the order of a set changes with PYTHONHASHSEED)
+    return dpll(conjuncts(to_cnf(s)), sorted(prop_symbols(s), key=str), {}, branching_heuristic)
 
 
 def dpll(clauses, symbols, model, branching_heuristic=no_branching_heuristic):
@@ -916,7 +930,12 @@ def cdcl_satisfiable(s, vsids_decay=0.95, restart_strategy=no_restart):
     """
     >>> cdcl_satisfiable(A |'<=>'| B) == {A: True, B: True}
     True
+
+    As for dpll_satisfiable, the sentence True (no clauses) has the empty model
+    and False has none.
     """
+    if s is True or s is False:
+        return {} if s else False
     clauses = TwoWLClauseDatabase(simplify_clauses(conjuncts(to_cnf(s))))
     symbols = prop_symbols(s)
     scores = Counter()
@@ -2788,14 +2807,15 @@ def fol_to_cnf(s):
 def subsumes(c, d):
     """[Section 9.5.6] Whether clause c subsumes clause d, i.e., some substitution
     for the variables of c maps every literal of c onto a literal of d (d is then
-    more specific than c and can be dropped)."""
-    d_lits = disjuncts(d)
+    more specific than c and can be dropped). The empty clause, False, has no
+    literal to map, so it subsumes every clause, and is subsumed only by itself."""
+    d_lits = [] if d is False else disjuncts(d)
 
     def cover(lits, theta):
         return not lits or any(t is not None and cover(lits[1:], t)
                                for t in (match(lits[0], lit, theta) for lit in d_lits))
 
-    return cover(disjuncts(c), {})
+    return cover([] if c is False else disjuncts(c), {})
 
 
 def fol_resolution(clauses, query, equality=False, max_clauses=5000, subsumption=False):
