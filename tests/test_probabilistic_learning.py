@@ -76,7 +76,7 @@ def test_naive_bayes_simple_with_zero_probability():
 
 
 def test_counting_prob_dist_without_observations():
-    # nothing observed and no smoothing: probability 0 (it raised ZeroDivisionError)
+    # nothing observed and no smoothing: probability 0
     assert CountingProbDist()['x'] == 0
 
 
@@ -90,7 +90,7 @@ def test_naive_bayes_with_an_unknown_value():
 
 
 def test_gaussian_naive_bayes_with_one_example_and_one_attribute():
-    # one example: its class, whose deviation cannot be estimated (this raised StatisticsError)
+    # one example: its class, whose deviation cannot be estimated
     assert NaiveBayesLearner(DataSet(examples=[[1.0, 'y']], attr_names=['x', 'c']))([1.0]) == 'y'
     data = DataSet(examples=[[1.0, 'a'], [1.2, 'a'], [5.0, 'b'], [5.4, 'b']], attr_names=['x', 'c'])
     predict = NaiveBayesLearner(data)

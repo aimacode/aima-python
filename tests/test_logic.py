@@ -591,7 +591,7 @@ def test_KBAgentProgram_without_an_entailed_action():
 
 
 def test_unify_mm_numbers():
-    # numbers are constants: distinct ones do not unify (this used to raise AttributeError)
+    # numbers are constants: distinct ones do not unify
     assert unify_mm(expr('P(0)'), expr('P(1)')) is None
     assert unify_mm(expr('P(x, 1)'), expr('P(0, 1)')) == {x: 0}
 
@@ -824,7 +824,7 @@ def test_pl_fc_entails_from_an_empty_kb():
 
 
 def test_satisfiability_of_no_clauses():
-    # the empty conjunction True has the empty model; this used to raise AttributeError
+    # the empty conjunction True has the empty model
     for sat in (dpll_satisfiable, cdcl_satisfiable):
         assert sat(associate('&', [])) == {}
         assert sat(A & ~A) is False
