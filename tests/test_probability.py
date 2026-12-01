@@ -302,6 +302,10 @@ def test_forward_backward():
     assert rounder(forward_backward(umbrellaHMM, umbrella_evidence)) == [
         [0.5871, 0.4129], [0.7177, 0.2823], [0.2324, 0.7676], [0.6072, 0.3928], [0.2324, 0.7676], [0.7177, 0.2823]]
 
+    # a sequence that is not a palindrome: the smoothed estimates come in time order
+    # (checked against enumeration of the joint distribution)
+    assert [round(p[0], 4) for p in forward_backward(umbrellaHMM, [T, T, F])] == [0.6448, 0.8619, 0.7992, 0.1907]
+
 
 def test_viterbi():
     umbrella_transition = [[0.7, 0.3], [0.3, 0.7]]
