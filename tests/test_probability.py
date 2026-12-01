@@ -781,3 +781,32 @@ def test_information_gathering_agent():
     # once the answer is known, more information is worth nothing
     Prospector.costs = {'Oil': 1, 'Survey': 1}
     assert agent.execute([True]) == 'drill' and agent.vpi(agent.variables[0]) == 0
+
+
+def test_hmm_smoothing_and_viterbi_on_asymmetric_model():
+    # transition_model[i][j] = P(X_t+1 = j | X_t = i) with rows that differ, so a
+    # transposed transition model gives different numbers
+    import itertools
+    T, O, prior = [[0.9, 0.1], [0.3, 0.7]], [[0.8, 0.25], [0.2, 0.75]], [0.6, 0.4]
+    hmm = HiddenMarkovModel(T, O, prior)
+    ev = [True, False, False, True]
+
+    def joint(xs):
+        p = prior[xs[0]]
+        for a, b in zip(xs, xs[1:]):
+            p *= T[a][b]
+        for e, x in zip(ev, xs[1:]):
+            p *= O[0 if e else 1][x]
+        return p
+
+    paths = list(itertools.product([0, 1], repeat=len(ev) + 1))
+    z = sum(joint(x) for x in paths)
+    smoothed = [[sum(joint(x) for x in paths if x[k] == s) / z for s in (0, 1)] for k in range(len(ev) + 1)]
+    assert np.allclose(forward_backward(hmm, ev), smoothed)
+    assert np.allclose(fixed_lag_smoothing(ev[-1], hmm, 2, ev, 4), smoothed[2])
+    best = max(paths, key=joint)
+    assert viterbi(hmm, ev)[0] == [s == 0 for s in best[1:]]
+    ev = [True, False, False, False, True]
+    paths = list(itertools.product([0, 1], repeat=len(ev) + 1))
+    best = max(paths, key=joint)
+    assert viterbi(hmm, ev)[0] == [s == 0 for s in best[1:]]
