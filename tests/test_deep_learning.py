@@ -105,3 +105,25 @@ def test_autoencoder():
 
 if __name__ == "__main__":
     pytest.main()
+
+
+# Edge cases
+
+def test_activations_at_zero_and_single_softmax():
+    assert ReLU()(0) == 0 and ReLU().derivative(0) == 0
+    assert LeakyReLU()(0) == 0 and Sigmoid()(0) == 0.5
+    assert np.allclose(SoftMax()(np.array([3.0])), [1.0])
+    assert np.allclose(SoftMax()(np.array([1.0, 1.0])), [0.5, 0.5])
+    assert Linear()(4) == 4
+
+
+def test_max_pooling_with_unit_kernel_is_identity():
+    layer = MaxPoolingLayer1D(size=1, kernel_size=1)
+    assert layer.forward([[3, 1, 2]]) == [[3, 1, 2]]
+
+
+def test_dense_layer_with_zero_weights():
+    layer = DenseLayer(in_size=2, out_size=3, activation=Sigmoid)
+    for node in layer.nodes:
+        node.weights = [0, 0]
+    assert layer.forward([5, -5]) == [0.5, 0.5, 0.5]
