@@ -412,5 +412,5 @@ def test_weighted_replicate_with_zero_weight():
 
 def test_decision_list_contradictory_examples():
     data = DataSet(examples=[[1, 'yes'], [1, 'no']], attr_names=['a', 'c'])
-    with pytest.raises(ValueError):
-        DecisionListLearner(data)
+    # no test selects examples of a single outcome: DECISION-LIST-LEARNING fails
+    assert DecisionListLearner(data) is None

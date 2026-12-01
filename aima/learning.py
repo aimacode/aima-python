@@ -464,7 +464,9 @@ def DecisionListLearner(dataset, max_test_size=None):
     outcome of the first test it satisfies. Learning repeatedly finds a test that
     selects a non-empty subset of the remaining examples that all share a single
     outcome, appends (test, outcome), and removes those examples (Figure 18.11).
-    Works on datasets with discrete attribute values.
+    Works on datasets with discrete attribute values. As in the figure, the result
+    is None (failure) when no such test exists, i.e., when contradictory examples
+    share identical attribute values.
     """
     attrs = dataset.inputs
     target = dataset.target
@@ -496,9 +498,9 @@ def DecisionListLearner(dataset, max_test_size=None):
             return [((), None)]  # catch-all: the empty test matches any example
         test, outcome, matched = find_examples(examples)
         if test is None:
-            raise ValueError('DecisionListLearner: examples are not separable '
-                             '(contradictory examples sharing identical attributes)')
-        return [(test, outcome)] + decision_list_learning([e for e in examples if e not in matched])
+            return None
+        rest = decision_list_learning([e for e in examples if e not in matched])
+        return None if rest is None else [(test, outcome)] + rest
 
     def predict(example):
         """Return the outcome of the first test the example satisfies."""
@@ -507,7 +509,8 @@ def DecisionListLearner(dataset, max_test_size=None):
                 return outcome
 
     predict.decision_list = decision_list_learning(list(dataset.examples))
-
+    if predict.decision_list is None:
+        return None
     return predict
 
 
