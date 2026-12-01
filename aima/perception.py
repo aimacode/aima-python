@@ -28,6 +28,8 @@ def array_normalization(array, range_min, range_max):
     if not isinstance(array, np.ndarray):
         array = np.asarray(array)
     array = array - np.min(array)
+    if np.max(array) == 0:  # a constant array maps to the bottom of the range
+        return np.full(array.shape, range_min, dtype=float)
     array = array * (range_max - range_min) / np.max(array) + range_min
     return array
 
