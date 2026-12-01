@@ -369,7 +369,7 @@ class PermutationDecoder:
     def __init__(self, training_text, ciphertext=None):
         self.Pwords = UnigramWordModel(words(training_text))
         self.P1 = UnigramWordModel(training_text)  # By letter
-        self.P2 = NgramWordModel(2, words(training_text))  # By letter pair
+        self.P2 = CountingProbDist(bigrams(training_text))  # By letter pair
 
     def decode(self, ciphertext):
         """Search for a decoding of the ciphertext."""
@@ -385,7 +385,8 @@ class PermutationDecoder:
 
     def score(self, code):
         """Score is product of word scores, unigram scores, and bigram scores.
-        This can get very small, so we use logs and exp."""
+        This can get very small, so we return the negated log probability
+        (lower is better, as the search minimizes it) instead of the product."""
 
         # remake code dictionary to contain translation for all characters
         full_code = code.copy()
@@ -398,7 +399,7 @@ class PermutationDecoder:
         logP = (sum(np.log(self.Pwords[word] + 1e-20) for word in words(text)) +
                 sum(np.log(self.P1[c] + 1e-5) for c in text) +
                 sum(np.log(self.P2[b] + 1e-10) for b in bigrams(text)))
-        return -np.exp(logP)
+        return -logP
 
 
 class PermutationDecoderProblem(search.Problem):

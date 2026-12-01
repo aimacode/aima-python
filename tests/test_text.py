@@ -177,6 +177,20 @@ def test_permutation_decoder():
         'ded', 'did', 'ece', 'ele', 'eme', 'ere', 'eve', 'eye', 'iti', 'mom', 'ses', 'tat', 'tit')
 
 
+def test_permutation_decoder_score():
+    flatland = canonicalize(open_data("EN-text/flatland.txt").read())
+    pd = PermutationDecoder(flatland)
+    # letter bigrams are known to the model
+    assert pd.P2['th'] > 0
+    # the score of a long text does not underflow: the identity code scores
+    # better (lower) than a code swapping two frequent letters
+    pd.ciphertext = canonicalize(flatland[:5000])
+    pd.chardomain = {c for c in pd.ciphertext if c != ' '}
+    identity = pd.score({})
+    swapped = pd.score({'e': 't', 't': 'e'})
+    assert identity != 0 and identity < swapped
+
+
 def test_rot13_encoding():
     code = rot13('Hello, world!')
 
