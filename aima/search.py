@@ -971,7 +971,7 @@ def recursive_best_first_search(problem, h=None):
             # Order by lowest f value
             successors.sort(key=lambda x: x.f)
             best = successors[0]
-            if best.f > flimit:
+            if best.f > flimit or best.f == np.inf:
                 return None, best.f
             if len(successors) > 1:
                 alternative = successors[1].f
