@@ -599,6 +599,8 @@ def test_MapColoringSAT():
     # a triangle cannot be coloured with two colours, but can with three
     assert dpll_satisfiable(MapColoringSAT(list('RG'), 'A: B C; B: C; C: ')) is False
     assert dpll_satisfiable(MapColoringSAT(list('RGB'), 'A: B C; B: C; C: '))
+    # each pair of neighbours is constrained once, not once per direction
+    assert len(conjuncts(MapColoringSAT(list('RG'), 'A: B'))) == 6
 
 
 def rename_skolem(clause, names):

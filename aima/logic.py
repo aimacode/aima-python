@@ -1237,12 +1237,12 @@ def MapColoringSAT(colors, neighbors):
         neighbors = parse_neighbors(neighbors)
     colors = UniversalDict(colors)
     clauses = []
+    visited = set()
     for state in neighbors.keys():
         clause = [expr(state + '_' + c) for c in colors[state]]
         clauses.append(clause)
         for t in itertools.combinations(clause, 2):
             clauses.append([~t[0], ~t[1]])
-        visited = set()
         adj = set(neighbors[state]) - visited
         visited.add(state)
         for n_state in adj:
