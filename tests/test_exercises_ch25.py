@@ -210,3 +210,51 @@ def test_ch25_ex10():
                 break
             state = (state[0] + action[0], state[1] + action[1])
         assert state == (7, 7)
+
+
+def test_ch25_ex5():
+    # 25-Robotics/ex_5: base 60 cm, upper arm and forearm 40 cm each
+    def forward(phi_s, phi_e):
+        return (40 * math.cos(phi_s) + 40 * math.cos(phi_s + phi_e),
+                60 + 40 * math.sin(phi_s) + 40 * math.sin(phi_s + phi_e))
+
+    def inverse(x, z):
+        rho, gamma = math.hypot(x, z - 60), math.atan2(z - 60, x)
+        if rho > 80:
+            return []
+        phi_e = 2 * math.acos(min(1.0, rho / 80))
+        return sorted({(round(gamma - e / 2, 12), round(e, 12)) for e in (phi_e, -phi_e)})
+
+    rng = random.Random(5)
+    for _ in range(200):
+        phi_s, phi_e = rng.uniform(-math.pi, math.pi), rng.uniform(-3, 3)
+        x, z = forward(phi_s, phi_e)
+        solutions = inverse(x, z)
+        assert len(solutions) == 2  # as in the community answer: elbow up and elbow down
+        for s, e in solutions:
+            assert all(math.isclose(a, b, abs_tol=1e-9) for a, b in zip(forward(s, e), (x, z)))
+    assert len(inverse(80 * math.cos(0.3), 60 + 80 * math.sin(0.3))) == 1  # as in the community answer: rho = 80
+    assert inverse(81, 60) == []
+
+
+def test_ch25_ex9():
+    # 25-Robotics/ex_9
+    def final(phi1, phi2):  # orientations in degrees after the two rotations
+        r1, r2 = math.radians(phi1), math.radians(phi2)
+        return math.cos(r1) + 2 * math.cos(r2), math.sin(r1) + 2 * math.sin(r2)
+
+    x, y = final(60, 85)
+    assert (round(x, 3), round(y, 3)) == (0.674, 2.858)  # as in the community answer
+    states = [(final(60 + a / 10, 85 + a / 10 + b / 10), 85 + a / 10 + b / 10)
+              for a in range(-100, 101) for b in range(-100, 101)]
+    xs, ys, phis = [s[0][0] for s in states], [s[0][1] for s in states], [s[1] for s in states]
+    assert (round(min(xs), 3), round(max(xs), 3)) == (-0.176, 1.488)  # as in the community answer
+    assert (round(min(ys), 3), round(max(ys), 3)) == (2.579, 2.940)  # as in the community answer
+    assert (min(phis), max(phis)) == (65, 105)  # as in the community answer
+    corners = [final(50, 65), final(50, 85), final(70, 85), final(70, 105)]
+    assert [round(c[1], 3) for c in corners] == [2.579, 2.758, 2.932, 2.872]  # as in the community answer
+    # part (c): the mean of points of the unit circle lies inside it
+    rng = random.Random(9)
+    thetas = [rng.gauss(math.pi / 2, math.radians(10)) for _ in range(20000)]
+    mean = (sum(map(math.cos, thetas)) / len(thetas), sum(map(math.sin, thetas)) / len(thetas))
+    assert math.hypot(*mean) < 0.99

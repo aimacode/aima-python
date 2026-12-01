@@ -4,6 +4,7 @@ import math
 import random
 
 import numpy as np
+from scipy.optimize import brentq
 
 from aima.game_theory import (dominant_strategy, iterated_dominance, pure_nash_equilibria,
                               solve_zero_sum_game)
@@ -463,3 +464,71 @@ def test_ch17_ex22():
     # as in the community answer: (3, 3) is not Pareto optimal, the outcomes better for both are these
     better = {(fed[i][j], pol[i][j]) for i in range(3) for j in range(3) if fed[i][j] > 3 and pol[i][j] > 3}
     assert better == {(9, 4), (5, 5), (6, 6), (4, 9)}
+
+
+def test_ch17_ex4():
+    # 17-Making-Complex-Decision/ex_4
+    R = {'a': 5, 'b': 1, 'c': 3}
+    U_max = lambda seq: max(R[s] for s in seq)
+    first, second = ['a'] + ['b'] * 10, ['a'] + ['c'] * 10
+    assert U_max(first) == U_max(second) == 5  # as in the community answer: indifferent
+    assert U_max(first[1:]) == 1 and U_max(second[1:]) == 3  # as in the community answer: tails differ
+    # on augmented states (s, max so far), additive rewards m' - m telescope to the maximum
+    for seq in (first, second, ['b', 'c', 'a', 'b'], ['c', 'b', 'b']):
+        m, total = R[seq[0]], R[seq[0]]
+        for s in seq[1:]:
+            m_new = max(m, R[s])
+            total, m = total + (m_new - m), m_new
+        assert total == U_max(seq)  # as in the community answer
+
+
+def test_ch17_ex8():
+    # 17-Making-Complex-Decision/ex_8
+    mdp = sequential_decision_environment
+
+    def bellman(U):
+        return {s: mdp.R(s) + mdp.gamma * max(sum(p * U[s1] for p, s1 in mdp.T(s, a)) for a in mdp.actions(s))
+                for s in mdp.states}
+
+    rng = random.Random(8)
+    for _ in range(100):
+        f = [rng.uniform(-5, 5) for _ in range(4)]
+        g = [rng.uniform(-5, 5) for _ in range(4)]
+        assert abs(max(f) - max(g)) <= max(abs(x - y) for x, y in zip(f, g)) + 1e-12  # part (a)
+        U = {s: rng.uniform(-3, 3) for s in mdp.states}
+        V = {s: rng.uniform(-3, 3) for s in mdp.states}
+        BU, BV = bellman(U), bellman(V)
+        dist = max(abs(U[s] - V[s]) for s in mdp.states)
+        assert max(abs(BU[s] - BV[s]) for s in mdp.states) <= mdp.gamma * dist + 1e-12  # as in the community answer
+
+
+def test_ch17_ex21():
+    # 17-Making-Complex-Decision/ex_21
+    refuse = lambda X: -1 / (1 - X)
+    testify = lambda X: -5 * X / (1 - X)
+    assert math.isclose(refuse(0.2), -1.25) and math.isclose(testify(0.2), -1.25)  # as in the community answer
+    assert round(refuse(0.05), 3) == -1.053 and round(testify(0.05), 3) == -0.263  # as in the community answer
+    # the same values by summing the discounted streams of payoffs
+    for X in (0.05, 0.2, 0.5):
+        assert math.isclose(sum(X ** t * -1 for t in range(2000)), refuse(X))
+        assert math.isclose(sum(X ** t * -5 for t in range(1, 2000)), testify(X))
+    assert math.isclose(brentq(lambda X: refuse(X) - testify(X), 0.01, 0.9), 0.2)  # as in the community answer
+
+
+def test_ch17_ex25():
+    # 17-Making-Complex-Decision/ex_25
+    def expected(p, q):
+        home = 2 * p + 0.22 * (2 * q + 1 * (0.9 - q) + 1 * 0.1)
+        visitor = 2 * (0.78 - p) + 0.22 * (2 * (0.9 - q) + 1 * q + 1 * 0.1)
+        return home, visitor
+
+    rng = random.Random(25)
+    for _ in range(200):
+        p, q = rng.uniform(0, 0.78), rng.uniform(0, 0.9)
+        home, visitor = expected(p, q)
+        assert math.isclose(home, 2 * p + 0.22 * (1 + q))  # as in the community answer
+        assert math.isclose(visitor, 1.56 - 2 * p + 0.22 * (1.9 - q))  # as in the community answer
+        assert math.isclose(home + visitor, 2.198)  # as in the community answer
+        pact = (1 + q > home) and (1.9 - q > visitor)
+        assert pact == (0.039 + 0.39 * q < p < 0.39 + 0.39 * q)  # as in the community answer
+    assert round(0.039 + 0.39 * 0.45, 2) == 0.21 and round(0.39 * 1.45, 2) == 0.57  # as in the community answer

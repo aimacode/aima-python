@@ -1,6 +1,7 @@
 """Tests for the exercises of chapter 11 (Planning and Acting in the Real World)."""
 import itertools
 
+from aima.logic import pl_true, tt_entails
 from aima.planning import (Action, AngelicHLA, AngelicNode, ForwardPlan, PlanningProblem,
                            RealWorldPlanningProblem, blocks_world)
 from aima.search import Problem, and_or_graph_search, breadth_first_graph_search
@@ -190,3 +191,21 @@ def test_ch11_ex15():
     assert 'Medicate' in disease and 'Medicate' not in dehydration
     # as in the community answer: Test, then Medicate or Drink
     assert (disease, dehydration) == (['Test', 'Medicate'], ['Test', 'Drink'])
+
+
+def test_ch11_ex9():
+    # 11-Planning-And-Acting-In-The-Real-World/ex_9
+    # as in the community answer: Flip (when L: ~L, when ~L: L) maps a 1-CNF belief state to a 1-CNF one,
+    # with L negated if it is known and the belief state unchanged if it is not
+    flip = '(L1 <=> ~L0) & (M1 <=> M0)'
+
+    def possible_after(belief):
+        """The assignments to L1, M1 consistent with the belief state at time 0 and the action."""
+        kb = expr(flip + ' & ' + belief)
+        return {(l, m) for l, m in itertools.product((True, False), repeat=2)
+                if not tt_entails(kb, expr('~({}L1 & {}M1)'.format('' if l else '~', '' if m else '~')))}
+
+    for belief, after in [('L0 & M0', '~L1 & M1'), ('~L0 & M0', 'L1 & M1'), ('M0', 'M1'), ('~M0', '~M1')]:
+        expected = {(l, m) for l, m in itertools.product((True, False), repeat=2)
+                    if pl_true(expr(after), {expr('L1'): l, expr('M1'): m})}
+        assert possible_after(belief) == expected

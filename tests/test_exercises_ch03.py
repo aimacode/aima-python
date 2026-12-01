@@ -1167,3 +1167,33 @@ def test_ch03_ex40():
                 depth[child] = depth[state] + 1
                 frontier.append(child)
     assert len(depth) == 181440 and max(depth.values()) == 30
+
+
+def test_ch03_ex30():
+    # 3-Solving-Problems-By-Searching/ex_30
+    # as in the community answer: a binary tree of depth d with steps of cost 2 and every leaf a goal;
+    # with h = h* - 1 off the goals, A* expands all the 2^d - 1 nodes above them
+    class BinaryTree(Problem):
+        def __init__(self, d):
+            super().__init__(())
+            self.d = d
+
+        def actions(self, state):
+            return [0, 1] if len(state) < self.d else []
+
+        def result(self, state, action):
+            return state + (action,)
+
+        def goal_test(self, state):
+            return len(state) == self.d
+
+        def path_cost(self, c, state1, action, state2):
+            return c + 2
+
+    for d in range(1, 8):
+        problem = InstrumentedProblem(BinaryTree(d))
+        h = lambda node: max(2 * (d - len(node.state)) - 1, 0)  # h* - 1 off the goals, 0 on them
+        assert all(1 <= math.log2(2 * (d - k)) for k in range(d))  # the error 1 is within log2 h*
+        goal = astar_search(problem, h)
+        assert goal.path_cost == 2 * d
+        assert problem.succs == 2 ** d - 1
