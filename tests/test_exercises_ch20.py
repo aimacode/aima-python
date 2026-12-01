@@ -117,7 +117,7 @@ def log_likelihood(X, result):
     return np.sum(np.log(p))
 
 
-def test_ch20_ex11(monkeypatch):
+def test_ch20_ex11():
     # 20-Learning-Probabilistic-Models/ex_11
     X = candy_data()
     values = []
@@ -126,10 +126,18 @@ def test_ch20_ex11(monkeypatch):
         values.append(log_likelihood(X, naive_bayes_em(X, 2, epsilon=0, max_iterations=iterations)))
     assert all(b >= a - 1e-9 for a, b in zip(values, values[1:]))
     # started with every parameter equal, the two bags stay identical
-    monkeypatch.setattr(np.random, 'uniform', lambda low, high, size: np.full(size, 0.5))
-    result = naive_bayes_em(X, 2, max_iterations=20)
+    result = naive_bayes_em(X, 2, max_iterations=20, probabilities=np.full((2, 3), 0.5))
     assert np.allclose(result['probabilities'][0], result['probabilities'][1])
     assert np.allclose(result['probabilities'][0], np.mean(X, axis=0))
+    # c. the bags stay identical and the prior stays where it started
+    result = naive_bayes_em(X, 2, max_iterations=20, weights=[0.6, 0.4], probabilities=np.full((2, 3), 0.3))
+    assert np.allclose(result['weights'], [0.6, 0.4])
+    assert np.allclose(result['probabilities'], [[0.56, 0.545, 0.55]] * 2)
+    # b. the first iteration from the starting point of Equation (20.10), as in the chapter
+    result = naive_bayes_em(X, 2, epsilon=0, max_iterations=1, weights=[0.6, 0.4],
+                            probabilities=[[0.6] * 3, [0.4] * 3])
+    assert abs(result['weights'][0] - 0.6124) < 1e-4
+    assert np.allclose(result['probabilities'], [[0.6684, 0.6483, 0.6558], [0.3887, 0.3817, 0.3827]], atol=1e-4)
 
 
 def test_ch20_ex3():

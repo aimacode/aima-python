@@ -558,3 +558,9 @@ def test_em_with_one_point_and_no_iterations():
     fit = naive_bayes_em([[1, 0], [0, 1]], 2, max_iterations=0)
     assert np.allclose(fit['weights'], [0.5, 0.5])
     assert np.all((0.25 <= fit['probabilities']) & (fit['probabilities'] <= 0.75))
+    # given initial parameters: without iterations, they are returned as they are
+    fit = naive_bayes_em([[1, 0], [0, 1]], 2, max_iterations=0, weights=[0.6, 0.4],
+                         probabilities=[[0.7, 0.2], [0.1, 0.9]])
+    assert np.allclose(fit['weights'], [0.6, 0.4]) and np.allclose(fit['probabilities'], [[0.7, 0.2], [0.1, 0.9]])
+    with pytest.raises(ValueError):
+        naive_bayes_em([[1, 0], [0, 1]], 2, weights=[1.0])

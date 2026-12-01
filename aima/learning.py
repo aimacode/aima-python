@@ -1389,7 +1389,7 @@ def gaussian_mixture_em(dataset, k, epsilon=1e-4, max_iterations=100):
             'responsibilities': responsibilities}
 
 
-def naive_bayes_em(dataset, k, epsilon=1e-4, max_iterations=100):
+def naive_bayes_em(dataset, k, epsilon=1e-4, max_iterations=100, weights=None, probabilities=None):
     """
     [Section 20.3]
     Learn the parameters of a Bayes net with a hidden variable via EM: a naive
@@ -1404,6 +1404,12 @@ def naive_bayes_em(dataset, k, epsilon=1e-4, max_iterations=100):
         M-step: re-estimate the class priors and every conditional probability
                 P(feature_f = 1 | class=i) as the responsibility-weighted counts.
 
+    The initial parameters can be given as 'weights' (the k class priors) and
+    'probabilities' (the k x d matrix below), e.g., those of Equation (20.10) for
+    exercise 20.11; by default the priors are uniform and the conditional
+    probabilities are drawn uniformly in [0.25, 0.75] (with equal conditional
+    probabilities the classes stay identical, since that is a fixed point of EM).
+
     Returns a dict with the learned class 'weights', the 'probabilities' matrix
     (k x d, entry [i][f] = P(feature f = 1 | class i)) and the final
     'responsibilities'.
@@ -1411,10 +1417,13 @@ def naive_bayes_em(dataset, k, epsilon=1e-4, max_iterations=100):
     X = np.asarray(dataset, dtype=float)
     n, d = X.shape
 
-    # initialize: uniform priors and random conditionals (a symmetric init is a
-    # fixed point of EM, so the components must start out distinct)
-    weights = np.full(k, 1 / k)
-    theta = np.random.uniform(0.25, 0.75, size=(k, d))
+    weights = np.full(k, 1 / k) if weights is None else np.array(weights, dtype=float)
+    if probabilities is None:
+        theta = np.random.uniform(0.25, 0.75, size=(k, d))
+    else:
+        theta = np.array(probabilities, dtype=float)
+    if weights.shape != (k,) or theta.shape != (k, d):
+        raise ValueError('naive_bayes_em needs {} weights and a {} x {} matrix of probabilities'.format(k, k, d))
 
     log_likelihood = -np.inf
     responsibilities = np.zeros((n, k))
