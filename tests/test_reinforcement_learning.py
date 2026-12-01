@@ -122,3 +122,29 @@ def test_td_agents_start_every_trial(agent_class):
         assert len(actions) > 1
     for t in mdp.terminals:
         assert agent.Q.get((t, None), mdp.R(t)) == mdp.R(t)
+
+
+# Edge cases
+
+def test_trial_starting_in_terminal_state():
+    from aima.mdp import GridMDP
+    mdp = GridMDP([[-0.04, 1]], terminals=[(1, 0)], init=(1, 0))
+    agents = [PassiveTDAgent({(0, 0): east, (1, 0): None}, mdp), PassiveADPAgent({(0, 0): east, (1, 0): None}, mdp),
+              QLearningAgent(mdp, Ne=1, Rplus=1)]
+    for agent in agents:
+        run_single_trial(agent, mdp)
+        assert agent.s is None and agent.a is None
+    assert agents[0].U[(1, 0)] == 1
+    assert agents[2].Q[(1, 0), None] == 1
+
+
+def test_passive_agents_on_one_step_chain():
+    from aima.mdp import GridMDP
+    mdp = GridMDP([[-0.04, 1]], terminals=[(1, 0)], init=(0, 0), gamma=1)
+    mdp.transitions[(0, 0)][east] = [(1.0, (1, 0))]
+    td = PassiveTDAgent({(0, 0): east, (1, 0): None}, mdp, alpha=lambda n: 1.0)
+    run_single_trial(td, mdp)
+    assert td.U[(0, 0)] == pytest.approx(-0.04 + 1)
+    due = PassiveDUEAgent({(0, 0): east, (1, 0): None}, mdp)
+    run_single_trial(due, mdp)
+    assert due.estimate_U()[(0, 0)] == pytest.approx(0.96)
