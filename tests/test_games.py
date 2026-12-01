@@ -229,3 +229,44 @@ def test_recording_game():
 
 if __name__ == "__main__":
     pytest.main()
+
+
+# Edge cases
+
+def test_searches_with_a_single_move():
+    state = gen_state(to_move='X', x_positions=[(1, 1), (3, 3), (2, 1), (1, 3)],
+                      o_positions=[(1, 2), (2, 2), (3, 1), (2, 3)])
+    assert state.moves == [(3, 2)]
+    for search in (minmax_decision, alpha_beta_search):
+        assert search(state, ttt) == (3, 2)
+    assert alpha_beta_cutoff_search(state, ttt, d=0) == (3, 2)
+
+
+def test_searches_with_all_moves_tied():
+    # on a full-width 1x2 board without wins every move leads to a draw
+    game = TicTacToe(2, 1, 3)
+    assert minmax_decision(game.initial, game) in game.actions(game.initial)
+    assert alpha_beta_search(game.initial, game) in game.actions(game.initial)
+
+
+def test_alpha_beta_cutoff_depth_zero_uses_eval():
+    # with d=0 the search evaluates the children directly
+    move = alpha_beta_cutoff_search('A', f52, d=0, eval_fn=lambda s: {'B': 1, 'C': 5, 'D': 2}.get(s, 0))
+    assert move == 'a2'
+
+
+def test_expect_minmax_without_actions():
+    game = Backgammon()
+    state = StochasticGameState(to_move='W', utility=0, board=game.initial.board, moves=[],
+                                chance=(1, 1))
+    assert expect_minmax(state, game) is None
+
+
+def test_random_player_single_move():
+    state = GameState(to_move='X', utility=0, board={}, moves=[(2, 2)])
+    assert random_player(ttt, state) == (2, 2)
+
+
+def test_play_game_on_one_square_board():
+    game = TicTacToe(1, 1, 1)
+    assert game.play_game(random_player, random_player) == 1

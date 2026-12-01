@@ -171,3 +171,45 @@ def test_alternating_offers_bargaining():
 
 if __name__ == "__main__":
     pytest.main()
+
+
+# Edge cases
+
+def test_single_strategy_games():
+    assert dominant_strategy([[3, 1]]) == 0
+    assert iterated_dominance([[3, 1]], [[1, 2]]) == ([0], [1])
+    assert pure_nash_equilibria([[5]], [[7]]) == [(0, 0)]
+    value, x, y = solve_zero_sum_game([[4]])
+    assert np.isclose(value, 4) and np.allclose(x, [1]) and np.allclose(y, [1])
+
+
+def test_ties_and_weak_dominance():
+    payoff = [[1, 1], [1, 1]]
+    assert not dominates(payoff, 0, 1) and not dominates(payoff, 0, 1, strongly=False)
+    assert dominant_strategy(payoff) is None
+    assert pure_nash_equilibria(payoff, payoff) == [(0, 0), (0, 1), (1, 0), (1, 1)]
+    assert dominates([[1, 2], [1, 1]], 0, 1, strongly=False)
+
+
+def test_cooperative_game_single_player():
+    v = lambda coalition: 5 if coalition else 0
+    assert shapley_value(['a'], v) == {'a': 5}
+    assert is_in_core(['a'], v, {'a': 5}) and not is_in_core(['a'], v, {'a': 4})
+
+
+def test_voting_single_ballot_and_auction_single_bid():
+    assert plurality_winner([['b', 'a']]) == 'b'
+    assert borda_winner([['b', 'a']]) == 'b'
+    assert condorcet_winner([['b', 'a']]) == 'b'
+    assert vickrey_auction({'x': 10}) == ('x', 10)
+
+
+def test_contract_net_without_bids():
+    assert contract_net(['t'], ['a', 'b'], lambda agent, task: None) == {'t': None}
+    assert contract_net([], ['a'], lambda agent, task: 1) == {}
+
+
+def test_bargaining_extreme_discounts():
+    assert alternating_offers_bargaining(0, 0) == (1, 0)
+    share_a, share_b = alternating_offers_bargaining(0.9, 0)
+    assert share_a == 1 and share_b == 0
