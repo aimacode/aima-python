@@ -653,3 +653,41 @@ def test_ch04_ex15_figure():
     shortest = astar_search(problem).path_cost
     assert round(length) == 3816 and round(shortest) == 3344
     assert round(length / shortest - 1, 2) == 0.14
+
+
+def test_ch04_ex14():
+    # 4-Beyond-Classical-Search/ex_14
+    # as in the community answer: the depth-first contingency plan from (3,3) to (1,1) in the 3x3 maze
+    # with unknown internal walls, trying Left, Down, Right, Up, over all 2^12 wall configurations
+    cells = [(x, y) for x in (1, 2, 3) for y in (1, 2, 3)]
+    edges = [(c, (c[0] + 1, c[1])) for c in cells if c[0] < 3] + [(c, (c[0], c[1] + 1)) for c in cells if c[1] < 3]
+    moves = [(-1, 0), (0, -1), (1, 0), (0, 1)]  # Left, Down, Right, Up
+
+    def run(walls):
+        def legal(c):
+            return tuple(m for m in moves if (c[0] + m[0], c[1] + m[1]) in cells
+                         and frozenset((c, (c[0] + m[0], c[1] + m[1]))) not in walls)
+        c, visited, path, percepts, n_moves = (3, 3), {(3, 3)}, [(3, 3)], [legal((3, 3))], 0
+        while c != (1, 1):
+            new = [(c[0] + m[0], c[1] + m[1]) for m in legal(c) if (c[0] + m[0], c[1] + m[1]) not in visited]
+            if new:
+                c = new[0]
+                visited.add(c)
+                path.append(c)
+            else:
+                path.pop()
+                if not path:
+                    break
+                c = path[-1]
+            n_moves += 1
+            percepts.append(legal(c))
+        return tuple(percepts), n_moves
+
+    assert len(edges) == 12
+    runs = [run({frozenset(e) for e, wall in zip(edges, bits) if wall})
+            for bits in itertools.product((False, True), repeat=12)]
+    leaves = {p for p, _ in runs}
+    nodes = {p[:i] for p in leaves for i in range(len(p) + 1)}
+    assert len({p[0] for p in leaves}) == 4
+    assert len(leaves) == 706 and len(nodes) == 2989
+    assert max(n for _, n in runs) == 14

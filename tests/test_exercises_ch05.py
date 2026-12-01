@@ -550,3 +550,69 @@ def test_ch05_ex20():
         for a, b in [(2, 0), (0.5, 7), (3, -11)]:
             changed = transform(tree, a, b)
             assert expect_minmax(changed, ChanceTree(changed)) == move
+
+
+def test_ch05_ex15():
+    # 5-Adversarial-Search/ex_15
+    # as in the community answer: with perfect move ordering alpha-beta examines
+    # b^ceil(m/2) + b^floor(m/2) - 1 leaves of a uniform tree of branching b and depth m
+    class OrderedTree(Game):
+        def __init__(self, b, m, seed):
+            rng = random.Random(seed)
+            self.b, self.m, self.leaves = b, m, 0
+            self.value, self.order = {}, {}
+
+            def build(path):
+                if len(path) == m:
+                    self.value[path] = rng.random()
+                    return self.value[path]
+                vals = [build(path + (i,)) for i in range(b)]
+                v = max(vals) if len(path) % 2 == 0 else min(vals)
+                order = sorted(range(b), key=lambda i: vals[i], reverse=len(path) % 2 == 0)
+                self.value[path], self.order[path] = v, order
+                return v
+
+            build(())
+            self.initial = ()
+
+        def actions(self, state):
+            return self.order[state] if len(state) < self.m else []
+
+        def result(self, state, move):
+            return state + (move,)
+
+        def utility(self, state, player):
+            self.leaves += 1
+            return self.value[state]
+
+        def terminal_test(self, state):
+            return len(state) == self.m
+
+        def to_move(self, state):
+            return 'MAX' if len(state) % 2 == 0 else 'MIN'
+
+    for b, m in [(2, 3), (3, 4), (3, 5), (4, 4), (2, 8)]:
+        game = OrderedTree(b, m, seed=b * 10 + m)
+        move = alpha_beta_search(game.initial, game)
+        assert game.value[(move,)] == game.value[()]
+        assert game.leaves == b ** math.ceil(m / 2) + b ** (m // 2) - 1
+
+
+def test_ch05_ex16():
+    # 5-Adversarial-Search/ex_16
+    # as in the community answer: 16-byte entries in 1 GB, nodes in three minutes, evaluations per disk seek
+    entries = 2 ** 30 // 16
+    assert entries == 2 ** 26 and round(entries / 1e7, 1) == 6.7
+    nodes = 5_000_000 * 180
+    assert nodes == 9 * 10 ** 8 and round(nodes / entries) == 13
+    assert 10e-3 * 5_000_000 == 5e4 and round(0.1e-3 * 5_000_000) == 500
+
+
+def test_ch05_ex17():
+    # 5-Adversarial-Search/ex_17
+    # as in the community answer: 16-byte entries in 2 GB, nodes in three minutes, evaluations per disk seek
+    entries = 2 ** 31 // 16
+    assert entries == 2 ** 27 and round(entries / 1e8, 2) == 1.34
+    nodes = 10_000_000 * 180
+    assert nodes == 1.8 * 10 ** 9 and round(nodes / entries) == 13
+    assert 10e-3 * 10_000_000 == 1e5 and round(0.1e-3 * 10_000_000) == 1000
