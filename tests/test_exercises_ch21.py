@@ -5,8 +5,8 @@ import random
 import numpy as np
 
 from aima.mdp import MDP, GridMDP, policy_evaluation, value_iteration
-from aima.reinforcement_learning import (PassiveADPAgent, PassiveDUEAgent, PassiveTDAgent, QLearningAgent,
-                                         run_single_trial)
+from aima.reinforcement_learning import (LinearDUEAgent, PassiveADPAgent, PassiveDUEAgent, PassiveTDAgent,
+                                         QLearningAgent, pegasus, policy_rollout, reinforce, run_single_trial)
 
 north, south, west, east = (0, 1), (0, -1), (-1, 0), (1, 0)
 OPTIMAL = {(0, 2): east, (1, 2): east, (2, 2): east, (3, 2): None, (0, 1): north, (2, 1): north,
@@ -127,6 +127,53 @@ def test_ch21_ex6():
                 break
             s = mdp.move(s, max(mdp.actlist, key=lambda a: agent.Q[s, a]))
         assert s in mdp.terminals
+
+
+def ten_by_ten(goal):
+    grid = [[-0.04] * 10 for _ in range(10)]
+    grid[9 - goal[1]][goal[0]] = 1.0
+    return GridMDP(grid, terminals=[goal], gamma=1.0)
+
+
+def test_ch21_ex7():
+    # 21-Reinforcement-Learning/ex_7
+    random.seed(7)
+    mean_gap = {}
+    for goal in [(9, 9), (4, 4)]:
+        mdp = ten_by_ten(goal)
+        planning = ten_by_ten(goal)
+        planning.gamma = 0.999
+        U = value_iteration(planning, 1e-4)
+        pi = {s: max(mdp.actions(s), key=lambda a: sum(p * U[t] for p, t in mdp.T(s, a))) for s in mdp.states}
+        tabular = PassiveDUEAgent(pi, mdp)
+        linear = LinearDUEAgent(pi, mdp, lambda s: (1.0, s[0] / 9, s[1] / 9), alpha=0.05)
+        starts = [s for s in mdp.states if s != goal]
+        for _ in range(300):
+            mdp.init = random.choice(starts)
+            for agent in (tabular, linear):
+                run_single_trial(agent, mdp)  # every trial ends in the +1 state
+                assert agent.s_history[-1] == goal
+                agent.estimate_U()
+        seen = [s for s in tabular.U if s != goal]
+        mean_gap[goal] = np.mean([abs(linear.utility(s) - tabular.U[s]) for s in seen])
+    # U is about linear in x and y when the goal is in a corner, not when it is in the middle
+    assert mean_gap[(9, 9)] < mean_gap[(4, 4)] / 2
+
+
+def test_ch21_ex11():
+    # 21-Reinforcement-Learning/ex_11
+    mdp = GridMDP([[-0.04, -0.04, -0.04, +1], [-0.04, None, -0.04, -1], [-0.04, -0.04, -0.04, -0.04]],
+                  terminals=[(3, 2), (3, 1)], gamma=0.9)
+    rng = random.Random(2111)
+    scenarios = [[rng.random() for _ in range(200)] for _ in range(30)]
+
+    def value(theta):
+        return np.mean([policy_rollout(mdp, theta, rs)[0] for rs in scenarios])
+
+    initial = value({})
+    assert value(reinforce(mdp, episodes=200, alpha=0.1, rng=rng)) > initial + 0.1
+    theta, best = pegasus(mdp, scenarios=20, steps=80, rng=rng)
+    assert best > initial + 0.1 and value(theta) > initial
 
 
 class DeterministicGridMDP(GridMDP):
