@@ -113,14 +113,19 @@ class PropKB(KB):
 def KBAgentProgram(kb):
     """
     [Figure 7.1]
-    A generic logical knowledge-based agent program.
+    A generic logical knowledge-based agent program. It returns the action that
+    ASK binds in ShouldDo(action, t), or None (no action) when the knowledge base
+    entails none, in which case there is no action sentence to tell.
     """
     steps = itertools.count()
 
     def program(percept):
         t = next(steps)
         kb.tell(make_percept_sentence(percept, t))
-        action = kb.ask(make_action_query(t))
+        answer = kb.ask(make_action_query(t))
+        if not answer:
+            return None
+        action = answer[expr('action')]
         kb.tell(make_action_sentence(action, t))
         return action
 
@@ -131,7 +136,7 @@ def KBAgentProgram(kb):
         return expr('ShouldDo(action, {})'.format(t))
 
     def make_action_sentence(action, t):
-        return Expr('Did')(action[expr('action')], t)
+        return Expr('Did')(action, t)
 
     return program
 

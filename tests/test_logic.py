@@ -574,11 +574,20 @@ def test_KBAgentProgram():
     # [Figure 7.1] tell the percept, ask for the action, tell the action taken
     kb = FolKB([expr('Percept(Dirty, t) ==> ShouldDo(Suck, t)'), expr('Percept(Clean, t) ==> ShouldDo(Right, t)')])
     program = KBAgentProgram(kb)
-    assert program(expr('Dirty'))[expr('action')] == expr('Suck')
-    assert program(expr('Clean'))[expr('action')] == expr('Right')
-    assert program(expr('Dirty'))[expr('action')] == expr('Suck')
+    assert program(expr('Dirty')) == expr('Suck')
+    assert program(expr('Clean')) == expr('Right')
+    assert program(expr('Dirty')) == expr('Suck')
     assert kb.clauses[-6:] == [expr('Percept(Dirty, 0)'), expr('Did(Suck, 0)'), expr('Percept(Clean, 1)'),
                                expr('Did(Right, 1)'), expr('Percept(Dirty, 2)'), expr('Did(Suck, 2)')]
+
+
+def test_KBAgentProgram_without_an_entailed_action():
+    # ASK finds no action for an unknown percept: no action, and no Did sentence
+    kb = FolKB([expr('Percept(Dirty, t) ==> ShouldDo(Suck, t)')])
+    program = KBAgentProgram(kb)
+    assert program(expr('Smoke')) is None
+    assert kb.clauses[-1] == expr('Percept(Smoke, 0)')
+    assert program(expr('Dirty')) == expr('Suck')
 
 
 def test_unify_mm_numbers():
