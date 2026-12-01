@@ -709,9 +709,11 @@ def normalize(pages):
 class ConvergenceDetector(object):
     """If the hub and authority values of the pages are no longer changing, we have
     reached a convergence and further iterations will have no effect. This detects convergence
-    so that we can stop the HITS algorithm as early as possible."""
+    so that we can stop the HITS algorithm as early as possible. Convergence is
+    measured on the given pages (all the indexed pages by default)."""
 
-    def __init__(self):
+    def __init__(self, pages=None):
+        self.pages = pages
         self.hub_history = None
         self.auth_history = None
 
@@ -720,16 +722,17 @@ class ConvergenceDetector(object):
 
     def detect(self):
         """Return True once the average change in hub and authority values across all
-        indexed pages falls below the convergence threshold, otherwise False."""
-        curr_hubs = [page.hub for addr, page in pages_index.items()]
-        curr_auths = [page.authority for addr, page in pages_index.items()]
+        pages falls below the convergence threshold, otherwise False."""
+        pages = pages_index if self.pages is None else self.pages
+        curr_hubs = [page.hub for addr, page in pages.items()]
+        curr_auths = [page.authority for addr, page in pages.items()]
         if self.hub_history is None:
             self.hub_history, self.auth_history = [], []
         else:
             diffs_hub = [abs(x - y) for x, y in zip(curr_hubs, self.hub_history[-1])]
             diffs_auth = [abs(x - y) for x, y in zip(curr_auths, self.auth_history[-1])]
-            ave_delta_hub = sum(diffs_hub) / float(len(pages_index))
-            ave_delta_auth = sum(diffs_auth) / float(len(pages_index))
+            ave_delta_hub = sum(diffs_hub) / float(len(pages))
+            ave_delta_auth = sum(diffs_auth) / float(len(pages))
             if ave_delta_hub < 0.01 and ave_delta_auth < 0.01:  # may need tweaking
                 return True
         if len(self.hub_history) > 2:  # prevent list from getting long
@@ -780,6 +783,7 @@ def HITS(query):
     for p in pages.values():
         p.authority = 1
         p.hub = 1
+    convergence = ConvergenceDetector(pages)  # a fresh detector for each query
     while not convergence():
         authority = {p: pages[p].authority for p in pages}
         hub = {p: pages[p].hub for p in pages}
