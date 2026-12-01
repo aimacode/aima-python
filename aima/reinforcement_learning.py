@@ -1,5 +1,6 @@
 """Reinforcement Learning (Chapter 21)"""
 
+import math
 import random
 from collections import defaultdict
 
@@ -422,6 +423,135 @@ class SARSALearningAgent(QLearningAgent):
             self.s, self.r = s1, r1
             self.a = a1
         return self.a
+
+
+class LinearDUEAgent(PassiveDUEAgent):
+    """
+    [Section 21.4.1]
+    Passive direct utility estimation with a linear function approximator:
+    U(s) = theta . features(s), e.g. features(x, y) = (1, x, y) for a grid. At
+    the end of each trial every visited state's observed reward-to-go u moves
+    theta by the Widrow-Hoff rule theta <- theta + alpha (u - U(s)) features(s)
+    [Equation 21.11]. Call estimate_U() after each trial, as for PassiveDUEAgent.
+    """
+
+    def __init__(self, pi, mdp, features, alpha=0.01):
+        super().__init__(pi, mdp)
+        self.features = features
+        self.alpha = alpha
+        self.theta = [0.0] * len(features(mdp.init))
+
+    def utility(self, s):
+        """The approximated utility theta . features(s)."""
+        return sum(t * f for t, f in zip(self.theta, self.features(s)))
+
+    def estimate_U(self):
+        """Update theta from the reward-to-go of every state of the last trial."""
+        assert self.a is None, 'MDP is not in terminal state'
+        for i, s in enumerate(self.s_history):
+            error = sum(self.r_history[i:]) - self.utility(s)
+            self.theta = [t + self.alpha * error * f for t, f in zip(self.theta, self.features(s))]
+        visited = set(self.s_history)
+        self.s_history, self.r_history = [], []
+        self.U = {s: self.utility(s) for s in visited | set(self.U)}
+        return self.U
+
+
+# ______________________________________________________________________________
+# 21.5 Policy search
+
+
+def softmax_policy(theta, mdp):
+    """The stochastic policy pi_theta(s, a) proportional to exp(theta[s, a]),
+    with theta a dict defaulting to 0 (so an empty theta is the uniform policy)."""
+
+    def pi(s):
+        actions = list(mdp.actions(s))
+        weights = [math.exp(theta.get((s, a), 0.0)) for a in actions]
+        total = sum(weights)
+        return actions, [w / total for w in weights]
+
+    return pi
+
+
+def policy_rollout(mdp, theta, randoms, max_steps=None):
+    """Run the softmax policy of theta from mdp.init, drawing every random choice
+    (action, then outcome) from the sequence of numbers in [0, 1) `randoms`, which
+    is how PEGASUS fixes a scenario. Returns the discounted return and the steps
+    as (state, action, probability of each action, reward)."""
+    pi = softmax_policy(theta, mdp)
+    numbers = iter(randoms)
+    s, total, discount, steps = mdp.init, 0.0, 1.0, []
+    for _ in range(max_steps or len(randoms) // 2):
+        r = mdp.R(s)
+        total += discount * r
+        if s in mdp.terminals:
+            steps.append((s, None, None, r))
+            break
+        actions, probs = pi(s)
+        a = actions[_pick(probs, next(numbers))]
+        steps.append((s, a, (actions, probs), r))
+        outcomes = mdp.T(s, a)
+        s = outcomes[_pick([p for p, _ in outcomes], next(numbers))][1]
+        discount *= mdp.gamma
+    return total, steps
+
+
+def _pick(probabilities, u):
+    """Index chosen by the number u in [0, 1) among the given probabilities."""
+    acc = 0.0
+    for i, p in enumerate(probabilities):
+        acc += p
+        if u < acc:
+            return i
+    return len(probabilities) - 1
+
+
+def reinforce(mdp, episodes=200, alpha=0.1, theta=None, rng=random, max_steps=100):
+    """
+    [Section 21.5]
+    REINFORCE (Williams, 1992): after each episode of the softmax policy, move
+    theta along G_t grad log pi(a_t | s_t), with G_t the discounted return from t.
+    Returns theta, a dict of action preferences.
+    """
+    theta = dict(theta or {})
+    for _ in range(episodes):
+        _, steps = policy_rollout(mdp, theta, [rng.random() for _ in range(2 * max_steps)], max_steps)
+        rewards = [step[3] for step in steps]
+        for t, (s, a, choice, _) in enumerate(steps):
+            if a is None:
+                break
+            g = sum(mdp.gamma ** k * r for k, r in enumerate(rewards[t:]))
+            actions, probs = choice
+            for b, p in zip(actions, probs):
+                theta[s, b] = theta.get((s, b), 0.0) + alpha * g * ((b == a) - p)
+    return theta
+
+
+def pegasus(mdp, scenarios=20, steps=80, rng=random, max_steps=100):
+    """
+    [Section 21.5]
+    PEGASUS (Ng and Jordan, 2000): fix the random numbers of a set of scenarios
+    in advance, so that the value of a policy becomes a deterministic function of
+    theta, and improve theta by hill climbing on the mean scenario return.
+    Returns theta and its value.
+    """
+    fixed = [[rng.random() for _ in range(2 * max_steps)] for _ in range(scenarios)]
+
+    def value(theta):
+        return sum(policy_rollout(mdp, theta, rs, max_steps)[0] for rs in fixed) / len(fixed)
+
+    theta, best = {}, value({})
+    states = [s for s in mdp.states if s not in mdp.terminals]
+    for _ in range(steps):
+        s = rng.choice(states)
+        a = rng.choice(list(mdp.actions(s)))
+        candidate = dict(theta)
+        candidate[s, a] = candidate.get((s, a), 0.0) + rng.choice([-1.0, 1.0])
+        v = value(candidate)
+        if v > best:
+            theta, best = candidate, v
+    return theta, best
 
 
 def run_single_trial(agent_program, mdp):
