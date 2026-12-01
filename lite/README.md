@@ -50,9 +50,9 @@ frontend in the site, and `build.sh` bundles the matching `ipywidgets`,
 `jupyterlab_widgets` and `comm` wheels, so `piplite.install("ipywidgets")` works
 offline once the site has loaded.
 
-Of the other libraries tried in this build, ipycanvas and bqplot work,
+As for the other widget libraries, ipycanvas and bqplot also work in this build,
 `%matplotlib inline` gives static images, and ipympl (`%matplotlib widget`) fails
-in the Pyodide kernel; none of them is needed for these views.
+in the Pyodide kernel; the views use none of them.
 
 Most modules need only numpy; `aima.logic`/`aima.planning` need `networkx`,
 `aima.csp`/`aima.planning` need `sortedcontainers` (both pure-Python and shipped

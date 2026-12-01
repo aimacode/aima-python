@@ -1,7 +1,7 @@
 # How to contribute to aima-python
 
 1. Pick an [open issue](https://github.com/aimacode/aima-python/issues), or a row of the [index of algorithms](README.md#index-of-algorithms) whose Code or Tests cell is missing.
-2. The pseudocode of every algorithm of the book is in [aima-pseudocode](https://github.com/aimacode/aima-pseudocode); follow it, and the style of the surrounding code in the `aima/` package.
+2. Follow the pseudocode of the book, which is in [aima-pseudocode](https://github.com/aimacode/aima-pseudocode), and the style of the code around it in the `aima/` package.
 3. Fork the repository, add the code and a test of it in `tests/test_<module>.py`, run the tests with `pytest` (after `git submodule update --init` for the data of aima-data), and open a pull request (one change per pull request).
 
 ## Port to Python 3; Pythonic Idioms
