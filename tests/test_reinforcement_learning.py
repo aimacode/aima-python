@@ -18,6 +18,7 @@ policy = {
 
 
 def test_PassiveDUEAgent():
+    random.seed('aima-python')  # the same trials whatever the tests run before
     agent = PassiveDUEAgent(policy, sequential_decision_environment)
     for i in range(200):
         run_single_trial(agent, sequential_decision_environment)
@@ -31,6 +32,7 @@ def test_PassiveDUEAgent():
 
 
 def test_PassiveADPAgent():
+    random.seed('aima-python')  # the same trials whatever the tests run before
     agent = PassiveADPAgent(policy, sequential_decision_environment)
     for i in range(100):
         run_single_trial(agent, sequential_decision_environment)
@@ -44,6 +46,7 @@ def test_PassiveADPAgent():
 
 
 def test_PassiveTDAgent():
+    random.seed('aima-python')  # the same trials whatever the tests run before
     agent = PassiveTDAgent(policy, sequential_decision_environment, alpha=lambda n: 60. / (59 + n))
     for i in range(200):
         run_single_trial(agent, sequential_decision_environment)
@@ -56,6 +59,7 @@ def test_PassiveTDAgent():
 
 
 def test_QLearning():
+    random.seed('aima-python')  # the same trials whatever the tests run before
     q_agent = QLearningAgent(sequential_decision_environment, Ne=5, Rplus=2, alpha=lambda n: 60. / (59 + n))
 
     for i in range(200):
@@ -68,6 +72,7 @@ def test_QLearning():
 
 
 def test_SARSA():
+    random.seed('aima-python')  # the same trials whatever the tests run before
     sarsa_agent = SARSALearningAgent(sequential_decision_environment, Ne=5, Rplus=2, alpha=lambda n: 60. / (59 + n))
 
     for i in range(200):
@@ -84,6 +89,7 @@ if __name__ == '__main__':
 
 
 def test_ExploratoryADPAgent():
+    random.seed('aima-python')  # the same trials whatever the tests run before
     from aima.mdp import value_iteration, best_policy
     mdp = sequential_decision_environment
     random.seed("aima-python")
