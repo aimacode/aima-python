@@ -4,6 +4,7 @@ import math
 import random
 from collections import defaultdict
 
+from aima.games import alpha_beta_cutoff_search
 from aima.mdp import MDP, policy_evaluation
 
 
@@ -581,3 +582,85 @@ def run_single_trial(agent_program, mdp):
         if next_action is None:
             break
         current_state = take_single_action(mdp, current_state, next_action)
+
+
+# ______________________________________________________________________________
+# Exercise 21.9: TD learning of an evaluation function by self-play
+
+
+def tic_tac_toe_features(state):
+    """Features of a tic-tac-toe state, for an evaluation from the point of view of X: the
+    number of lines holding one X and no O, and one O and no X; who holds the centre; and
+    the number of lines holding two X and no O, and two O and no X, counted separately when
+    X and when O is to move (a pair of the player to move wins at once)."""
+    lines = ([[(x, y) for x in range(1, 4)] for y in range(1, 4)] +
+             [[(x, y) for y in range(1, 4)] for x in range(1, 4)] +
+             [[(i, i) for i in range(1, 4)], [(i, 4 - i) for i in range(1, 4)]])
+    f = [0.0] * 8
+    turn = 0 if state.to_move == 'X' else 2
+    for line in lines:
+        marks = [state.board.get(square) for square in line]
+        x, o = marks.count('X'), marks.count('O')
+        if (x, o) == (1, 0):
+            f[0] += 1
+        elif (x, o) == (0, 1):
+            f[1] += 1
+        elif (x, o) == (2, 0):
+            f[4 + turn] += 1
+        elif (x, o) == (0, 2):
+            f[5 + turn] += 1
+    f[2] = float(state.board.get((2, 2)) == 'X')
+    f[3] = float(state.board.get((2, 2)) == 'O')
+    return f
+
+
+def linear_evaluation(game, weights, features, state):
+    """The utility of a state for the first player: the true one in a terminal state, the
+    linear function weights . features(state) otherwise."""
+    if game.terminal_test(state):
+        return game.utility(state, game.to_move(game.initial))
+    return sum(w * f for w, f in zip(weights, features(state)))
+
+
+def linear_evaluation_player(weights, features, depth=0):
+    """A player that chooses its move by alpha-beta search cut off after depth replies
+    (with depth 0, it just looks one move ahead), evaluating the states with the linear
+    function from the point of view of the player to move."""
+
+    def player(game, state):
+        sign = 1 if game.to_move(state) == game.to_move(game.initial) else -1
+
+        def evaluate(s):
+            return sign * linear_evaluation(game, weights, features, s)
+
+        if depth == 0:
+            return max(game.actions(state), key=lambda move: evaluate(game.result(state, move)))
+        return alpha_beta_cutoff_search(state, game, d=depth, eval_fn=evaluate)
+
+    return player
+
+
+def td_self_play(game, features, episodes=2000, alpha=0.01, epsilon=0.1, weights=None, rng=random):
+    """[Exercise 21.9] Two reinforcement learning agents, sharing one linear evaluation
+    function, play each other, and after every move the weights take the generalized TD
+    step of Equation 21.13 (with gamma = 1) towards the evaluation of the next state:
+    theta_i <- theta_i + alpha (R + U(s') - U(s)) dU(s)/dtheta_i, where U(s) = theta . f(s)
+    and the game gives a reward only when it ends, the utility of the final state for the
+    first player, which is then the value of s'. Each agent moves greedily on the current
+    evaluation, or at random with probability epsilon. Return the weights."""
+    weights = list(weights or [0.0] * len(features(game.initial)))
+    for _ in range(episodes):
+        state = game.initial
+        while not game.terminal_test(state):
+            moves = game.actions(state)
+            if rng.random() < epsilon:
+                move = rng.choice(moves)
+            else:
+                move = linear_evaluation_player(weights, features)(game, state)
+            successor = game.result(state, move)
+            f = features(state)
+            delta = (linear_evaluation(game, weights, features, successor) -
+                     linear_evaluation(game, weights, features, state))
+            weights = [w + alpha * delta * x for w, x in zip(weights, f)]
+            state = successor
+    return weights

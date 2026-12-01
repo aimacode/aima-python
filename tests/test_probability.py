@@ -859,3 +859,75 @@ def test_forward_backward_on_empty_and_single_evidence():
 def test_fixed_lag_smoothing_without_enough_evidence():
     hmm = HiddenMarkovModel([[0.7, 0.3], [0.3, 0.7]], [[0.9, 0.2], [0.1, 0.8]])
     assert fixed_lag_smoothing(T, hmm, 2, [T, T], 2) is None
+
+
+def test_hmm_with_many_states_and_symbols():
+    # three states and a dict sensor model: viterbi agrees with enumerating the paths
+    import itertools
+    T3 = [[0.6, 0.3, 0.1], [0.2, 0.5, 0.3], [0.1, 0.2, 0.7]]
+    O3 = {'a': [0.7, 0.2, 0.1], 'b': [0.2, 0.5, 0.3], 'c': [0.1, 0.3, 0.6]}
+    hmm = HiddenMarkovModel(T3, O3, states=['x', 'y', 'z'])
+    assert hmm.prior == [1 / 3] * 3
+    ev = ['a', 'c', 'b', 'c']
+
+    def joint(path):
+        p, previous = None, None
+        for s, e in zip(path, ev):
+            step = sum(hmm.prior[i] * T3[i][s] for i in range(3)) if previous is None else T3[previous][s]
+            p = (p or 1.0) * step * O3[e][s]
+            previous = s
+        return p
+
+    best = max(itertools.product(range(3), repeat=len(ev)), key=joint)
+    path, probabilities = viterbi(hmm, ev)
+    assert path == [hmm.states[i] for i in best]
+    p_e1 = sum(sum(hmm.prior[i] * T3[i][j] for i in range(3)) * O3['a'][j] for j in range(3))
+    assert np.isclose(probabilities[-1] * p_e1, joint(best))
+    smoothed = forward_backward(hmm, ev)
+    assert len(smoothed) == 5 and all(np.isclose(sum(s), 1) for s in smoothed)
+
+
+def test_hmm_sample_and_mixture():
+    hmm = HiddenMarkovModel([[0, 1], [1, 0]], {'x': [1, 0], 'y': [0, 1]}, prior=[1, 0], states=['A', 'B'])
+    states, evidence = hmm_sample(hmm, 4, random.Random(0))
+    assert states == ['B', 'A', 'B', 'A'] and evidence == ['y', 'x', 'y', 'x']
+    other = HiddenMarkovModel([[1.0]], {'z': [1.0]}, states=['C'])
+    mix = hmm_mixture([hmm, other], [0.25, 0.75])
+    assert mix.states == [(0, 'A'), (0, 'B'), (1, 'C')]
+    assert np.allclose(mix.prior, [0.25, 0, 0.75])
+    assert np.allclose(mix.transition_model, [[0, 1, 0], [1, 0, 0], [0, 0, 1]])
+    assert list(mix.sensor_dist('z')) == [0, 0, 1]
+    # the filtered mass of each block is the posterior of its model
+    f = forward(mix, mix.prior, 'y')
+    assert np.isclose(f[1], 1)
+
+
+def test_maze_hmm():
+    maze = ["#####", "#...#", "#.#.#", "#####"]
+    walk = maze_hmm(maze, 0.1)
+    assert walk.states == [(1, 1), (1, 2), (1, 3), (2, 1), (2, 3)]
+    assert np.allclose(np.sum(walk.transition_model, axis=1), 1)
+    assert np.isclose(walk.transition_model[1][0], 0.5)  # (1, 2) has two neighbours
+    # (2, 1) has walls south, west and east: that reading is right on all four bits there
+    assert np.isclose(walk.sensor_dist((False, True, True, True))[3], 0.9 ** 4)
+    assert np.allclose(sum(walk.sensor_model.values()), 1)
+    southeast = maze_hmm(maze, 0.1, 'southeast', 1.0)
+    assert np.isclose(southeast.transition_model[0][1] + southeast.transition_model[0][3], 1)
+    assert np.isclose(southeast.transition_model[1][2], 1)  # only east is south or east of (1, 2)
+    bump = maze_hmm(maze, 0.1, 'bump')
+    i = bump.states.index(((1, 2), 'E'))
+    assert bump.transition_model[i][bump.states.index(((1, 3), 'E'))] == 1
+    i = bump.states.index(((1, 3), 'E'))  # blocked: west or south at random
+    assert np.isclose(bump.transition_model[i][bump.states.index(((2, 3), 'S'))], 0.5)
+
+
+def test_probabilistic_wumpus_agent_danger():
+    # breezes in [1,2] and [2,1]: the pit probabilities of Section 13.6, 0.31 and 0.86
+    agent = ProbabilisticWumpusAgent(4)
+    from aima.logic import breeze, stench, wumpus
+    agent.belief = {pit(1, 1): False, wumpus(1, 1): False, breeze(1, 1): False, stench(1, 1): False}
+    for s in [(1, 2), (2, 1)]:
+        agent.belief.update({pit(*s): False, wumpus(*s): False, breeze(*s): True, stench(*s): False})
+    danger = agent.danger()
+    assert round(danger[1, 3], 2) == 0.31 and round(danger[2, 2], 2) == 0.86
+    assert agent.choose_risk([(2, 2), (3, 1)]) == (3, 1)

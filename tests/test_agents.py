@@ -485,6 +485,8 @@ def test_WumpusEnvironmentActions():
 def test_WumpusEnvironment_shoot():
     # the arrow flies square by square until it hits the wumpus or a wall
     w = WumpusEnvironment(lambda percept: percept)
+    for pit in [x for x in w.things if isinstance(x, Pit)]:  # a pit in (1, 2) would kill the agent first
+        w.delete_thing(pit)
     agent = [x for x in w.things if isinstance(x, Explorer)][0]
     wumpus = [x for x in w.things if isinstance(x, Wumpus)][0]
     wumpus.location = (3, 2)
@@ -558,3 +560,31 @@ def test_XYEnvironment_bump_into_wall():
     env.step()
     assert agent.location == (1, 1)
     assert env.percept(agent) == ('Clean', 'Bump')
+
+
+def test_polygon_world():
+    from aima.agents import PolygonObstacle, PolygonWorld
+    square = PolygonObstacle([(1, 1), (3, 1), (3, 3), (1, 3)])
+    assert square.contains((2, 2)) and not square.contains((1, 2)) and not square.contains((4, 2))
+    assert square.entry((0, 2), (4, 2)) == pytest.approx(0.25)
+    assert square.entry((1, 1), (3, 1)) is None and square.entry((0, 0), (1, 1)) is None
+    world = PolygonWorld([[(1, 1), (3, 1), (3, 3), (1, 3)]], (4, 2), rng=random.Random(1))
+    agent = Agent(lambda percept: None)
+    world.add_thing(agent, (0, 2))
+    assert sorted(world.percept(agent)) == [(1, -1), (1, 1)]
+    world.execute_action(agent, (4, 0))  # stopped by the square
+    assert agent.location == pytest.approx((1, 2)) and agent.performance == pytest.approx(-1)
+    agent.location = (4, 2)
+    world.execute_action(agent, (0, 0))  # at the goal: reward and teleport
+    assert world.goals_reached == 1 and agent.performance == pytest.approx(999)
+    assert agent.location != (4, 2) and not square.contains(agent.location)
+
+
+def test_wumpus_environment_start_square_and_rooms():
+    for seed in range(50):
+        random.seed(seed)
+        w = WumpusEnvironment(lambda percept: percept)
+        assert not any(isinstance(t, Pit) for t in w.list_things_at((1, 1)))
+        for thing in w.things:
+            if isinstance(thing, (Gold, Wumpus, Pit)):
+                assert 1 <= thing.location[0] <= 4 and 1 <= thing.location[1] <= 4

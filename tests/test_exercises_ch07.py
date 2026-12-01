@@ -1,12 +1,16 @@
 """Tests for the exercises of chapter 7 (Logical Agents)."""
+import contextlib
+import io
 import itertools
 import math
 import random
 
-from aima.logic import (PropKB, associate, conjuncts, disjuncts, dpll_satisfiable,
+from aima.agents import Breeze, Explorer, Gold, Pit, Stench, Wumpus, WumpusEnvironment
+from aima.logic import (OneCNFWumpusAgent, PropKB, associate, conjuncts, disjuncts, dpll_satisfiable,
                         eliminate_implications, horn_clauses_KB, move_not_inwards,
                         pl_fc_entails, pl_resolution, pl_true, prop_symbols, to_cnf,
-                        tt_entails, tt_true)
+                        tt_entails, tt_true, wumpus_entailed_literals)
+from aima.logic import breeze as breeze_at, pit as pit_at, stench as stench_at, wumpus as wumpus_at
 from aima.utils import expr
 
 
@@ -450,3 +454,73 @@ def test_ch07_ex33():
     kb = '(S1 <=> ((S0 & A0) | (~S0 & B0))) & (A0 | B0) & ~(A0 & B0) & ~S0 & A0'
     assert resolution_entails(kb, '~S1')
     assert tt_entails(expr(kb), expr('~S1'))
+
+
+def wumpus_world(agent, seed, pits=None, wumpus=None, gold=None):
+    """A seeded WumpusEnvironment with the agent as the explorer, or the given world."""
+    random.seed(seed)
+    env = WumpusEnvironment(lambda percept: None)
+    if pits is not None:
+        for thing in [t for t in env.things if isinstance(t, (Pit, Breeze, Stench, Wumpus, Gold))]:
+            env.delete_thing(thing)
+        for x, y in pits:
+            env.add_thing(Pit(), (x, y), True)
+            for n in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]:
+                env.add_thing(Breeze(), n, True)
+        x, y = wumpus
+        env.add_thing(Wumpus(lambda percept: ''), (x, y), True)
+        for n in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]:
+            env.add_thing(Stench(), n, True)
+        env.add_thing(Gold(), gold, True)
+    explorer = next(a for a in env.agents if isinstance(a, Explorer))
+    explorer.program = agent.program
+    return env, explorer
+
+
+def full_kb(agent):
+    """What the whole history of percepts entails: the literals of every perceived square."""
+    literals = {}
+    for square, (b, s) in agent.observations.items():
+        literals.update({breeze_at(*square): b, stench_at(*square): s,
+                         pit_at(*square): False, wumpus_at(*square): False})
+    return wumpus_entailed_literals(4, literals)
+
+
+def test_ch07_ex35():
+    # 7-Logical-Agents/ex_35
+    # the world of Figure 7.2: [2,1] is breezy, [1,2] is not, so only the full KB knows P(3,1)
+    beliefs = {}
+    for extra in (False, True):
+        agent = OneCNFWumpusAgent(4, extra_symbols=extra)
+        env, explorer = wumpus_world(agent, 0, pits=[(3, 1), (3, 3), (4, 4)], wumpus=(1, 3), gold=(2, 3))
+        with contextlib.redirect_stdout(io.StringIO()):
+            while set(agent.observations) != {(1, 1), (2, 1), (1, 2)}:
+                env.step()
+        beliefs[extra] = agent.belief
+        assert full_kb(agent)[pit_at(3, 1)] is True and full_kb(agent)[wumpus_at(1, 3)] is True
+    assert pit_at(3, 1) not in beliefs[False] and beliefs[False][wumpus_at(1, 3)] is True
+    assert beliefs[True][pit_at(3, 1)] is True
+    # on seeded worlds the 1-CNF belief state is sound, and with B and S it is complete
+    unsafe_entries = {False: 0, True: 0}
+    for seed in range(40):
+        for extra in (False, True):
+            agent = OneCNFWumpusAgent(4, extra_symbols=extra)
+            env, explorer = wumpus_world(agent, seed)
+            deadly = {t.location for t in env.things if isinstance(t, (Pit, Wumpus))}
+            with contextlib.redirect_stdout(io.StringIO()):
+                for _ in range(200):
+                    if env.is_done():
+                        break
+                    known, before = full_kb(agent), explorer.location
+                    env.step()
+                    square = explorer.location
+                    if square != before and (known.get(pit_at(*square)) or known.get(wumpus_at(*square))):
+                        unsafe_entries[extra] += 1
+                    if square in deadly:  # the agent dies at its next action
+                        continue
+                    full = full_kb(agent)
+                    belief = {k: v for k, v in agent.belief.items() if k.op in ('P', 'W')}
+                    assert all(full.get(k) == v for k, v in belief.items())
+                    assert belief == full or not extra
+    # only the agent without the extra symbols walks into squares the full KB proves unsafe
+    assert unsafe_entries[True] == 0 < unsafe_entries[False]

@@ -288,6 +288,126 @@ E_Prob_Chomsky_ = ProbGrammar('E_Prob_Chomsky_',
 
 
 # ______________________________________________________________________________
+# Chomsky Normal Form
+
+
+def to_cnf_grammar(grammar, start='S'):
+    """[Exercise 23.10] Convert a Grammar or a ProbGrammar into Chomsky Normal Form, where
+    every rule is X -> Y Z or X -> word and the start symbol never occurs on a right-hand
+    side, in the five steps of the exercise: (a) a new start symbol S' takes the place of S
+    everywhere and S -> S' is added; (b) rules with an empty right-hand side are not
+    supported (the grammars of the book have none); (c) a word inside a longer right-hand
+    side is replaced by a new symbol W_word with W_word -> word; (d) each unit rule X -> Y
+    is replaced by X -> rhs for every rule Y -> rhs, multiplying the probabilities (a cycle
+    of unit rules only adds derivations that already exist in a Grammar, and is rejected in
+    a ProbGrammar); (e) each X -> Y Z ... is split into X -> Y Z' and Z' -> Z ..., where the
+    new symbol is named after the symbols it stands for. Symbols that the start symbol can no
+    longer reach are dropped. The result has the same type as the argument, and generates
+    the same sentences (with the same probabilities, for a ProbGrammar).
+    >>> cnf = to_cnf_grammar(Grammar('G', Rules(S='NP VP', NP='Name', VP='Verb | Verb NP'),
+    ...                              Lexicon(Name='John', Verb='runs')))
+    >>> cnf.rules['S'], sorted(cnf.lexicon['VP'])
+    ([['NP', 'VP']], ['runs'])
+    """
+    probabilistic = isinstance(grammar, ProbGrammar)
+    rules = [(lhs, tuple(rhs), p) for lhs, alts in grammar.rules.items()
+             for rhs, p in (alts if probabilistic else [(alt, 1.0) for alt in alts])]
+    lexicon = [(cat, word, p) for cat, words in grammar.lexicon.items()
+               for word, p in (words if probabilistic else [(word, 1.0) for word in words])]
+    names = set(grammar.rules) | set(grammar.lexicon)
+
+    def fresh(name):
+        while name in names:
+            name += "'"
+        names.add(name)
+        return name
+
+    # (a) a new start symbol, which then occurs only on the left-hand side of S -> S'
+    new_start = fresh(start + "'")
+    rename = {start: new_start}
+    rules = [(rename.get(lhs, lhs), tuple(rename.get(s, s) for s in rhs), p) for lhs, rhs, p in rules]
+    lexicon = [(rename.get(cat, cat), word, p) for cat, word, p in lexicon]
+    rules.append((start, (new_start,), 1.0))
+
+    # (b) no empty right-hand sides
+    if any(not rhs for _, rhs, _ in rules):
+        raise ValueError('rules with an empty right-hand side are not supported')
+
+    # (c) words only in rules of the form X -> word
+    categories = {lhs for lhs, _, _ in rules} | {cat for cat, _, _ in lexicon}
+    word_symbols, step_c = {}, []
+    for lhs, rhs, p in rules:
+        if len(rhs) == 1 and rhs[0] not in categories:
+            lexicon.append((lhs, rhs[0], p))
+            continue
+        for s in rhs:
+            if s not in categories and s not in word_symbols:
+                word_symbols[s] = fresh('W_' + s)
+                lexicon.append((word_symbols[s], s, 1.0))
+        step_c.append((lhs, tuple(word_symbols.get(s, s) for s in rhs), p))
+    rules = step_c
+
+    # (d) no unit rules X -> Y: X takes the rules and the words of every Y it reaches
+    units = defaultdict(list)
+    for lhs, rhs, p in rules:
+        if len(rhs) == 1:
+            units[lhs].append((rhs[0], p))
+
+    def reach(X, p, chain, out):
+        for Y, q in units[X]:
+            if Y in chain:
+                if probabilistic:
+                    raise ValueError('a cycle of unit rules through {}'.format(Y))
+                continue
+            out.append((Y, p * q))
+            reach(Y, p * q, chain | {Y}, out)
+        return out
+
+    merged = defaultdict(float)
+    words = defaultdict(float)
+    for X in dict.fromkeys([lhs for lhs, _, _ in rules] + [cat for cat, _, _ in lexicon]):
+        for Y, q in [(X, 1.0)] + reach(X, 1.0, {X}, []):
+            for lhs, rhs, p in rules:
+                if lhs == Y and len(rhs) > 1:
+                    merged[X, rhs] += q * p
+            for cat, word, p in lexicon:
+                if cat == Y:
+                    words[X, word] += q * p
+
+    # (e) binary right-hand sides, sharing the new symbol of a common tail
+    tails, binary = {}, defaultdict(float)
+
+    def tail_symbol(tail):
+        if tail not in tails:
+            tails[tail] = fresh('_'.join(tail))
+            binary[tails[tail], (tail[0], tail[1] if len(tail) == 2 else tail_symbol(tail[1:]))] += 1.0
+        return tails[tail]
+
+    for (lhs, rhs), p in merged.items():
+        binary[lhs, rhs if len(rhs) == 2 else (rhs[0], tail_symbol(rhs[1:]))] += p
+
+    # keep only what the start symbol reaches
+    reachable, frontier = {start}, [start]
+    while frontier:
+        X = frontier.pop()
+        for (lhs, rhs) in binary:
+            if lhs == X:
+                for s in rhs:
+                    if s not in reachable:
+                        reachable.add(s)
+                        frontier.append(s)
+
+    new_rules, new_lexicon = defaultdict(list), defaultdict(list)
+    for (lhs, rhs), p in binary.items():
+        if lhs in reachable:
+            new_rules[lhs].append((list(rhs), p) if probabilistic else list(rhs))
+    for (cat, word), p in words.items():
+        if cat in reachable:
+            new_lexicon[cat].append((word, p) if probabilistic else word)
+    return type(grammar)(grammar.name + ' (CNF)', dict(new_rules), dict(new_lexicon))
+
+
+# ______________________________________________________________________________
 # Chart Parsing
 
 

@@ -7,7 +7,9 @@ from collections import Counter
 
 import numpy as np
 
-from aima.nlp import CYK_parse, Chart, Grammar, Lexicon, ProbGrammar, ProbLexicon, ProbRules, Rules
+from aima.nlp import (E0, CYK_parse, Chart, Grammar, Lexicon, ProbGrammar, ProbLexicon, ProbRules, Rules,
+                      to_cnf_grammar)
+from aima.probability import HiddenMarkovModel, viterbi
 from aima.text import NgramWordModel, words
 from aima.utils import open_data
 
@@ -199,6 +201,34 @@ def test_ch23_ex7():
     assert generates == {'A': False, 'B': True, 'C': True}
 
 
+def test_ch23_ex10():
+    # 23-Natural-Language-For-Communication/ex_10
+    cnf = to_cnf_grammar(E0)
+    assert all(len(rhs) == 2 and all(s in cnf.rules or s in cnf.lexicon for s in rhs)
+               for alts in cnf.rules.values() for rhs in alts)
+    assert not any('S' in rhs for alts in cnf.rules.values() for rhs in alts)
+    # CYK_parse needs probabilities: 1 for every rule turns it into a recogniser
+    as_pcfg = ProbGrammar('E0 CNF', {lhs: [(rhs, 1.0) for rhs in alts] for lhs, alts in cnf.rules.items()},
+                          {cat: [(w, 1.0) for w in ws] for cat, ws in cnf.lexicon.items()})
+    # words with the same categories are interchangeable: one of each kind, all strings up to 4
+    kinds = {}
+    for word, categories in E0.categories.items():
+        kinds.setdefault(frozenset(categories), word)
+    original, converted, sentences = Chart(E0), Chart(cnf), 0
+    for n in range(1, 5):
+        for s in itertools.product(sorted(kinds.values()), repeat=n):
+            accepted = bool(original.parses(list(s)))
+            assert bool(converted.parses(list(s))) == accepted
+            assert (CYK_parse(list(s), as_pcfg)['S', 0, n] > 0) == accepted
+            sentences += accepted
+    assert sentences > 100
+    random.seed(10)
+    longer = [s for s in (E0.generate_random().split() for _ in range(200)) if 5 <= len(s) <= 8][:10]
+    assert len(longer) == 10
+    for s in longer:
+        assert converted.parses(s) and CYK_parse(s, as_pcfg)['S', 0, len(s)] > 0
+
+
 def count_derivations(rules, lexicon, start, sentence):
     """Number of parse trees, by the inside algorithm with every probability 1."""
     as_pcfg = {lhs: [(tuple(rhs), 1.0) for rhs in alts] for lhs, alts in rules.items()}
@@ -300,3 +330,32 @@ def test_ch23_ex20():
         best = max(itertools.permutations(phrase), key=logp)
         recovered += list(best) == phrase
     assert recovered >= 25  # six times the 1 in 24 of a random order
+
+
+def test_ch23_ex21():
+    # 23-Natural-Language-For-Communication/ex_21
+    # the phone HMM for [m]; the HMM starts from X_0, so a silent Start state enters Onset
+    states = ['Start', 'Onset', 'Mid', 'End', 'Final']
+    transition = [[0, 1, 0, 0, 0], [0, 0.3, 0.7, 0, 0], [0, 0, 0.9, 0.1, 0], [0, 0, 0, 0.4, 0.6],
+                  [0, 0, 0, 0, 1]]
+    emission = {'Onset': {'C1': 0.5, 'C2': 0.2, 'C3': 0.3}, 'Mid': {'C3': 0.2, 'C4': 0.7, 'C5': 0.1},
+                'End': {'C4': 0.1, 'C6': 0.5, 'C7': 0.4}}
+    sensor = {'C%d' % k: [emission.get(s, {}).get('C%d' % k, 0.0) for s in states] for k in range(1, 8)}
+    hmm = HiddenMarkovModel(transition, sensor, prior=[1, 0, 0, 0, 0], states=states)
+    ev = ['C1', 'C2', 'C3', 'C4', 'C4', 'C6', 'C7']
+
+    def joint(path):
+        p, previous = 1.0, 'Start'
+        for state, e in zip(path, ev):
+            p *= transition[states.index(previous)][states.index(state)] * sensor[e][states.index(state)]
+            previous = state
+        return p
+
+    path, probabilities = viterbi(hmm, ev)
+    best = max(joint(p) for p in itertools.product(states, repeat=len(ev)))
+    assert joint(path) == best > 0
+    assert path == ['Onset', 'Onset', 'Mid', 'Mid', 'Mid', 'End', 'End']
+    expected = (0.5 * 0.2 * 0.2 * 0.7 * 0.7 * 0.5 * 0.4) * (0.3 * 0.7 * 0.9 * 0.9 * 0.1 * 0.4)
+    assert math.isclose(best, expected) and math.isclose(expected, 1.33358e-5, rel_tol=1e-5)
+    # viterbi gives the probability of the best path divided by P(C1) = 0.5
+    assert math.isclose(probabilities[-1] * 0.5, expected)

@@ -1,12 +1,15 @@
 """Probability models (Chapter 13-15)"""
 
 import copy
+import itertools
 import math
+import random
 import re
 from collections import defaultdict
 from functools import reduce
 
 from aima.agents import Agent
+from aima.logic import OneCNFWumpusAgent, pit, wumpus_models
 from aima.utils import *
 
 
@@ -338,6 +341,41 @@ class InformationGatheringAgent(Agent):
 
         vpi -= self.decnet.get_expected_utility(variable, self.observation)
         return vpi
+
+
+class ProbabilisticWumpusAgent(OneCNFWumpusAgent):
+    """[Exercise 13.31] A hybrid wumpus agent that, when no unvisited square is provably
+    safe, takes the risk with the least probability of death, computed as in Section
+    13.6: the pits are independent a priori, each with probability pit_probability
+    (except in [1,1]), the wumpus is equally likely in every square but [1,1], and the
+    posterior of a pit sums the prior of the pit configurations of the frontier that
+    agree with the breezes perceived, while that of the wumpus counts the squares that
+    agree with the stenches. The logical part is that of OneCNFWumpusAgent with the extra
+    symbols, i.e., everything the percepts entail."""
+
+    def __init__(self, dimrow=4, pit_probability=0.2):
+        super().__init__(dimrow, extra_symbols=True)
+        self.pit_probability = pit_probability
+
+    def danger(self):
+        """P(pit or wumpus) for every square, given the percepts."""
+        pits, models, wumpus_squares = wumpus_models(self.dimrow, self.belief)
+        p = self.pit_probability
+        weights = [math.prod(p if v else 1 - p for v in m) for m in models]
+        result = {}
+        for square in self.squares():
+            if square in pits:
+                i = pits.index(square)
+                p_pit = sum(w for w, m in zip(weights, models) if m[i]) / sum(weights)
+            else:
+                p_pit = {True: 1.0, False: 0.0}.get(self.belief.get(pit(*square)), p)
+            p_wumpus = 1 / len(wumpus_squares) if square in wumpus_squares else 0.0
+            result[square] = 1 - (1 - p_pit) * (1 - p_wumpus)
+        return result
+
+    def choose_risk(self, candidates):
+        danger = self.danger()
+        return min(candidates, key=lambda square: danger[square])
 
 
 class BayesNode:
@@ -903,16 +941,27 @@ def markov_blanket_sample(X, e, bn):
 
 
 class HiddenMarkovModel:
-    """A Hidden markov model which takes Transition model and Sensor model as inputs"""
+    """A Hidden Markov Model with any number of states, defined by a transition model and a
+    sensor model. transition_model[i][j] is P(X_t+1 = j | X_t = i). The sensor model is either
+    a pair of rows for boolean evidence (sensor_model[0][i] = P(e = True | X = i) and
+    sensor_model[1][i] = P(e = False | X = i), as in the umbrella world), or a dict that maps
+    each evidence symbol e to the vector of P(e | X = i) over the states. The prior is the
+    distribution of X_0 (uniform by default), and states names the states in the paths that
+    viterbi returns (True and False for two states, the indices 0..n-1 otherwise)."""
 
-    def __init__(self, transition_model, sensor_model, prior=None):
+    def __init__(self, transition_model, sensor_model, prior=None, states=None):
         self.transition_model = transition_model
         self.sensor_model = sensor_model
-        self.prior = prior or [0.5, 0.5]
+        n = len(transition_model)
+        self.prior = prior or [1 / n] * n
+        self.states = states or ([True, False] if n == 2 else list(range(n)))
 
     def sensor_dist(self, ev):
         """Return the sensor (observation) distribution corresponding to the evidence ``ev``:
-        the first row of the sensor model when ``ev`` is True, otherwise the second."""
+        the vector of P(ev | X = i) for a dict sensor model; for boolean evidence the first
+        row of the sensor model when ``ev`` is True, otherwise the second."""
+        if isinstance(self.sensor_model, dict):
+            return self.sensor_model[ev]
         if ev is True:
             return self.sensor_model[0]
         else:
@@ -923,8 +972,7 @@ def forward(HMM, fv, ev):
     """Perform one forward (filtering) step of an HMM: project the forward message ``fv``
     through the transition model, weight it by the sensor distribution for evidence ``ev``,
     and return the normalized next forward message. [Figure 15.4]"""
-    prediction = vector_add(scalar_vector_product(fv[0], HMM.transition_model[0]),
-                            scalar_vector_product(fv[1], HMM.transition_model[1]))
+    prediction = np.dot(fv, HMM.transition_model)
     sensor_dist = HMM.sensor_dist(ev)
 
     return normalize(element_wise_product(sensor_dist, prediction))
@@ -954,7 +1002,7 @@ def forward_backward(HMM, ev):
     for i in range(1, t + 1):
         fv[i] = forward(HMM, fv[i - 1], ev[i])
 
-    b = [1.0, 1.0]
+    b = [1.0] * len(HMM.prior)
     sv = [None] * (t + 1)
     for i in range(t, -1, -1):
         sv[i] = normalize(element_wise_product(fv[i], b))
@@ -969,24 +1017,26 @@ def viterbi(HMM, ev):
     [Equation 15.11]
     Viterbi algorithm to find the most likely sequence. Computes the best path and the
     corresponding probabilities, given an HMM model and a sequence of observations.
+    The path is a list of HMM.states; the probability of step i is that of the best path
+    ending there, divided by P(e_1), since the recursion starts from forward(prior, e_1).
     """
     t = len(ev)
     ev = ev.copy()
     ev.insert(0, None)
 
-    m = [[0.0, 0.0] for _ in range(len(ev) - 1)]
+    m = [None] * (len(ev) - 1)
 
     # the recursion is initialized with m1 = forward(P(X0), e1)
-    m[0] = forward(HMM, HMM.prior, ev[1])
+    m[0] = np.array(forward(HMM, HMM.prior, ev[1]), dtype=float)
     # keep track of maximizing predecessors
     backtracking_graph = []
 
     # the probability of reaching state j from state i is transition_model[i][j]
-    n = len(HMM.transition_model)
+    transition = np.array(HMM.transition_model, dtype=float)
     for i in range(1, t):
-        reach = [[HMM.transition_model[k][j] * m[i - 1][k] for k in range(n)] for j in range(n)]
-        m[i] = element_wise_product(HMM.sensor_dist(ev[i + 1]), [max(r) for r in reach])
-        backtracking_graph.append([np.argmax(r) for r in reach])
+        reach = m[i - 1][:, None] * transition
+        m[i] = np.asarray(HMM.sensor_dist(ev[i + 1]), dtype=float) * reach.max(axis=0)
+        backtracking_graph.append(reach.argmax(axis=0))
 
     # computed probabilities
     ml_probabilities = [0.0] * (len(ev) - 1)
@@ -998,12 +1048,107 @@ def viterbi(HMM, ev):
     i_max = np.argmax(m[-1])
 
     for i in range(t - 1, -1, -1):
-        ml_probabilities[i] = m[i][i_max]
-        ml_path[i] = True if i_max == 0 else False
+        ml_probabilities[i] = float(m[i][i_max])
+        ml_path[i] = HMM.states[i_max]
         if i > 0:
             i_max = backtracking_graph[i - 1][i_max]
 
     return ml_path, ml_probabilities
+
+
+def hmm_sample(HMM, steps, rng=random, prior=None):
+    """Sample a run of the HMM: X_0 from the prior (or from the given distribution over
+    HMM.states), then for t = 1..steps a transition and an evidence symbol drawn from the
+    (dict) sensor model. Return the states X_1..X_steps and the evidence e_1..e_steps."""
+    n = len(HMM.transition_model)
+    symbols = list(HMM.sensor_model)
+    i = rng.choices(range(n), weights=prior or HMM.prior)[0]
+    states, evidence = [], []
+    for _ in range(steps):
+        i = rng.choices(range(n), weights=HMM.transition_model[i])[0]
+        states.append(HMM.states[i])
+        evidence.append(rng.choices(symbols, weights=[HMM.sensor_model[e][i] for e in symbols])[0])
+    return states, evidence
+
+
+def hmm_mixture(hmms, weights=None):
+    """[Exercise 15.9] An HMM for a process that follows one of several HMMs, chosen at
+    the start with the given probabilities (uniform by default) and kept for ever: its
+    states are the pairs (k, state of hmms[k]), its transition model is block diagonal,
+    and its filtered distribution, summed over each block, is the posterior of each model.
+    The HMMs must have dict sensor models."""
+    weights = weights or [1 / len(hmms)] * len(hmms)
+    sizes = [len(h.transition_model) for h in hmms]
+    n, offsets = sum(sizes), [sum(sizes[:k]) for k in range(len(hmms))]
+    transition = [[0.0] * n for _ in range(n)]
+    for h, o, m in zip(hmms, offsets, sizes):
+        for i in range(m):
+            transition[o + i][o:o + m] = list(h.transition_model[i])
+    symbols = dict.fromkeys(e for h in hmms for e in h.sensor_model)
+    sensor = {e: [p for h, m in zip(hmms, sizes)
+                  for p in (h.sensor_model[e] if e in h.sensor_model else [0.0] * m)] for e in symbols}
+    prior = [w * p for h, w in zip(hmms, weights) for p in h.prior]
+    states = [(k, s) for k, h in enumerate(hmms) for s in h.states]
+    return HiddenMarkovModel(np.array(transition), {e: np.array(v) for e, v in sensor.items()}, prior, states)
+
+
+# The vacuum robot of Section 15.3.2 in a maze: a list of strings where '#' is a wall;
+# a cell is (row, column), north is up, and the sensor reports a wall bit per heading.
+
+MAZE_HEADINGS = {'N': (-1, 0), 'S': (1, 0), 'W': (0, -1), 'E': (0, 1)}
+
+
+def maze_cells(maze):
+    """The free squares of the maze."""
+    return [(r, c) for r, row in enumerate(maze) for c, ch in enumerate(row) if ch != '#']
+
+
+def maze_free(maze, cell, heading):
+    """Is the square next to cell in the direction of heading free?"""
+    r, c = cell[0] + MAZE_HEADINGS[heading][0], cell[1] + MAZE_HEADINGS[heading][1]
+    return 0 <= r < len(maze) and 0 <= c < len(maze[r]) and maze[r][c] != '#'
+
+
+def maze_move(cell, heading):
+    """The square next to cell in the direction of heading."""
+    return cell[0] + MAZE_HEADINGS[heading][0], cell[1] + MAZE_HEADINGS[heading][1]
+
+
+def maze_hmm(maze, epsilon, policy='random', bias=0.0):
+    """[Section 15.3.2] The localisation HMM of the vacuum robot in a maze: the sensor
+    reports a wall bit per heading (N, S, W, E), each wrong with probability epsilon, and
+    the transition model follows the policy of the robot:
+    'random', a move to a neighbouring square chosen uniformly, as in the book;
+    'southeast' (exercise 15.7), with probability bias a move to the south or east
+    neighbours if there are any, and otherwise a random move;
+    'bump' (exercise 15.8), going straight as long as it can and taking a new heading at
+    random among the free ones when it meets an obstacle; its states are (cell, heading).
+    The prior is uniform."""
+    cells = maze_cells(maze)
+    headings = list(MAZE_HEADINGS)
+    states = [(cell, h) for cell in cells for h in headings] if policy == 'bump' else cells
+    index = {s: i for i, s in enumerate(states)}
+    transition = [[0.0] * len(states) for _ in states]
+    for s in states:
+        cell = s[0] if policy == 'bump' else s
+        free = [h for h in headings if maze_free(maze, cell, h)]
+        if policy == 'bump':
+            moves = {s[1]: 1.0} if s[1] in free else {h: 1 / len(free) for h in free}
+            for h, p in moves.items():
+                transition[index[s]][index[(maze_move(cell, h), h)]] += p
+            continue
+        moves = {h: 1 / len(free) for h in free}
+        southeast = [h for h in free if h in 'SE']
+        if policy == 'southeast' and southeast:
+            moves = {h: (1 - bias) / len(free) + (bias / len(southeast) if h in southeast else 0) for h in free}
+        for h, p in moves.items():
+            transition[index[s]][index[maze_move(cell, h)]] += p
+    walls = [tuple(not maze_free(maze, s[0] if policy == 'bump' else s, h) for h in headings) for s in states]
+    sensor = {}
+    for bits in itertools.product((True, False), repeat=4):
+        errors = [sum(a != b for a, b in zip(bits, w)) for w in walls]
+        sensor[bits] = np.array([epsilon ** d * (1 - epsilon) ** (4 - d) for d in errors])
+    return HiddenMarkovModel(np.array(transition), sensor, states=states)
 
 
 def baum_welch(HMM, observations, iterations=100):

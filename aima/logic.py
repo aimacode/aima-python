@@ -1089,27 +1089,27 @@ class TwoWLClauseDatabase:
 
     def set_first_watched(self, clause, new_watching):
         """Set the first watched literal of ``clause`` (no-op for clauses of length <= 2)."""
-        if len(clause.args) > 2:
+        if len(disjuncts(clause)) > 2:
             self.__twl[clause][0] = new_watching
 
     def set_second_watched(self, clause, new_watching):
         """Set the second watched literal of ``clause`` (no-op for clauses of length <= 2)."""
-        if len(clause.args) > 2:
+        if len(disjuncts(clause)) > 2:
             self.__twl[clause][1] = new_watching
 
     def get_first_watched(self, clause):
         """Return the first watched literal of ``clause``."""
-        if len(clause.args) == 2:
-            return clause.args[0]
-        if len(clause.args) > 2:
+        if len(disjuncts(clause)) == 2:
+            return disjuncts(clause)[0]
+        if len(disjuncts(clause)) > 2:
             return self.__twl[clause][0]
         return clause
 
     def get_second_watched(self, clause):
         """Return the second watched literal of ``clause``."""
-        if len(clause.args) == 2:
-            return clause.args[-1]
-        if len(clause.args) > 2:
+        if len(disjuncts(clause)) == 2:
+            return disjuncts(clause)[-1]
+        if len(disjuncts(clause)) > 2:
             return self.__twl[clause][1]
         return clause
 
@@ -1171,7 +1171,7 @@ class TwoWLClauseDatabase:
 
     def __find_new_watching_literal(self, clause, other_watched, model):
         # if a non-zero literal different from the other watched literal is found
-        if len(clause.args) > 2:
+        if len(disjuncts(clause)) > 2:
             for l in disjuncts(clause):
                 if l != other_watched and pl_true(l, model) is not False:
                     # then it is returned
@@ -1179,9 +1179,9 @@ class TwoWLClauseDatabase:
         return False, None
 
     def __assign_watching_literals(self, clause, model=None):
-        if len(clause.args) > 2:
+        if len(disjuncts(clause)) > 2:
             if model is None or not model:
-                return [clause.args[0], clause.args[-1]]
+                return [disjuncts(clause)[0], disjuncts(clause)[-1]]
             else:
                 return [next(l for l in disjuncts(clause) if pl_true(l, model) is None),
                         next(l for l in disjuncts(clause) if pl_true(l, model) is False)]
@@ -1770,6 +1770,192 @@ class HybridWumpusAgent(Agent):
         actions.extend(self.plan_route(current, shooting_positions, allowed))
         actions.append('Shoot')
         return actions
+
+
+# ______________________________________________________________________________
+# A hybrid agent with a 1-CNF belief state [Exercise 7.35]
+
+
+def wumpus_neighbours(square, dimrow):
+    """The squares next to square in a dimrow x dimrow cave."""
+    x, y = square
+    return [(a, b) for a, b in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))
+            if 1 <= a <= dimrow and 1 <= b <= dimrow]
+
+
+def wumpus_models(dimrow, literals):
+    """The models of a conjunction of literals over P(x, y), W(x, y), B(x, y) and S(x, y)
+    together with the atemporal wumpus physics (B(x, y) iff a pit is next to [x, y],
+    S(x, y) iff the wumpus is next to it, exactly one wumpus), by model checking on the
+    symbols that the literals constrain. ``literals`` maps each symbol to its value.
+    Return (pits, pit_models, wumpus_squares): pit_models lists the consistent truth
+    values of the pits in the squares listed in pits (the unknown pits next to a breeze),
+    every other pit being false if a literal says so and unconstrained otherwise; and
+    wumpus_squares are the squares where the wumpus can be. Raise ValueError if the
+    literals are inconsistent."""
+    squares = [(x, y) for x in range(1, dimrow + 1) for y in range(1, dimrow + 1)]
+    known = {s: literals[pit(*s)] for s in squares if pit(*s) in literals}
+    breezes = {s: literals[breeze(*s)] for s in squares if breeze(*s) in literals}
+    for s, b in breezes.items():
+        if not b:
+            for n in wumpus_neighbours(s, dimrow):
+                if known.get(n):
+                    raise ValueError('inconsistent literals')
+                known[n] = False
+    constraints = [wumpus_neighbours(s, dimrow) for s, b in breezes.items() if b]
+    pits = sorted({n for c in constraints for n in c if n not in known})
+    pit_models = []
+    for values in itertools.product((True, False), repeat=len(pits)):
+        model = {**known, **dict(zip(pits, values))}
+        if all(any(model.get(n) for n in c) for c in constraints):
+            pit_models.append(values)
+    wumpus_squares = [s for s in squares if literals.get(wumpus(*s)) is not False and
+                      all(literals.get(wumpus(*t)) is not True for t in squares if t != s)]
+    for s in squares:
+        if stench(*s) in literals:
+            wumpus_squares = [w for w in wumpus_squares
+                              if (w in wumpus_neighbours(s, dimrow)) == literals[stench(*s)]]
+    if not pit_models or not wumpus_squares:
+        raise ValueError('inconsistent literals')
+    return pits, pit_models, wumpus_squares
+
+
+def wumpus_entailed_literals(dimrow, literals):
+    """[Section 7.7.3] The literals over P(x, y) and W(x, y) that a conjunction of literals
+    over P, W, B and S entails together with the wumpus physics: the 1-CNF belief state
+    that follows from them."""
+    pits, pit_models, wumpus_squares = wumpus_models(dimrow, literals)
+    result = {s: v for s, v in literals.items() if s.op == 'P'}
+    for x, y in itertools.product(range(1, dimrow + 1), repeat=2):
+        if literals.get(breeze(x, y)) is False:
+            for n in wumpus_neighbours((x, y), dimrow):
+                result[pit(*n)] = False
+    for i, s in enumerate(pits):
+        values = {m[i] for m in pit_models}
+        if len(values) == 1:
+            result[pit(*s)] = values.pop()
+    for x, y in itertools.product(range(1, dimrow + 1), repeat=2):
+        if (x, y) not in wumpus_squares:
+            result[wumpus(x, y)] = False
+        elif len(wumpus_squares) == 1:
+            result[wumpus(x, y)] = True
+    return result
+
+
+class OneCNFWumpusAgent(Agent):
+    """[Exercise 7.35] A hybrid wumpus agent (Figure 7.20) for the WumpusEnvironment whose
+    belief state is in 1-CNF, a conjunction of literals over the pits P(x, y) and the
+    wumpus W(x, y): after each percept the agent keeps exactly the literals that the old
+    belief state, the percept and the wumpus physics entail (wumpus_entailed_literals).
+    Such a belief state cannot hold a disjunction like P(3, 1) | P(2, 2); with
+    extra_symbols=True the agent also keeps the literals B(x, y) and S(x, y) of what it
+    perceived, which stand for the disjunctions of the physics (B(2, 1) iff P(1, 1) |
+    P(3, 1) | P(2, 2)), and then knows everything that the full knowledge base entails.
+    The agent knows where it is by dead reckoning, grabs the gold when it sees it,
+    explores the unvisited squares it proves safe, otherwise takes a risk on an unvisited
+    square next to a visited one that it cannot prove unsafe (chosen by choose_risk), and
+    otherwise climbs out of the cave; it never shoots. It records what it perceived in
+    each square in observations, and the squares it took risks on in risks."""
+
+    headings = [(1, 0), (0, 1), (-1, 0), (0, -1)]  # right, down, left, up, as in the XYEnvironment
+
+    def __init__(self, dimrow=4, extra_symbols=False):
+        super().__init__(self.execute)
+        self.dimrow = dimrow
+        self.extra_symbols = extra_symbols
+        self.belief = {}
+        self.location, self.heading = (1, 1), 0
+        self.visited = {(1, 1)}
+        self.observations = {}
+        self.risks = []
+        self.plan = []
+
+    def squares(self):
+        return [(x, y) for x in range(1, self.dimrow + 1) for y in range(1, self.dimrow + 1)]
+
+    def safe(self, square):
+        """The belief state entails that the square has no pit and no wumpus."""
+        return self.belief.get(pit(*square)) is False and self.belief.get(wumpus(*square)) is False
+
+    def unsafe(self, square):
+        """The belief state entails a pit or the wumpus in the square."""
+        return self.belief.get(pit(*square)) is True or self.belief.get(wumpus(*square)) is True
+
+    def tell(self, percept):
+        """Update the belief state with what is perceived in the current square."""
+        here = percept[4] if percept and isinstance(percept[0], list) else (percept or [])
+        b, s = any(isinstance(p, Breeze) for p in here), any(isinstance(p, Stench) for p in here)
+        literals = dict(self.belief)
+        literals.update({breeze(*self.location): b, stench(*self.location): s,
+                         pit(*self.location): False, wumpus(*self.location): False})
+        try:
+            self.belief = wumpus_entailed_literals(self.dimrow, literals)
+        except ValueError:
+            # alive here, the agent assumed no pit and no wumpus here; but the
+            # WumpusEnvironment kills it only at its next action, so it may be wrong
+            return False
+        self.observations[self.location] = (b, s)
+        if self.extra_symbols:
+            self.belief.update({k: v for k, v in literals.items() if k.op in ('B', 'S')})
+        return any(isinstance(p, Glitter) for p in here)
+
+    def route(self, goals, allowed):
+        """Turn and Forward actions along a shortest path to one of goals through allowed."""
+        frontier, parents = [self.location], {self.location: None}
+        while frontier:
+            square = frontier.pop(0)
+            if square in goals:
+                path = []
+                while square != self.location:
+                    path.insert(0, square)
+                    square = parents[square]
+                return self.actions_along(path)
+            for n in wumpus_neighbours(square, self.dimrow):
+                if n not in parents and (n in allowed or n in goals):
+                    parents[n] = square
+                    frontier.append(n)
+        return []
+
+    def actions_along(self, path):
+        actions, square, heading = [], self.location, self.heading
+        for nxt in path:
+            target = self.headings.index((nxt[0] - square[0], nxt[1] - square[1]))
+            turns = (target - heading) % 4
+            actions += ['TurnRight'] * turns if turns < 3 else ['TurnLeft']
+            actions.append('Forward')
+            square, heading = nxt, target
+        return actions
+
+    def choose_risk(self, candidates):
+        """The square to risk among the candidates (the first one, by default)."""
+        return candidates[0]
+
+    def execute(self, percept):
+        glitter = self.tell(percept)
+        safe = {s for s in self.squares() if self.safe(s)} | self.visited
+        if glitter:
+            self.plan = ['Grab'] + self.route({(1, 1)}, safe) + ['Climb']
+        if not self.plan:
+            self.plan = self.route({s for s in safe if s not in self.visited}, safe)
+        if not self.plan:
+            candidates = [s for s in self.squares() if s not in self.visited and not self.unsafe(s) and
+                          any(n in self.visited for n in wumpus_neighbours(s, self.dimrow))]
+            if candidates:
+                target = self.choose_risk(candidates)
+                self.risks.append((target, candidates))
+                self.plan = self.route({target}, safe)
+        if not self.plan:
+            self.plan = self.route({(1, 1)}, safe) + ['Climb']
+        action = self.plan.pop(0)
+        if action == 'Forward':
+            dx, dy = self.headings[self.heading]
+            x, y = self.location[0] + dx, self.location[1] + dy
+            if 1 <= x <= self.dimrow and 1 <= y <= self.dimrow:
+                self.location = (x, y)
+                self.visited.add(self.location)
+        elif action in ('TurnRight', 'TurnLeft'):
+            self.heading = (self.heading + (1 if action == 'TurnRight' else -1)) % 4
+        return action
 
 
 # ______________________________________________________________________________

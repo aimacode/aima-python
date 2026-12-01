@@ -340,3 +340,25 @@ def test_grammar_with_unknown_category():
 
 def test_subspan_of_one_word():
     assert list(subspan(1)) == []
+
+
+def test_to_cnf_grammar():
+    cnf = nlp.to_cnf_grammar(nlp.E_Prob)
+    for lhs, alts in cnf.rules.items():
+        assert all(len(rhs) == 2 for rhs, _ in alts)
+        # the probabilities of the rules and words of each symbol still sum to 1
+        assert abs(sum(p for _, p in alts) + sum(p for _, p in cnf.lexicon.get(lhs, [])) - 1) < 1e-9
+    assert not any('S' in rhs for alts in cnf.rules.values() for rhs, _ in alts)
+    # NP -> Pronoun [0.2], Pronoun -> you [0.4]: NP -> you [0.08]
+    assert dict(cnf.lexicon['NP'])['you'] == pytest.approx(0.08)
+    # a sentence keeps its probability: S -> NP VP [0.6], NP -> you, VP -> is [0.3 * 0.5]
+    P = CYK_parse(['you', 'is'], cnf)
+    assert P['S', 0, 2] == pytest.approx(0.6 * 0.08 * 0.15)
+    # a word inside a longer right-hand side gets a symbol of its own
+    g = nlp.to_cnf_grammar(Grammar('G', Rules(S='NP likes NP'), Lexicon(NP='John | Mary')))
+    assert g.lexicon['W_likes'] == ['likes'] and g.rules['S'] == [['NP', 'W_likes_NP']]
+    assert g.rules['W_likes_NP'] == [['W_likes', 'NP']]
+    assert Chart(g).parses('John likes Mary') and not Chart(g).parses('John Mary')
+    with pytest.raises(ValueError):
+        nlp.to_cnf_grammar(ProbGrammar('loop', ProbRules(S='A [1]', A='B [0.5] | x [0.5]', B='A [1]'),
+                                       ProbLexicon(A='x [1]')))
