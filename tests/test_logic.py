@@ -426,6 +426,30 @@ def test_hybrid_wumpus_agent_make_percept_sentence():
     assert ~percept_glitter(0) in kb.clauses
 
 
+def test_wumpus_kb_successor_state_axioms():
+    # [Section 7.7] moving forward from [1,1] facing east takes the agent to [2,1]
+    kb = WumpusKB(2)
+    kb.make_action_sentence('Forward', 0)
+    assert move_forward(0) in kb.clauses and ~shoot(0) in kb.clauses
+    kb.make_percept_sentence(None, 1)
+    kb.add_temporal_sentences(1)
+    assert kb.ask_if_true(location(2, 1, 1))
+    assert kb.ask_if_true(~location(1, 1, 1))
+
+
+def test_wumpus_kb_ok_with_dead_wumpus():
+    # OK is ~P & ~(W & WumpusAlive): once the wumpus is dead its square is safe
+    from aima.agents import Scream
+    kb = WumpusKB(2)
+    kb.tell(wumpus(2, 2))
+    kb.tell(~pit(2, 2))
+    kb.make_action_sentence('Shoot', 0)
+    kb.make_percept_sentence([Scream()], 1)
+    kb.add_temporal_sentences(1)
+    assert kb.ask_if_true(ok_to_move(2, 2, 1))
+    assert kb.ask_if_true(~ok_to_move(2, 2, 0))
+
+
 def test_hybrid_wumpus_agent_plan_shot():
     # plan_shot lines up with a possible wumpus and ends by shooting, using the
     # same UP/DOWN/LEFT/RIGHT orientations as PlanRoute (it used to use EAST/WEST/…)
