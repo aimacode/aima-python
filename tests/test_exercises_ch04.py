@@ -1,0 +1,465 @@
+"""Tests for the exercises of chapter 4 (Beyond Classical Search)."""
+import itertools
+import math
+import random
+from collections import deque
+
+from aima.search import (Graph, GraphProblemStochastic, LRTAStarAgent, Node, OnlineDFSAgent,
+                         OnlineSearchProblem, PeakFindingProblem, Problem, and_or_graph_search,
+                         astar_search, directions4, hill_climbing, local_beam_search,
+                         random_restart_hill_climbing, simulated_annealing_full, vacuum_world)
+from aima.utils import distance
+
+
+def bfs_cost(problem):
+    reached, frontier = {problem.initial: 0}, deque([problem.initial])
+    while frontier:
+        state = frontier.popleft()
+        if problem.goal_test(state):
+            return reached[state]
+        for action in problem.actions(state):
+            child = problem.result(state, action)
+            if child not in reached:
+                reached[child] = reached[state] + 1
+                frontier.append(child)
+    return None
+
+
+# ex_1 ________________________________________________________________________
+
+GRID = [[1, 2, 3, 4, 5],
+        [2, 9, 4, 6, 7],
+        [3, 4, 8, 11, 12],
+        [5, 6, 10, 13, 30],
+        [7, 8, 14, 15, 16]]
+
+
+def test_ch04_ex1():
+    # 4-Beyond-Classical-Search/ex_1
+    for start in [(0, 0), (4, 0), (2, 2), (0, 4)]:
+        problem = PeakFindingProblem(start, GRID, directions4)
+        assert local_beam_search(problem, k=1) == hill_climbing(problem)
+        # with a vanishing temperature simulated annealing only moves uphill
+        random.seed(1)
+        states = simulated_annealing_full(problem, lambda t: 1e-9 if t < 200 else 0)
+        values = [problem.value(s) for s in states]
+        assert values == sorted(values)
+
+
+# ex_3 ________________________________________________________________________
+
+def tour_cost(cities, tour):
+    return sum(distance(cities[a], cities[b]) for a, b in zip(tour, tour[1:] + tour[:1]))
+
+
+class TSPLocalProblem(Problem):
+    """Complete-state TSP: a state is a tour, a neighbour reverses a segment (2-opt)."""
+
+    def __init__(self, cities):
+        super().__init__(tuple(cities))
+        self.cities = cities
+
+    def actions(self, state):
+        return [(i, j) for i in range(1, len(state)) for j in range(i + 1, len(state))]
+
+    def result(self, state, action):
+        i, j = action
+        return state[:i] + state[i:j + 1][::-1] + state[j + 1:]
+
+    def value(self, state):
+        return -tour_cost(self.cities, state)
+
+
+def permutation_ga(cities, rng, population=30, generations=60):
+    def order_crossover(x, y):
+        i, j = sorted(rng.sample(range(len(x)), 2))
+        middle = x[i:j]
+        rest = [c for c in y if c not in middle]
+        return tuple(rest[:i] + list(middle) + rest[i:])
+
+    def mutate(tour):
+        i, j = rng.sample(range(len(tour)), 2)
+        tour = list(tour)
+        tour[i], tour[j] = tour[j], tour[i]
+        return tuple(tour)
+
+    names = list(cities)
+    pool = [tuple(rng.sample(names, len(names))) for _ in range(population)]
+    for _ in range(generations):
+        pool.sort(key=lambda t: tour_cost(cities, t))
+        parents = pool[:population // 2]
+        children = [order_crossover(*rng.sample(parents, 2)) for _ in range(population - len(parents))]
+        pool = parents + [mutate(c) if rng.random() < 0.2 else c for c in children]
+    return min(pool, key=lambda t: tour_cost(cities, t))
+
+
+def test_ch04_ex3():
+    # 4-Beyond-Classical-Search/ex_3
+    rng = random.Random(3)
+    random.seed(3)
+    for _ in range(3):
+        cities = {i: (rng.random(), rng.random()) for i in range(7)}
+        optimum = min(tour_cost(cities, (0,) + p) for p in itertools.permutations(range(1, 7)))
+        for tour in (hill_climbing(TSPLocalProblem(cities)), permutation_ga(cities, rng)):
+            assert sorted(tour) == list(range(7))
+            assert tour_cost(cities, tour) >= optimum - 1e-12
+
+
+# ex_4 ________________________________________________________________________
+
+class QueensLocalProblem(Problem):
+    """Complete-state n-queens: move one queen within its column; value = -attacking pairs."""
+
+    def __init__(self, initial):
+        super().__init__(tuple(initial))
+        self.n = len(initial)
+
+    def actions(self, state):
+        return [(c, r) for c in range(self.n) for r in range(self.n) if state[c] != r]
+
+    def result(self, state, action):
+        c, r = action
+        return state[:c] + (r,) + state[c + 1:]
+
+    def value(self, state):
+        return -sum(state[a] == state[b] or abs(state[a] - state[b]) == b - a
+                    for a in range(self.n) for b in range(a + 1, self.n))
+
+
+def test_ch04_ex4():
+    # 4-Beyond-Classical-Search/ex_4
+    random.seed(4)
+    rng = random.Random(4)
+    for _ in range(5):
+        problem = QueensLocalProblem([rng.randrange(8) for _ in range(8)])
+        state = hill_climbing(problem)
+        assert all(problem.value(problem.result(state, a)) <= problem.value(state)
+                   for a in problem.actions(state))
+    problem = QueensLocalProblem([0] * 8)
+    best = random_restart_hill_climbing(problem, lambda: tuple(rng.randrange(8) for _ in range(8)),
+                                        restarts=60)
+    assert problem.value(best) == 0
+
+
+# ex_5 ________________________________________________________________________
+
+def outcomes(graph, state, action):
+    """The possible results of an action; an action missing from the graph leaves the state."""
+    return graph.graph_dict[state].get(action, [state])
+
+
+def all_actions(graph):
+    return sorted({a for d in graph.graph_dict.values() for a in d})
+
+
+class ErraticVacuum(GraphProblemStochastic):
+    def actions(self, state):
+        return list(self.graph.graph_dict[state])
+
+
+def plan_reaches_goal(problem, state, plan):
+    if problem.goal_test(state):
+        return True
+    if not plan:
+        return False
+    action, branches = plan
+    return all(s in branches and plan_reaches_goal(problem, s, branches[s])
+               for s in problem.result(state, action))
+
+
+def and_or_search_with_table(problem):
+    """AND-OR search that remembers every state solved (with its subplan) and every
+    state that failed for reasons independent of the current path."""
+    solved, failed = {}, set()
+
+    def or_search(state, path):
+        if problem.goal_test(state):
+            return [], False
+        if state in solved:
+            return solved[state], False
+        if state in failed:
+            return None, False
+        if state in path:
+            return None, True
+        loop = False
+        for action in problem.actions(state):
+            plan, hit = and_search(problem.result(state, action), path + [state])
+            loop = loop or hit
+            if plan is not None:
+                solved[state] = [action, plan]
+                return solved[state], False
+        if not loop:
+            failed.add(state)
+        return None, loop
+
+    def and_search(states, path):
+        plan, loop = {}, False
+        for s in states:
+            plan[s], hit = or_search(s, path)
+            loop = loop or hit
+            if plan[s] is None:
+                return None, loop
+        return plan, loop
+
+    return or_search(problem.initial, [])[0]
+
+
+def test_ch04_ex5():
+    # 4-Beyond-Classical-Search/ex_5
+    for start in ['State_%d' % i for i in range(1, 9)]:
+        problem = ErraticVacuum(start, ['State_7', 'State_8'], vacuum_world)
+        original, tabled = and_or_graph_search(problem), and_or_search_with_table(problem)
+        assert (original is None) == (tabled is None)
+        if tabled is not None:
+            assert plan_reaches_goal(problem, start, original)
+            assert plan_reaches_goal(problem, start, tabled)
+
+
+# ex_6 ________________________________________________________________________
+
+def slippery_vacuum_world():
+    """States (agent, dirt at A, dirt at B); a move may fail and leave the agent in place."""
+    graph = {}
+    for loc, da, db in itertools.product('AB', (True, False), (True, False)):
+        state = (loc, da, db)
+        sucked = (loc, da and loc != 'A', db and loc != 'B')
+        graph[state] = {'Suck': [sucked],
+                        'Left': [('A', da, db), state] if loc == 'B' else [state],
+                        'Right': [('B', da, db), state] if loc == 'A' else [state]}
+    return Graph(graph)
+
+
+def strong_cyclic_plan(graph, goals):
+    """Labelled cyclic plan {state: action}: from every state it covers, each outcome is
+    covered again and some outcome brings the agent strictly closer to a goal."""
+    alive = set(graph.graph_dict)
+    while True:
+        dist, frontier, policy = {g: 0 for g in goals if g in alive}, deque(g for g in goals if g in alive), {}
+        while frontier:
+            target = frontier.popleft()
+            for s in alive - set(dist):
+                for a, outs in graph.graph_dict[s].items():
+                    if target in outs and set(outs) <= alive:
+                        dist[s], policy[s] = dist[target] + 1, a
+                        frontier.append(s)
+                        break
+        if set(dist) == alive:
+            return policy
+        alive = set(dist)
+
+
+def test_ch04_ex6():
+    # 4-Beyond-Classical-Search/ex_6
+    graph = slippery_vacuum_world()
+    goals = [('A', False, False), ('B', False, False)]
+    start = ('A', True, True)
+    # no acyclic plan exists: a failed move could repeat forever
+    assert and_or_graph_search(ErraticVacuum(start, goals, graph)) is None
+    policy = strong_cyclic_plan(graph, goals)
+    assert start in policy
+    rng = random.Random(6)
+    for _ in range(50):
+        state, steps = start, 0
+        while state not in goals:
+            state = rng.choice(graph.graph_dict[state][policy[state]])
+            steps += 1
+            assert steps < 1000
+    # every state the plan can reach is covered by the plan or is a goal
+    seen, frontier = {start}, [start]
+    while frontier:
+        s = frontier.pop()
+        if s in goals:
+            continue
+        for t in graph.graph_dict[s][policy[s]]:
+            assert t in policy or t in goals
+            if t not in seen:
+                seen.add(t)
+                frontier.append(t)
+
+
+# ex_7, ex_10, ex_11 __________________________________________________________
+
+class SensorlessProblem(Problem):
+    """Belief-state problem of a sensorless agent in a (possibly nondeterministic) world."""
+
+    def __init__(self, initial, goals, graph):
+        super().__init__(frozenset(initial))
+        self.goals, self.graph = set(goals), graph
+
+    def actions(self, belief):
+        return all_actions(self.graph)
+
+    def result(self, belief, action):
+        return frozenset(t for s in belief for t in outcomes(self.graph, s, action))
+
+    def goal_test(self, belief):
+        return belief <= self.goals
+
+
+def deterministic_vacuum_world():
+    graph = {}
+    for loc, da, db in itertools.product('AB', (True, False), (True, False)):
+        graph[(loc, da, db)] = {'Suck': [(loc, da and loc != 'A', db and loc != 'B')],
+                                'Left': [('A', da, db)], 'Right': [('B', da, db)]}
+    return Graph(graph)
+
+
+def test_ch04_ex7():
+    # 4-Beyond-Classical-Search/ex_7
+    graph = deterministic_vacuum_world()
+    goals = [s for s in graph.graph_dict if not s[1] and not s[2]]
+    h_star = {s: bfs_cost(SensorlessProblem({s}, goals, graph)) for s in graph.graph_dict}
+
+    def h(node):
+        return max(h_star[s] for s in node.state)
+
+    states = list(graph.graph_dict)
+    for r in range(1, len(states) + 1):
+        for belief in itertools.combinations(states, r):
+            problem = SensorlessProblem(belief, goals, graph)
+            optimal = bfs_cost(problem)
+            assert h(Node(problem.initial)) <= optimal
+    problem = SensorlessProblem(states, goals, graph)
+    assert astar_search(problem, h).path_cost == bfs_cost(problem)
+
+
+def reachable_beliefs(problem):
+    seen, frontier = {problem.initial}, [problem.initial]
+    while frontier:
+        b = frontier.pop()
+        for a in problem.actions(b):
+            c = problem.result(b, a)
+            if c not in seen:
+                seen.add(c)
+                frontier.append(c)
+    return seen
+
+
+def test_ch04_ex10():
+    # 4-Beyond-Classical-Search/ex_10
+    problem = SensorlessProblem(['State_%d' % i for i in range(1, 9)], ['State_7', 'State_8'],
+                                vacuum_world)
+    assert bfs_cost(problem) is None
+    assert not any(problem.goal_test(b) for b in reachable_beliefs(problem))
+
+
+def test_ch04_ex11():
+    # 4-Beyond-Classical-Search/ex_11
+    problem = SensorlessProblem(['State_1', 'State_3', 'State_5', 'State_7'],
+                                ['State_7', 'State_8'], vacuum_world)
+    assert bfs_cost(problem) is None
+    assert not any(problem.goal_test(b) for b in reachable_beliefs(problem))
+
+
+# ex_15 _______________________________________________________________________
+
+# a U-shaped (nonconvex) obstacle opening away from the goal
+WALL = {(4, y) for y in range(2, 9)} | {(x, 2) for x in range(1, 5)} | {(x, 8) for x in range(1, 5)}
+GOAL15, START15 = (9, 5), (2, 5)
+
+
+def free(cell):
+    return 0 <= cell[0] < 11 and 0 <= cell[1] < 11 and cell not in WALL
+
+
+def grid_graph():
+    graph = {}
+    for x, y in itertools.product(range(11), range(11)):
+        if free((x, y)):
+            graph[(x, y)] = {d: (x + dx, y + dy) for d, (dx, dy) in directions4.items()
+                             if free((x + dx, y + dy))}
+    g = Graph(graph)
+    g.least_costs = {s: abs(s[0] - GOAL15[0]) + abs(s[1] - GOAL15[1]) for s in graph}
+    return g
+
+
+class GridLocalProblem(Problem):
+    def __init__(self, initial, graph):
+        super().__init__(initial, GOAL15)
+        self.graph = graph
+
+    def actions(self, state):
+        return list(self.graph.graph_dict[state])
+
+    def result(self, state, action):
+        return self.graph.graph_dict[state][action]
+
+    def value(self, state):
+        return -distance(state, GOAL15)
+
+
+def test_ch04_ex15():
+    # 4-Beyond-Classical-Search/ex_15
+    graph = grid_graph()
+    stuck = hill_climbing(GridLocalProblem(START15, graph))
+    assert stuck != GOAL15
+    agent = LRTAStarAgent(OnlineSearchProblem(START15, GOAL15, graph))
+    state, steps = START15, 0
+    action = agent(state)
+    while action is not None:
+        state = graph.graph_dict[state][action]
+        action = agent(state)
+        steps += 1
+        assert steps < 500
+    assert state == GOAL15
+
+
+# ex_16 _______________________________________________________________________
+
+UNIT = {(1, 0): 'R', (0, 1): 'U', (-1, 0): 'L', (0, -1): 'D'}
+
+
+class InfiniteGrid(Problem):
+    def actions(self, state):
+        # OnlineDFSAgent pops untried actions from the end: right is tried first
+        return [(0, -1), (-1, 0), (0, 1), (1, 0)]
+
+    def result(self, state, action):
+        return state[0] + action[0], state[1] + action[1]
+
+
+def complete_online_agent(problem):
+    """Seeing every successor, the agent walks to the nearest state it has seen but not
+    visited, so states are visited in order of distance from the start."""
+    visited, seen, plan = set(), {}, []
+
+    def program(state):
+        nonlocal plan
+        visited.add(state)
+        if problem.goal_test(state):
+            return None
+        for a in problem.actions(state):
+            seen.setdefault(problem.result(state, a), len(seen))
+        if not plan:
+            known = visited | set(seen)
+            parents, frontier = {state: None}, deque([state])
+            while frontier:
+                s = frontier.popleft()
+                for a in problem.actions(s):
+                    t = problem.result(s, a)
+                    if t in known and t not in parents:
+                        parents[t] = (s, a)
+                        frontier.append(t)
+            target = min((t for t in seen if t not in visited),
+                         key=lambda t: (abs(t[0]) + abs(t[1]), seen[t]))
+            plan = []
+            while parents[target] is not None:
+                target, a = parents[target]
+                plan.insert(0, a)
+        return plan.pop(0)
+
+    return program
+
+
+def test_ch04_ex16():
+    # 4-Beyond-Classical-Search/ex_16
+    goal, steps = (1, -1), 200
+    for agent, reaches in [(OnlineDFSAgent(InfiniteGrid((0, 0), goal)), False),
+                           (complete_online_agent(InfiniteGrid((0, 0), goal)), True)]:
+        state = (0, 0)
+        for _ in range(steps):
+            action = agent(state)
+            if action is None:
+                break
+            state = InfiniteGrid((0, 0)).result(state, action)
+        assert (state == goal) == reaches
