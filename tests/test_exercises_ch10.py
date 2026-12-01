@@ -170,7 +170,11 @@ def test_ch10_ex10():
         assert set(previous.current_state) <= set(level.current_state)
     for level in graph.levels:
         for pair in level.state_mutexes:
-            assert len(pair) == 2 and set(pair) in [set(p) for p in level.state_mutexes]
+            assert len(set(pair)) == 2 and set(pair) <= set(level.current_state)
+    # a literal and its negation are mutex (inconsistent support), as are At(C1, SFO)
+    # and In(C1, P1), whose only supports are the persistence of the one and Load
+    assert {expr('At(C1, SFO)'), expr('NotAt(C1, SFO)')} in [set(m) for m in graph.levels[1].state_mutexes]
+    assert {expr('At(C1, SFO)'), expr('In(C1, P1)')} in [set(m) for m in graph.levels[1].state_mutexes]
     # as in the community answer: literals per level, actions per level (besides the
     # persistence actions), the 16 mutexes of S1, and the goal first in S3
     assert [len(level.current_state) for level in graph.levels] == [10, 18, 24]

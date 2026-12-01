@@ -2099,7 +2099,11 @@ class RealWorldPlanningProblem(PlanningProblem):
         textbook algorithm, may not terminate on a recursive (cyclic) hierarchy whose goal is
         unreachable. Passing max_depth prunes any plan longer than that many actions, which
         guarantees termination (returning None when no solution is found within the bound).
+        As in section 11.4.1, where Act has a refinement with no steps whose precondition is the
+        goal, a goal that already holds gives the empty plan.
         """
+        if self.goal_test():
+            return []
         act = Node(self.initial, None, [self.actions[0]])
         frontier = deque()
         frontier.append(act)
@@ -2145,7 +2149,11 @@ class RealWorldPlanningProblem(PlanningProblem):
         $+: effect possibly add
         $-: effect possibly remove
         $$: possibly add or remove
+
+        A goal that already holds gives the empty plan, the refinement of Act with no steps.
         """
+        if self.goal_test():
+            return []
         frontier = deque(initial_plan)
         while True:
             if not frontier:
