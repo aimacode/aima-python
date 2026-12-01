@@ -115,6 +115,27 @@ class BoxesProblem(Problem):
         return state[0] == 6
 
 
+class PaintingProblem(Problem):
+    """State (agent square, painted squares) on a row of floor squares; one paints the
+    square under oneself or moves to an adjacent unpainted floor square."""
+
+    def __init__(self, initial, floor):
+        super().__init__(initial)
+        self.floor = set(floor)
+
+    def actions(self, state):
+        p, painted = state
+        acts = ['Paint'] if p not in painted else []
+        return acts + [q for q in (p - 1, p + 1) if q in self.floor and q not in painted]
+
+    def result(self, state, action):
+        p, painted = state
+        return (p, painted | {p}) if action == 'Paint' else (action, painted)
+
+    def goal_test(self, state):
+        return state[1] == self.floor
+
+
 def test_ch03_ex2():
     # 3-Solving-Problems-By-Searching/ex_2
     problem = RewritingProblem('ABBC', 'E')
@@ -126,6 +147,13 @@ def test_ch03_ex2():
     assert breadth_first_graph_search(RewritingProblem('ABABAECCEC', 'E')) is None
     boxes = BoxesProblem((0, 1))
     assert len(breadth_first_graph_search(boxes).solution()) == 6
+    # painting a row of 3 floor squares: from an end the squares are painted along a
+    # Hamiltonian path (2|F| - 1 = 5 actions); from the middle there is none, and the
+    # optimal solution enters the middle square twice (6 actions), as in the community
+    # answer; a disconnected floor has no solution
+    assert bfs_cost(PaintingProblem((0, frozenset()), [0, 1, 2])) == 5
+    assert bfs_cost(PaintingProblem((1, frozenset()), [0, 1, 2])) == 6
+    assert bfs_cost(PaintingProblem((0, frozenset()), [0, 2])) is None
     # as in the community answer: 58 strings are reachable, and ABBC -> AEC -> AC -> E
     assert len(reachable_states(RewritingProblem('ABABAECCEC', 'E'))) == 58
     assert node.path_states() == ['ABBC', 'AEC', 'AC', 'E']
