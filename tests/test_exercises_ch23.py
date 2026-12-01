@@ -374,6 +374,13 @@ def test_ch23_ex21():
     assert math.isclose(best, expected) and math.isclose(expected, 1.33358e-5, rel_tol=1e-5)
     # viterbi gives the probability of the best path divided by P(C1) = 0.5
     assert math.isclose(probabilities[-1] * 0.5, expected)
+    # as in the community answer: the Viterbi messages, the 5 possible paths, the second best, the total
+    # probability, and the best path ending in Final
+    assert [round(m * 0.5, 9) for m in probabilities] == [0.5, 0.03, 0.0042, 0.002646, 0.00166698, 0.000083349,
+                                                          0.000013336]
+    paths = sorted((joint(p) for p in itertools.product(states, repeat=len(ev)) if joint(p) > 0), reverse=True)
+    assert len(paths) == 5 and round(paths[1], 8) == 6.67e-6 and round(sum(paths), 7) == 2.13e-5
+    assert round(best * 0.6, 8) == 8.00e-6
 
 
 def test_ch23_ex19():

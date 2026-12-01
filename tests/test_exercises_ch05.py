@@ -3,10 +3,12 @@ import functools
 import itertools
 import math
 import random
+from collections import deque
 
 from aima.games import (ConnectFour, Fig52Game, Game, GameState, Gomoku, StochasticGame,
                         TicTacToe, alpha_beta_cutoff_search, alpha_beta_search,
                         expect_minmax, minmax_decision)
+from aima.search import EightPuzzle
 
 
 def minimax_value(game, state, player, depth=math.inf, eval_fn=None):
@@ -20,10 +22,38 @@ def minimax_value(game, state, player, depth=math.inf, eval_fn=None):
     return max(values) if game.to_move(state) == player else min(values)
 
 
+# ex_2 ________________________________________________________________________
+
+def test_ch05_ex2():
+    # 5-Adversarial-Search/ex_2
+    goal = (1, 2, 3, 4, 5, 6, 7, 8, 0)
+    puzzle = EightPuzzle(goal)
+    distance = {goal: 0}
+    frontier = deque([goal])
+    while frontier:
+        state = frontier.popleft()
+        for action in puzzle.actions(state):
+            child = puzzle.result(state, action)
+            if child not in distance:
+                distance[child] = distance[state] + 1
+                frontier.append(child)
+    assert len(distance) == math.factorial(9) // 2 == 181440  # as in the community answer
+    assert len(distance) ** 2 == 32920473600  # as in the community answer
+
+    def neighbors(state):
+        return [puzzle.result(state, a) for a in puzzle.actions(state)]
+
+    assert all(abs(distance[n] - distance[s]) == 1
+               for s in distance for n in neighbors(s))  # bipartite, as in the community answer
+    assert all(any(distance[n] == 3 for n in neighbors(s))
+               for s in distance if distance[s] == 2)  # as in the community answer
+
+
 # ex_3 ________________________________________________________________________
 
-MAP = {'a': {'b', 'c'}, 'b': {'a', 'd'}, 'c': {'a', 'd', 'e'}, 'd': {'b', 'c', 'f'},
-       'e': {'c', 'f'}, 'f': {'d', 'e'}}
+# the map of the figure: the path a-b-c-d, with e and f hanging from d
+MAP = {'a': {'b'}, 'b': {'a', 'c'}, 'c': {'b', 'd'}, 'd': {'c', 'e', 'f'},
+       'e': {'d'}, 'f': {'d'}}
 
 
 class PursuitEvasion(Game):
@@ -61,6 +91,15 @@ def test_ch05_ex3():
         for search in (minmax_decision, alpha_beta_search):
             move = search(game.initial, game)
             assert minimax_value(game, game.result(game.initial, move), 'P') == root
+    # P on b, E on d: the root is worth -4 and P moves to c; cc is -2, de and df are -4,
+    # as in the community answer
+    game = PursuitEvasion('b', 'd', 10)
+    assert minimax_value(game, game.initial, 'P') == -4
+    assert minmax_decision(game.initial, game) == alpha_beta_search(game.initial, game) == 'c'
+    assert minimax_value(game, ('E', 'c', 'd', 1), 'P') == -4
+    assert game.utility(('P', 'c', 'c', 2), 'P') == -2
+    assert minimax_value(game, ('E', 'd', 'e', 3), 'P') == -4
+    assert minimax_value(game, ('E', 'd', 'f', 3), 'P') == -4
 
 
 # ex_7 ________________________________________________________________________
@@ -104,6 +143,31 @@ def test_ch05_ex7():
                     move = rng.choice(game.actions(state))
                 state = game.result(state, move)
             assert game.utility(state, me) >= root_value
+    # the tree of the community answer: minimax takes a1 and gets 5 against any MIN, while
+    # against a MIN that always plays its right-hand move a2 would get 10
+    leaves = {('a1', 'l'): 5, ('a1', 'r'): 5, ('a2', 'l'): 0, ('a2', 'r'): 10}
+
+    class TwoMoves(Game):
+        initial = ()
+
+        def actions(self, state):
+            return ['a1', 'a2'] if not state else ['l', 'r']
+
+        def result(self, state, move):
+            return state + (move,)
+
+        def terminal_test(self, state):
+            return len(state) == 2
+
+        def utility(self, state, player):
+            return leaves[state] if player == 'MAX' else -leaves[state]
+
+        def to_move(self, state):
+            return 'MAX' if not state else 'MIN'
+
+    tree = TwoMoves()
+    assert minmax_decision((), tree) == 'a1' and minimax_value(tree, (), 'MAX') == 5
+    assert [leaves[(a, 'r')] for a in ('a1', 'a2')] == [5, 10]
 
 
 # ex_8 ________________________________________________________________________
@@ -171,8 +235,12 @@ def loop_aware_values(game):
 
 def test_ch05_ex8():
     # 5-Adversarial-Search/ex_8
-    for n in range(3, 9):
+    for n in range(3, 12):
         assert loop_aware_values(LineGame(n))[LineGame(n).initial] == (1 if n % 2 == 0 else -1)
+    # the backed-up values of the tree for n = 4, as in the community answer
+    values = loop_aware_values(LineGame(4))
+    assert values[('A', 1, 4)] == values[('B', 2, 4)] == values[('A', 2, 3)] == 1
+    assert values[('B', 1, 3)] == values[('A', 1, 2)] == values[('B', 3, 2)] == -1
 
 
 # ex_9 ________________________________________________________________________
@@ -214,6 +282,15 @@ def test_ch05_ex9():
               for a in game.actions(game.initial)}
     assert values[move] == max(values.values())
     assert move == (2, 2) and values[(2, 2)] == 1
+    # the twelve positions at depth 2, as in the community answer
+    depth2 = {((2, 2), (1, 1)): 1, ((2, 2), (1, 2)): 2,
+              ((1, 1), (1, 2)): 1, ((1, 1), (1, 3)): 0, ((1, 1), (2, 2)): -1,
+              ((1, 1), (2, 3)): 1, ((1, 1), (3, 3)): 0,
+              ((1, 2), (1, 1)): -1, ((1, 2), (2, 2)): -2, ((1, 2), (2, 1)): 0,
+              ((1, 2), (3, 1)): -1, ((1, 2), (3, 2)): 0}
+    for (x, o), expected in depth2.items():
+        state = game.result(game.result(game.initial, x), o)
+        assert linear_eval(state) == expected
     assert values[(1, 1)] == -1 and values[(1, 2)] == -2
     assert count_games() == 255168 <= math.factorial(9) * 3
 

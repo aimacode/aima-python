@@ -21,9 +21,9 @@
 # # Finding the Most Likely Sequence with Viterbi Algorithm
 #
 # ## Introduction
-# An ***Hidden Markov Model*** (HMM) network is parameterized by two distributions:
+# A *Hidden Markov Model* (HMM) network is parameterized by two distributions:
 #
-# - the *emission or sensor probabilties* giving the conditional probability of observing evidence values for each hidden state;
+# - the *emission or sensor probabilities* giving the conditional probability of observing evidence values for each hidden state;
 # - the *transition probabilities* giving the conditional probability of moving between states during the sequence. 
 #
 # Additionally, an *initial distribution* describes the probability of a sequence starting in each state.
@@ -50,7 +50,7 @@ from aima.probability import *
 # $$
 #
 # The *Viterbi algorithm* is a dynamic programming algorithm for *finding the most likely sequence of hidden states*, called the Viterbi path, that results in a sequence of observed events in the context of HMMs.
-# This algorithms is useful in many applications, including *speech recognition*, where the aim is to find the most likely sequence of words, given a series of sounds and the *reconstruction of bit strings transmitted over a noisy channel*.
+# This algorithm is useful in many applications, including *speech recognition*, where the aim is to find the most likely sequence of words, given a series of sounds and the *reconstruction of bit strings transmitted over a noisy channel*.
 
 # %%
 # %psource viterbi
@@ -61,7 +61,7 @@ from aima.probability import *
 #
 # > You are the security guard stationed at a secret under-ground installation. Each day, you try to guess whether it’s raining today, but your only access to the outside world occurs each morning when you see the director coming in with, or without, an umbrella.
 #
-# In this problem $t$ corresponds to each day of the week, the hidden state $X_t$ represent the *weather* outside at day $t$ (whether it is rainy or sunny) and observations record $E_t$ whether at day $t$ the security guard sees the director carrying an *umbrella* or not.
+# In this problem $t$ corresponds to each day of the week, the hidden state $X_t$ represents the *weather* outside at day $t$ (whether it is rainy or sunny) and observations record $E_t$ whether at day $t$ the security guard sees the director carrying an *umbrella* or not.
 
 # %% [markdown]
 # #### Observation Emission or Sensor Probabilities $P(E_t := Umbrella_t | X_t := Weather_t)$

@@ -18,7 +18,7 @@
 # %% [markdown]
 # # SARSA: on-policy temporal-difference control (Section 21.3)
 #
-# `SARSALearningAgent` from [`reinforcement_learning.py`](reinforcement_learning.py) is the on-policy counterpart of Q-learning: it bootstraps on the action its exploration policy actually takes, rather than the greedy maximum.
+# `SARSALearningAgent` from [`reinforcement_learning.py`](reinforcement_learning.py) is the on-policy counterpart of Q-learning: it bootstraps on the action that its exploration policy takes, whereas Q-learning bootstraps on the greedy maximum.
 
 # %%
 from aima.reinforcement_learning import SARSALearningAgent, QLearningAgent, run_single_trial

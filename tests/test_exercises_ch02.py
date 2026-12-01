@@ -61,6 +61,14 @@ def test_ch02_ex2():
         for steps in (1, 2, 3, 4):
             _, score = run(ReflexVacuumAgent(), status, loc, steps)
             assert score == best_score(status, loc, steps)
+    # over 1000 steps, starting in A, as in the community answer
+    for a, b, expected in [('Clean', 'Clean', 2000), ('Dirty', 'Clean', 2000),
+                           ('Clean', 'Dirty', 1999), ('Dirty', 'Dirty', 1998)]:
+        assert run(ReflexVacuumAgent(), {loc_A: a, loc_B: b}, loc_A, 1000)[1] == expected
+    # going to B first when both are dirty scores 1996, as in the community answer
+    plan = iter(['Right', 'Suck', 'Left', 'Suck'] + ['NoOp'] * 996)
+    assert run(Agent(lambda percept: next(plan)), {loc_A: 'Dirty', loc_B: 'Dirty'},
+               loc_A, 1000)[1] == 1996
 
 
 def test_ch02_ex11():
@@ -72,6 +80,10 @@ def test_ch02_ex11():
                          status, loc, 20)
         assert len(env.history) == 20
         assert score == sum(list(h.values()).count('Clean') for h in env.history)
+    # the reflex agent averages 1999.25 over the 8 configurations, as in the community answer
+    scores = [run(ReflexVacuumAgent(), status, loc, 1000)[1]
+              for status, loc in all_configurations()]
+    assert sum(scores) / 8 == 1999.25
 
 
 def test_ch02_ex12():

@@ -30,6 +30,11 @@ def test_ch09_ex4():
     check_unifiers([('P(A, B, B)', 'P(x, y, z)', True), ('Q(y, G(A, B))', 'Q(G(x, x), y)', False),
                     ('Older(Father(y), y)', 'Older(Father(x), John)', True),
                     ('Knows(Father(y), y)', 'Knows(x, x)', False)])
+    # as in the community answer
+    assert unify(expr('P(A, B, B)'), expr('P(x, y, z)'), {}) == {expr('x'): expr('A'), expr('y'): expr('B'),
+                                                                expr('z'): expr('B')}
+    theta = unify(expr('Older(Father(y), y)'), expr('Older(Father(x), John)'), {})
+    assert {v: full_subst(theta, v) for v in theta} == {expr('x'): expr('John'), expr('y'): expr('John')}
 
 
 def test_ch09_ex5():
@@ -99,6 +104,8 @@ def test_ch09_ex9():
     assert next(fol_fc_ask(forward, expr('P(B)'))) == {}
     assert list(fol_fc_ask(forward, expr('Q(A)'))) == []
     assert expr('Q(A)') not in forward.clauses
+    # as in the community answer: FC stops with these facts
+    assert {c for c in forward.clauses if c.op != '==>'} == set(map(expr, ['P(A)', 'Q(B)', 'P(F(B))', 'P(B)']))
     # depth-first backward chaining keeps rewriting P(B) into P(F(B)), P(F(F(B))), ...
     class Bounded(FolKB):
         goals = []
@@ -274,6 +281,14 @@ def test_ch09_ex23():
     theta = bounded_forward_chaining(expr('Ancestor(Mother(y), John)'), 3)
     assert full_subst(theta, expr('y')) == expr('John')
     assert bounded_forward_chaining(expr('Ancestor(Mother(John), Mother(Mother(John)))'), 3) is None
+    # as in the community answer: (1) at once, (2) and (3) after one iteration, (3) with y unbound
+    assert bounded_forward_chaining(expr('Ancestor(Mother(y), John)'), 0) is not None
+    query = expr('Ancestor(Mother(Mother(y)), John)')
+    assert bounded_forward_chaining(query, 0) is None
+    assert full_subst(bounded_forward_chaining(query, 1), expr('y')) == expr('John')
+    query = expr('Ancestor(Mother(Mother(Mother(y))), Mother(y))')
+    assert bounded_forward_chaining(query, 0) is None
+    assert full_subst(bounded_forward_chaining(query, 1), expr('y')) == expr('y')
 
 
 def refute(clauses):
@@ -288,6 +303,11 @@ def test_ch09_ex24():
     # 9-Inference-In-First-Order-Logic/ex_24
     clauses = conjuncts(fol_to_cnf('Exists(p, ForAll(q, S(p, q) <=> ~S(q, q)))'))
     assert len(clauses) == 2
+    # as in the community answer: S(P, q) | S(q, q) and ~S(P, q) | ~S(q, q), with P the Skolem constant
+    skolem = clauses[0].args[0].args[0]
+    assert {canonical_clause(c) for c in clauses} == {
+        canonical_clause(expr('S')(skolem, expr('q')) | expr('S(q, q)')),
+        canonical_clause(~expr('S')(skolem, expr('q')) | expr('~S(q, q)'))}
     assert refute(clauses)
 
 
@@ -295,6 +315,10 @@ def test_ch09_ex26():
     # 9-Inference-In-First-Order-Logic/ex_26
     resolvents = fol_resolvents(expr('P(x) | Q(x)'), expr('~P(A) | ~Q(B)'))
     assert len({canonical_clause(r) for r in resolvents}) == 2
+    # as in the community answer
+    resolvents = fol_resolvents(expr('P(x) | Q(x)'), expr('~P(A) | ~P(B)'))
+    assert {canonical_clause(r) for r in resolvents} == {canonical_clause(expr('Q(A) | ~P(B)')),
+                                                         canonical_clause(expr('Q(B) | ~P(A)'))}
 
 
 def head_inference(kind):

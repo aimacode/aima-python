@@ -140,6 +140,8 @@ def test_ch04_ex4():
     best = random_restart_hill_climbing(problem, lambda: tuple(rng.randrange(8) for _ in range(8)),
                                         restarts=60)
     assert problem.value(best) == 0
+    # every state has 56 neighbours, as in the community answer
+    assert len(problem.actions(problem.initial)) == 56
 
 
 # ex_5 ________________________________________________________________________
@@ -258,6 +260,9 @@ def test_ch04_ex6():
     assert and_or_graph_search(ErraticVacuum(start, goals, graph)) is None
     policy = strong_cyclic_plan(graph, goals)
     assert start in policy
+    # [Suck, L: Right, if State = 5 then L else Suck], as in the community answer
+    assert policy[start] == 'Suck'
+    assert policy[('A', False, True)] == 'Right' and policy[('B', False, True)] == 'Suck'
     rng = random.Random(6)
     for _ in range(50):
         state, steps = start, 0
@@ -350,6 +355,29 @@ def test_ch04_ex11():
                                 ['State_7', 'State_8'], vacuum_world)
     assert bfs_cost(problem) is None
     assert not any(problem.goal_test(b) for b in reachable_beliefs(problem))
+    # two belief states, Suck leaves each unchanged, as in the community answer
+    left = frozenset(['State_1', 'State_3', 'State_5', 'State_7'])
+    right = frozenset(['State_2', 'State_4', 'State_6', 'State_8'])
+    assert reachable_beliefs(problem) == {left, right}
+    assert problem.result(left, 'Suck') == left and problem.result(right, 'Suck') == right
+    assert problem.result(left, 'Right') == right and problem.result(right, 'Left') == left
+
+
+# ex_13 _______________________________________________________________________
+
+def test_ch04_ex13():
+    # 4-Beyond-Classical-Search/ex_13
+    squares = [(x, y) for x in range(1, 4) for y in range(1, 4)]
+    edges = [(a, b) for a in squares for b in squares
+             if a < b and abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1]
+    assert len(edges) == 12  # as in the community answer
+    assert 2 ** len(edges) == 4096  # as in the community answer
+    assert len(squares) * 2 ** len(edges) == 36864  # as in the community answer
+    assert len(squares) * 3 ** len(edges) == 4782969  # as in the community answer
+    # the moves out of (1,1) that may be blocked by an internal wall
+    open_moves = [d for d in directions4.values()
+                  if (1 + d[0], 1 + d[1]) in squares]
+    assert len(open_moves) == 2 and 2 ** len(open_moves) == 4  # as in the community answer
 
 
 # ex_15 _______________________________________________________________________
@@ -512,3 +540,83 @@ def test_ch04_ex16():
                 break
             state = InfiniteGrid((0, 0)).result(state, action)
         assert (state == goal) == reaches
+
+
+def online_iterative_deepening(problem, start):
+    """The complete agent of the community answer: depth-limited walks of growing limit
+    from the start, goal-testing the observed successors and walking back on failure."""
+    visited = [start]
+
+    def move(state):
+        visited.append(state)
+
+    def dls(s, limit, path):
+        for a in problem.actions(s):
+            if problem.goal_test(problem.result(s, a)):
+                move(problem.result(s, a))
+                return True
+        if limit == 0:
+            return False
+        for a in problem.actions(s):
+            s2 = problem.result(s, a)
+            if s2 not in path:
+                move(s2)
+                if dls(s2, limit - 1, path | {s2}):
+                    return True
+                move(s)
+        return False
+
+    for limit in itertools.count():
+        if problem.goal_test(start) or dls(start, limit, {start}):
+            return visited
+
+
+def test_ch04_ex16_values():
+    # 4-Beyond-Classical-Search/ex_16
+    class Ordered(InfiniteGrid):
+        def actions(self, state):
+            return [(1, 0), (0, 1), (-1, 0), (0, -1)]
+
+    # online DFS only walks along the positive x axis, as in the community answer
+    agent, state, seen = OnlineDFSAgent(InfiniteGrid((0, 0), (1, -1))), (0, 0), set()
+    for _ in range(50):
+        seen.add(state)
+        state = InfiniteGrid((0, 0)).result(state, agent(state))
+    assert seen == {(x, 0) for x in range(50)}
+    # the complete agent visits (0, 0), (1, 0), (1, -1), as in the community answer
+    assert online_iterative_deepening(Ordered((0, 0), (1, -1)), (0, 0)) == [(0, 0), (1, 0), (1, -1)]
+
+
+# The scene of the figure (geometric-scene), in the units of its drawing.
+FIGURE_POLYGONS = [
+    [(1255.16, 585.992), (1073.1, 1214.09), (909.242, 585.992)],
+    [(1592.2, 792.758), (1716.1, 221.57), (1979.44, 470.551)],
+    [(1878.71, 672.465), (1878.71, 1491.73), (2402.12, 1491.73), (2402.12, 672.465)],
+    [(281.148, 26.1602), (281.148, 422.141), (1532.79, 422.141), (1532.79, 26.1602)],
+    [(221.973, 717.98), (656.637, 617.848), (893.313, 1136.71), (602.016, 1537.24),
+     (146.875, 1127.61)],
+    [(2677.48, 444.898), (2679.76, 133.121), (2424.87, 5.67969), (2179.1, 151.328),
+     (2179.1, 442.621), (2461.29, 633.781)],
+    [(2661.84, 1505.6), (2807.69, 1350.64), (2734.77, 584.961), (2470.41, 1387.1)],
+    [(1590.6, 1537.33), (1809.38, 1309.44), (1280.67, 999.52), (1280.67, 1500.86)]]
+FIGURE_S, FIGURE_G = (165.02, 204.059), (2880.02, 1479.07)
+
+
+def test_ch04_ex15_figure():
+    # 4-Beyond-Classical-Search/ex_15
+    world = PolygonWorld(FIGURE_POLYGONS, FIGURE_G, width=3000, height=1600)
+    problem = PolygonNavigationProblem(FIGURE_S, FIGURE_G, world.obstacles())
+    state, path = FIGURE_S, [FIGURE_S]
+    while state != FIGURE_G:
+        best = min(problem.actions(state), key=lambda q: distance(q, FIGURE_G))
+        assert distance(best, FIGURE_G) < distance(state, FIGURE_G)  # never stuck here
+        state = best
+        path.append(state)
+    # as in the community answer: pentagon left and top vertices, quadrilateral top-left
+    # corner, top of the thin quadrilateral, G; about 3816 against 3344
+    assert path == [FIGURE_S, (146.875, 1127.61), (602.016, 1537.24), (1590.6, 1537.33),
+                    (2661.84, 1505.6), FIGURE_G]
+    length = sum(distance(a, b) for a, b in zip(path, path[1:]))
+    shortest = astar_search(problem).path_cost
+    assert round(length) == 3816 and round(shortest) == 3344
+    assert round(length / shortest - 1, 2) == 0.14

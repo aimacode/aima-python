@@ -1,44 +1,52 @@
-# aima-python in the browser (JupyterLite proof-of-concept)
+# aima-python in the browser
 
-This folder builds a **JupyterLite** site that runs a few `aima` notebooks
-entirely in the browser via [Pyodide](https://pyodide.org) — no server, no
-local install. It is the first concrete step of the "Python web companion"
-discussed in [issue #1072](https://github.com/aimacode/aima-python/issues/1072).
+This folder builds a [JupyterLite](https://jupyterlite.readthedocs.io) site that
+runs some of the `aima` notebooks in the browser through
+[Pyodide](https://pyodide.org), with no server and no installation. It is a
+first version of the Python web companion discussed in
+[issue #1072](https://github.com/aimacode/aima-python/issues/1072), deployed on
+GitHub Pages at <https://aimacode.github.io/aima-python/lite/> next to the API
+documentation (<https://aimacode.github.io/aima-python/>).
 
-When deployed, it lives next to the API docs on GitHub Pages:
+## Notebooks
 
-- API docs: <https://aimacode.github.io/aima-python/>
-- Try in browser: <https://aimacode.github.io/aima-python/lite/>
+Pyodide provides wheels of the scientific Python packages (numpy, scipy,
+matplotlib, networkx, pandas and so on), but not those of the native
+dependencies in `requirements.txt` (TensorFlow and Keras, OpenCV, `cvxopt`,
+`qpsolvers`). Hence, the `aima` wheel is installed with `deps=False`, and the
+site has a notebook for each module that only imports packages of Pyodide:
 
-## What runs (and what does not)
+- `content/agents.ipynb`: reflex and model-based agents in the vacuum world (`aima.agents`).
+- `content/search.ipynb`: BFS and A* on the Romania map, with step-through players for the search, the 8-puzzle and n-queens, and an 8-puzzle to solve by hand (`aima.search`, `aima.widgets`).
+- `content/games.ipynb`: minimax and alpha-beta on Tic-Tac-Toe, with a replay of the game tree each one explores and a game of tic-tac-toe against them (`aima.games`, `aima.widgets`).
+- `content/csp.ipynb`: map coloring (AC-3 and backtracking) and N-queens (min-conflicts), with step-through players of the solvers and a map to color by hand (`aima.csp`, `aima.widgets`).
+- `content/logic.ipynb`: propositional model checking, DPLL and first-order forward chaining, with a replay of DPLL and a wumpus world to explore (`aima.logic`, `aima.widgets`).
+- `content/planning.ipynb`: STRIPS planning (spare tire, air cargo) with GraphPlan, with a player that executes a plan and one that shows the planning graph level by level (`aima.planning`, `aima.widgets`).
+- `content/probability.ipynb`: exact and approximate inference on the burglary network (`aima.probability`).
+- `content/mdp.ipynb`: value and policy iteration on the 4x3 grid world (`aima.mdp`).
+- `content/reinforcement_learning.ipynb`: Q-learning on the grid world (`aima.reinforcement_learning`).
+- `content/learning.ipynb`: decision tree and naive Bayes on an inline dataset (`aima.learning`).
+- `content/knowledge.ipynb`: current-best-hypothesis learning (`aima.knowledge`).
+- `content/nlp.ipynb`: probabilistic CYK parsing (`aima.nlp`).
+- `content/text.ipynb`: unigram and bigram language models (`aima.text`).
+- `content/game_theory.ipynb`: Nash equilibria, zero-sum games and the Shapley value (`aima.game_theory`).
 
-Pyodide ships scientific-Python wheels (numpy, scipy, matplotlib, networkx,
-pandas, …), so the *lightweight* parts of `aima` work in the browser. The
-heavy native dependencies in `requirements.txt` — TensorFlow/Keras, OpenCV
-(`cv2`), `cvxopt`, `qpsolvers` — are **not** available in Pyodide, so notebooks
-that need them (deep learning, parts of perception, LP-based game theory)
-cannot run here. The `aima` wheel is therefore installed with `deps=False` and
-the demo notebooks are restricted to modules that import only Pyodide-provided
-packages.
+`content/Welcome.ipynb` shows the installation cell with which every notebook
+starts.
 
-The companion ships a notebook per Pyodide-compatible module:
-
-- `content/agents.ipynb` — reflex vs. model-based agents in the vacuum world (`aima.agents`).
-- `content/search.ipynb` — BFS / A* on the Romania map, with step-through players for the search, the 8-puzzle and n-queens, and an 8-puzzle to solve by hand (`aima.search`, `aima.widgets`).
-- `content/games.ipynb` — minimax / alpha-beta on Tic-Tac-Toe, with a replay of the game tree each one explores and a game of tic-tac-toe against them (`aima.games`, `aima.widgets`).
-- `content/csp.ipynb` — map colouring (AC-3 / backtracking) and N-queens (min-conflicts), with step-through players of the solvers and a map to color by hand (`aima.csp`, `aima.widgets`).
-- `content/logic.ipynb` — propositional model checking / DPLL and first-order forward chaining, with a replay of DPLL and a wumpus world to explore (`aima.logic`, `aima.widgets`).
-- `content/planning.ipynb` — STRIPS planning (spare tire, air cargo) with GraphPlan, with a player that executes a plan and one that shows the planning graph level by level (`aima.planning`, `aima.widgets`).
-- `content/probability.ipynb` — exact and approximate inference on the burglary network (`aima.probability`).
-- `content/mdp.ipynb` — value / policy iteration on the 4x3 grid world (`aima.mdp`).
-- `content/reinforcement_learning.ipynb` — Q-learning on the grid world (`aima.reinforcement_learning`).
-- `content/learning.ipynb` — decision tree and naive Bayes on an inline dataset (`aima.learning`).
-- `content/knowledge.ipynb` — current-best-hypothesis learning (`aima.knowledge`).
-- `content/nlp.ipynb` — probabilistic CYK parsing (`aima.nlp`).
-- `content/text.ipynb` — unigram / bigram language models (`aima.text`).
-- `content/game_theory.ipynb` — Nash equilibria, zero-sum games, Shapley value (`aima.game_theory`).
-
-`content/Welcome.ipynb` shows the one-cell install pattern used by every notebook.
+Most modules need only numpy; `aima.logic` and `aima.planning` also need
+`networkx`, and `aima.csp` and `aima.planning` need `sortedcontainers`, two
+pure-Python packages of Pyodide that `jupyter-lite.json` preloads in the kernel.
+`game_theory.ipynb` also installs scipy (with `piplite.install("scipy")`) for
+its linear programs. Three parts of the library stay out of the site, since
+they need native wheels that Pyodide does not provide: `deep_learning`
+(TensorFlow and Keras), `perception` (OpenCV) and the SVM of `learning`
+(`cvxopt`, `qpsolvers`). For the other modules to load in the browser, two
+optional dependencies are imported when they are used, and not at the top of
+the module: `ipythonblocks` in `aima.agents`, which `logic`, `csp` and
+`planning` import, and `qpsolvers` in `aima.learning` (only needed by the SVM).
+Also, the example datasets that `learning` builds at import time are skipped
+when the files of `aima-data` are missing.
 
 ## Widgets
 
@@ -50,44 +58,28 @@ frontend in the site, and `build.sh` bundles the matching `ipywidgets`,
 `jupyterlab_widgets` and `comm` wheels, so `piplite.install("ipywidgets")` works
 offline once the site has loaded.
 
-Of the other libraries tried in this build, ipycanvas and bqplot work,
+As for the other widget libraries, ipycanvas and bqplot also work in this build,
 `%matplotlib inline` gives static images, and ipympl (`%matplotlib widget`) fails
-in the Pyodide kernel; none of them is needed for these views.
+in the Pyodide kernel; the views use none of them.
 
-Most modules need only numpy; `aima.logic`/`aima.planning` need `networkx`,
-`aima.csp`/`aima.planning` need `sortedcontainers` (both pure-Python and shipped
-with Pyodide — preloaded for the kernel in `jupyter-lite.json`). `game_theory.ipynb`
-additionally `piplite.install("scipy")`s for its linear-program solver.
-
-A few modules stay out of the companion because they need native wheels Pyodide
-does not provide: `deep_learning` (TensorFlow/Keras), `perception` (OpenCV), and
-the SVM path in `learning` (`cvxopt`/`qpsolvers`).
-
-To make the importable modules load cleanly in the browser, two optional
-dependencies are now imported lazily rather than at module top level: the
-`ipythonblocks` GUI dependency in `aima.agents` (so `logic`/`csp`/`planning`/...
-import without it) and `qpsolvers` in `aima.learning` (needed only by SVM). The
-example datasets `learning` builds at import time are also guarded so the module
-imports when the `aima-data` files are absent.
-
-## Build locally
+## Build
 
 ```bash
 cd lite
-./build.sh          # builds the aima wheel + runs `jupyter lite build`
+./build.sh          # builds the aima wheel and runs `jupyter lite build`
 python -m http.server -d _output 8000   # then open http://localhost:8000
 ```
 
-`build.sh` installs the build toolchain from `requirements-lite.txt`, builds an
-`aima` wheel from the repo root, and bundles it into the JupyterLite site so the
-notebooks can `piplite.install("aima", deps=False)` offline.
+`build.sh` installs the build tools listed in `requirements-lite.txt`, builds
+an `aima` wheel from the root of the repository and bundles it into the site,
+so that the notebooks can run `piplite.install("aima", deps=False)` offline.
 
-## Verify in a real browser
+## Check in a browser
 
-`build.sh` proves the static site *builds*; `verify_browser.py` proves every
-notebook actually *runs* in Pyodide. It serves `_output`, loads real Pyodide in
-headless Chromium, installs the freshly-built wheel and executes each notebook's
-real code cells:
+`build.sh` checks that the site builds, and `verify_browser.py` that every
+notebook runs in Pyodide: it serves `_output`, loads Pyodide in a headless
+Chromium, installs the wheel just built and executes the code cells of each
+notebook.
 
 ```bash
 pip install playwright nbformat
@@ -95,18 +87,15 @@ python -m playwright install chromium
 cd lite && ./build.sh && python verify_browser.py --lab search csp games planning logic
 ```
 
-It exits non-zero if any notebook errors. With `--lab search csp games planning logic` it also runs those
-notebooks in the JupyterLite app itself, presses Play and Step on each
-player, clicks the 8-puzzle, map-coloring and tic-tac-toe games, and saves screenshots of the
+It exits with a nonzero status if a notebook raises an error. With `--lab
+search csp games planning logic` it also runs those notebooks in the
+JupyterLite application, presses Play and Step on each player, clicks the
+8-puzzle, map-coloring and tic-tac-toe games, and saves screenshots of the
 widgets in `lite/_screenshots`.
 
-## Status / next steps
+## Open work
 
-This is a **proof of concept** (issue #1072 stays open until it is a complete
-companion). In-browser execution of all 15 notebooks has been verified with
-`verify_browser.py` (headless Chromium + real Pyodide + the deployed wheel).
-Remaining ideas:
-
-- Wire `verify_browser.py` into CI (it needs a headless browser, so it would be a
-  separate, heavier job than the build/deploy).
-- Grow this into a full MyST / Jupyter Book textbook companion.
+Issue #1072 stays open until the site covers the book. Two steps are left:
+running `verify_browser.py` in the CI (as a separate job, since it needs a
+headless browser and is slower than the build and the deployment), and turning
+the site into a companion of the textbook with MyST or Jupyter Book.

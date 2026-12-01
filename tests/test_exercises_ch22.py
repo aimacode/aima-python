@@ -50,6 +50,14 @@ def test_ch22_ex2():
     assert ''.join(segmented) == url and probability > 0
     assert all(w in P.dictionary for w in segmented)
     assert segmented[:4] == ['the', 'longest', 'list', 'of']
+    # as in the community answer, with the five novels and essays of EN-text
+    P = UnigramWordModel(sum((corpus(name) for name in ('flatland', 'pride', 'sense', 'federalist', 'zola')), []))
+    expected = {url: 'the longest list of the longest stuff at the longest domain name at long last',
+                'itisatruthuniversallyacknowledged': 'it is a truth universally acknowledged',
+                'wheninthecourseofhumanevents': 'when in the course of human events',
+                'choosespain': 'choose spain'}
+    for text, words_ in expected.items():
+        assert ' '.join(viterbi_segment(text, P)[0]) == words_
 
 
 def test_ch22_ex3():

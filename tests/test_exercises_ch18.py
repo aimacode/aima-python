@@ -38,6 +38,11 @@ def test_ch18_ex8():
     assert all(tree(e) == e[-1] for e in examples)
     gains = [gain(examples, a) for a in range(3)]
     assert tree.attr == int(np.argmax(gains)) == 1  # A2
+    # as in the community answer: the gains at the root and at the node A2 = 1, and y = A1 and A2
+    assert [round(g, 3) for g in gains] == [0.171, 0.420, 0.020]
+    below = [e for e in examples if e[1] == 1]
+    assert [round(gain(below, a), 3) for a in (0, 2)] == [0.918, 0.252]
+    assert repr(tree) == "DecisionFork(1, 'A2', {0: 0, 1: DecisionFork(0, 'A1', {0: 0, 1: 1})})"
 
 
 def minimal_leaves(examples, attrs, target=-1):
@@ -188,16 +193,17 @@ def test_ch18_ex16():
     assert all(predict(e) == e[-1] for e in examples)
 
 
-def perceptron(X, y, epochs=1000, w=None, rate=1.0):
-    """The perceptron learning rule with a hard threshold; X already has a bias column.
-    Returns the weights and the training accuracy after each epoch."""
+def perceptron(X, y, epochs=1000, w=None, rate=1.0, strict=False):
+    """The perceptron learning rule with a hard threshold (output 1 when w.x >= 0, or when
+    w.x > 0 if strict); X already has a bias column. Returns the weights and the training
+    accuracy after each epoch."""
     X, y = np.asarray(X, dtype=float), np.asarray(y, dtype=int)
     w = np.zeros(X.shape[1]) if w is None else np.array(w, dtype=float)
     history = []
     for _ in range(epochs):
         for x, t in zip(X, y):
-            w += rate * (t - (x @ w >= 0)) * x
-        history.append(np.mean((X @ w >= 0) == y))
+            w += rate * (t - (x @ w > 0 if strict else x @ w >= 0)) * x
+        history.append(np.mean(((X @ w > 0) if strict else (X @ w >= 0)) == y))
         if history[-1] == 1:
             break
     return w, history
@@ -310,6 +316,17 @@ def test_ch18_ex27():
     y = [e[-1] for e in examples]
     w, history = perceptron(X, y, epochs=2000)
     assert (history[-1] == 1) == linearly_separable(X, y)
+    # as in the community answer: output 1 when w.x > 0, zero initial weights; the epoch after
+    # the last one listed here is error-free (4 epochs with rate 1, 10 with rate 0.1)
+    w, history = perceptron(X, y, strict=True)
+    assert list(w) == [0, 2, 0, 1, -1, -2, 1] and len(history) == 3
+    w, history = perceptron(X, y, rate=0.1, strict=True)
+    assert np.allclose(w, [-0.1, 0.4, 0, 0.2, -0.1, -0.3, 0.1]) and len(history) == 9
+    # the tree of the answer (under I1 = 0, I3 and I5 tie, and the learner breaks ties at random),
+    # and the information gains at the root
+    assert tree.attr == 0 and tree.branches[0].attr in (2, 4)
+    assert repr(tree.branches[1]) == "DecisionFork(2, 'I3', {0: DecisionFork(5, 'I6', {0: 0, 1: 1}), 1: 1})"
+    assert [round(gain(examples, a), 3) for a in range(6)] == [0.408, 0.015, 0.061, 0.015, 0.015, 0.015]
 
 
 def test_ch18_ex29():
@@ -378,6 +395,14 @@ def test_ch18_ex33():
     square = [[1, 0, 0], [1, 0, 1], [1, 1, 0], [1, 1, 1]]
     xor = [0, 1, 1, 0]
     assert max(perceptron(square, xor, epochs=500)[1]) < 1 and not linearly_separable(square, xor)
+    # as in the community answer: 4 non-coplanar points in space are always separable, while the
+    # bipyramid with the apexes positive and the middle triangle negative is not
+    tetrahedron = [[1, 0, 0, 0], [1, 1, 0, 0], [1, 0, 1, 0], [1, 0, 0, 1]]
+    assert all(linearly_separable(tetrahedron, labels) for labels in itertools.product((0, 1), repeat=4))
+    bipyramid = [[1, 0, 0, 1], [1, 0, 0, -1], [1, 1, 0, 0], [1, -1, 1, 0], [1, -1, -1, 0]]
+    assert not linearly_separable(bipyramid, [1, 1, 0, 0, 0])
+    # and a point inside the triangle of the other three, labelled differently from them
+    assert not linearly_separable([[1, 0, 0], [1, 3, 0], [1, 0, 3], [1, 1, 1]], [0, 0, 0, 1])
 
 
 def test_ch18_ex15():

@@ -1,13 +1,10 @@
 aima-python documentation
 ==========================
 
-Python implementations of the algorithms from *Artificial Intelligence: A Modern
-Approach* (AIMA). This site is the API reference, generated from the in-source
-docstrings; it complements the per-module Jupyter notebooks in the repository.
-
-The 3rd- and 4th-edition module pairs have been merged into a single version per
-topic (4th-edition content, no ``4e`` suffixes), all importable from the ``aima``
-package.
+Python implementations of the algorithms of *Artificial Intelligence: A Modern
+Approach* (AIMA). This site is the API reference, generated from the docstrings
+of the code, and complements the Jupyter notebooks of the repository. The code
+follows the 4th edition, with one module per topic in the package ``aima``.
 
 .. toctree::
    :maxdepth: 2
