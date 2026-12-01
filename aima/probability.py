@@ -1464,7 +1464,10 @@ class MCLmap:
 def monte_carlo_localization(a, z, N, P_motion_sample, P_sensor, m, S=None):
     """
     [Figure 25.9]
-    Monte Carlo localization algorithm
+    Monte Carlo localization algorithm. When every weight is 0 (no moved sample
+    agrees with the readings z), WEIGHTED-SAMPLE-WITH-REPLACEMENT has nothing to
+    draw from: the robot is lost, and the samples are drawn again from P(X0), as
+    in the initialization phase.
     """
 
     def ray_cast(sensor_num, kin_state, m):
@@ -1486,6 +1489,8 @@ def monte_carlo_localization(a, z, N, P_motion_sample, P_sensor, m, S=None):
             z_ = ray_cast(j, S_[i], m)
             W_[i] = W_[i] * P_sensor(z[j], z_)
 
+    if N and not any(W_):
+        return [m.sample() for _ in range(N)]
     S = weighted_sample_with_replacement(N, S_, W_)
     return S
 

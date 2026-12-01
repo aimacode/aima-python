@@ -932,3 +932,23 @@ def test_probabilistic_wumpus_agent_danger():
     danger = agent.danger()
     assert round(danger[1, 3], 2) == 0.31 and round(danger[2, 2], 2) == 0.86
     assert agent.choose_risk([(2, 2), (3, 1)]) == (3, 1)
+
+
+def test_monte_carlo_localization_without_samples_with_one_and_when_lost():
+    m = MCLmap([[0, 0, 0], [0, 1, 0]])
+    a = {'v': (0, 0), 'w': 0}
+
+    def stay(kin_state, v, w):
+        return kin_state
+
+    def exact(x, y):
+        return 1.0 if x == y else 0.0
+
+    assert monte_carlo_localization(a, (1,), 0, stay, exact, m) == []
+    # a single sample that agrees with the reading is kept
+    s = (0, 0, 0)
+    assert monte_carlo_localization(a, (m.ray_cast(0, s),), 1, stay, exact, m, [s]) == [s]
+    # no sample agrees, every weight is 0: the samples are drawn again from the free cells
+    random.seed(3)
+    S = monte_carlo_localization(a, (99,), 5, stay, exact, m, [s] * 5)
+    assert len(S) == 5 and all(p[:2] in m.empty and p[2] in range(4) for p in S)
