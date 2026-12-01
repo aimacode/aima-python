@@ -157,8 +157,10 @@ def test_ch22_ex5():
         return [int(w in msg) for w in features]
 
     train, test = data[::2], data[1::2]
+    # with add-one smoothing, as usual for text (with the maximum-likelihood estimates a word
+    # never seen with a class rules it out, and the accuracy is 0.92)
     predict = NaiveBayesLearner(DataSet(examples=[encode(m) + [label] for m, label in train],
-                                        attr_names=features + ['label']), continuous=False)
+                                        attr_names=features + ['label']), continuous=False, smoothing=1)
     accuracy = np.mean([predict(encode(m)) == label for m, label in test])
     majority = max(Counter(l for _, l in train).items(), key=lambda kv: kv[1])[0]
     baseline = np.mean([label == majority for _, label in test])

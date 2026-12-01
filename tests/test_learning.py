@@ -432,6 +432,9 @@ def test_data_set_without_examples_and_with_one():
     assert empty.attrs == [0, 1] and empty.inputs == [0] and empty.target == 1
     one = DataSet(examples=[[1, 'y']], attr_names=['a', 'c'])
     assert one.values == [[1], ['y']] and one.inputs == [0]
+    # the values of each attribute in order of first occurrence, whatever the hash seed
+    data = DataSet(examples=[['b', 'yes'], ['a', 'no'], ['c', 'yes'], ['a', 'yes']], attr_names=['a', 'c'])
+    assert data.values == [['b', 'a', 'c'], ['yes', 'no']]
 
 
 def test_learners_without_examples():
@@ -555,3 +558,9 @@ def test_em_with_one_point_and_no_iterations():
     fit = naive_bayes_em([[1, 0], [0, 1]], 2, max_iterations=0)
     assert np.allclose(fit['weights'], [0.5, 0.5])
     assert np.all((0.25 <= fit['probabilities']) & (fit['probabilities'] <= 0.75))
+    # given initial parameters: without iterations, they are returned as they are
+    fit = naive_bayes_em([[1, 0], [0, 1]], 2, max_iterations=0, weights=[0.6, 0.4],
+                         probabilities=[[0.7, 0.2], [0.1, 0.9]])
+    assert np.allclose(fit['weights'], [0.6, 0.4]) and np.allclose(fit['probabilities'], [[0.7, 0.2], [0.1, 0.9]])
+    with pytest.raises(ValueError):
+        naive_bayes_em([[1, 0], [0, 1]], 2, weights=[1.0])

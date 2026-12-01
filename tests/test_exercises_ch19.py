@@ -84,7 +84,7 @@ def test_ch19_ex7():
         return tuple(str(a) if str(a) in 'abcde' else names.setdefault(str(a), len(names)) for a in literal.args)
 
     ternary = list(FOILContainer([expr('R(A, B, C)')]).new_literals([head, []]))
-    assert len(ternary) == 335  # new_literals repeats literals that differ only in the new names
+    assert len(ternary) == count(5, 3)  # one literal for each renaming of the new variables
     assert len({up_to_renaming(l) for l in ternary}) == count(5, 3)
 
 
@@ -149,3 +149,11 @@ def test_ch19_ex8():
                 for examples in (grand, negative)]
     assert math.isclose(kb.gain(expr('Parent(z, y)'), extended), 8 * math.log2(6))
     assert math.isclose(kb.gain(expr('Parent(z, w)'), extended), 16 * (math.log2(6) - 1))
+    # the tie of the second clause is broken in the order in which new_literals generates the
+    # candidates, which does not depend on the hash seed: the clause is
+    # Ancestor(x, y) <= Ancestor(x, z) & Ancestor(z, w) & Ancestor(u, y)
+    names = {x: x, y: y}
+    for a in [a for l in clauses[1][1] for a in l.args if a not in names]:
+        names.setdefault(a, expr('zwu'[len(names) - 2]))
+    body = [Expr(l.op, *[names[a] for a in l.args]) for l in clauses[1][1]]
+    assert body == [expr('Ancestor(x, z)'), expr('Ancestor(z, w)'), expr('Ancestor(u, y)')]

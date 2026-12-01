@@ -80,8 +80,9 @@ def test_ch20_ex5():
     plain = accuracy(NaiveBayesLearner(restaurant, continuous=False))
     boosted = accuracy(ada_boost(restaurant, WeightedLearner(lambda d: NaiveBayesLearner(d, continuous=False)), 5))
     assert 0 <= boosted <= 1 and boosted >= plain
-    # as in the community answer: plain naive Bayes gets 10 of 12 (it misses x4 and x12) and
-    # 6 of 12 in leave-one-out; with K = 10 boosting fits all 12 training examples
+    # as in the community answer: plain naive Bayes gets 10 of 12 (it misses x4 and x12) and,
+    # with the maximum-likelihood estimates, 7 of 12 in leave-one-out; with K = 10 boosting fits
+    # all 12 training examples
     learner = NaiveBayesLearner(restaurant, continuous=False)
     assert [i + 1 for i, e in enumerate(restaurant.examples) if learner(e) != e[restaurant.target]] == [4, 12]
     assert math.isclose(plain, 10 / 12)
@@ -90,7 +91,7 @@ def test_ch20_ex5():
         rest = DataSet(examples=restaurant.examples[:i] + restaurant.examples[i + 1:],
                        attr_names=restaurant.attr_names, target=restaurant.target, values=restaurant.values)
         held_out += NaiveBayesLearner(rest, continuous=False)(e) == e[restaurant.target]
-    assert held_out == 6
+    assert held_out == 7
     random.seed(5)
     weighted = WeightedLearner(lambda d: NaiveBayesLearner(d, continuous=False))
     assert accuracy(ada_boost(restaurant, weighted, 10)) == 1
@@ -158,7 +159,7 @@ def log_likelihood(X, result):
     return np.sum(np.log(p))
 
 
-def test_ch20_ex11(monkeypatch):
+def test_ch20_ex11():
     # 20-Learning-Probabilistic-Models/ex_11
     X = candy_data()
     values = []
@@ -167,28 +168,24 @@ def test_ch20_ex11(monkeypatch):
         values.append(log_likelihood(X, naive_bayes_em(X, 2, epsilon=0, max_iterations=iterations)))
     assert all(b >= a - 1e-9 for a, b in zip(values, values[1:]))
     # started with every parameter equal, the two bags stay identical
-    monkeypatch.setattr(np.random, 'uniform', lambda low, high, size: np.full(size, 0.5))
-    result = naive_bayes_em(X, 2, max_iterations=20)
+    result = naive_bayes_em(X, 2, max_iterations=20, probabilities=np.full((2, 3), 0.5))
     assert np.allclose(result['probabilities'][0], result['probabilities'][1])
     assert np.allclose(result['probabilities'][0], np.mean(X, axis=0))
     # as in the community answer
     # c. the bags stay identical, the prior stays where it started, log likelihood -2063.16
-    monkeypatch.setattr(np, 'full', lambda k, value: np.array([0.6, 0.4]))
-    monkeypatch.setattr(np.random, 'uniform', lambda low, high, size: np.array([[0.3] * 3, [0.3] * 3]))
-    result = naive_bayes_em(X, 2, max_iterations=20)
+    result = naive_bayes_em(X, 2, max_iterations=20, weights=[0.6, 0.4], probabilities=np.full((2, 3), 0.3))
     assert np.allclose(result['weights'], [0.6, 0.4])
     assert np.allclose(result['probabilities'], [[0.56, 0.545, 0.55]] * 2)
     assert abs(log_likelihood(X, result) - -2063.16) < 0.01
-    # b. the first iteration from the starting point of the chapter
-    monkeypatch.setattr(np.random, 'uniform', lambda low, high, size: np.array([[0.6] * 3, [0.4] * 3]))
-    result = naive_bayes_em(X, 2, epsilon=0, max_iterations=1)
+    # b. the first iteration from the starting point of Equation (20.10), as in the chapter
+    start = {'weights': [0.6, 0.4], 'probabilities': [[0.6] * 3, [0.4] * 3]}
+    result = naive_bayes_em(X, 2, epsilon=0, max_iterations=1, **start)
     assert abs(result['weights'][0] - 0.6124) < 1e-4
     assert np.allclose(result['probabilities'], [[0.6684, 0.6483, 0.6558], [0.3887, 0.3817, 0.3827]], atol=1e-4)
     responsibilities = sorted({round(r, 4) for r in result['responsibilities'][:, 0]})
     assert responsibilities == [0.3077, 0.5, 0.6923, 0.8351]
-    result = naive_bayes_em(X, 2, epsilon=0, max_iterations=1000)
+    result = naive_bayes_em(X, 2, epsilon=0, max_iterations=1000, **start)
     assert abs(log_likelihood(X, result) - -1979.36) < 0.01
-    monkeypatch.undo()
     # a. with flavor and wrapper only, different starts reach different parameters with the
     # log likelihood of the empirical distribution, -1344.5451
     X2 = np.array(X)[:, :2]

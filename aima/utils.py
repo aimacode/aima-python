@@ -38,8 +38,10 @@ def remove_all(item, seq):
 
 
 def unique(seq):
-    """Remove duplicate elements from seq. Assumes hashable elements."""
-    return list(set(seq))
+    """Remove the duplicate elements of seq (which must be hashable), keeping the first
+    occurrence of each in the order of seq, so that the result does not depend on the
+    hash seed (as list(set(seq)) would, e.g., for the values of a DataSet)."""
+    return list(dict.fromkeys(seq))
 
 
 def count(seq):

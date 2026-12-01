@@ -726,38 +726,54 @@ def test_continuous_bayes_node():
 
 
 class OilNetwork(DecisionNetwork):
-    """Drill (+10 with oil, -10 without) or not (0); P(oil) = 0.5 unless observed."""
+    """Drill (+10 with oil, -10 without) or pass (0); P(oil) = 0.5, and a survey reports
+    oil with probability `hit` if there is oil and `false_alarm` if there is none."""
 
-    def __init__(self):
-        super().__init__('drill', self.oil_given)
-        self.add(('Oil', '', 0.5))
-        self.add(('Survey', '', 0.5))
-
-    @staticmethod
-    def oil_given(variable, evidence, net):
-        p = 1.0 if True in evidence else 0.0 if False in evidence else 0.5
-        return ProbDist('Oil', {True: p, False: 1 - p})
-
-    def get_utility(self, action, oil):
-        return 10 if oil else -10
-
-    def get_expected_utility(self, action, evidence):
-        """The utility of the best action, drilling or not."""
-        return max(super().get_expected_utility(action, evidence), 0)
+    def __init__(self, hit=0.9, false_alarm=0.2):
+        super().__init__('Drill', enumeration_ask, ['drill', 'pass'],
+                         lambda action, state: (10 if state['Oil'] else -10) if action == 'drill' else 0, ['Oil'],
+                         [('Oil', '', 0.5), ('Survey', 'Oil', {T: hit, F: false_alarm})])
 
 
 def test_decision_network():
     net = OilNetwork()
+    # without evidence both actions are worth 0, and max keeps the first
+    assert net.get_expected_utility('drill') == pytest.approx(0) and net.get_expected_utility('pass') == 0
     assert net.best_action() == 'drill'
-    assert net.get_expected_utility('drill', []) == 0
-    assert DecisionNetwork.get_expected_utility(net, 'drill', []) == 0
-    assert DecisionNetwork.get_expected_utility(net, 'drill', [True]) == 10
+    # P(oil | survey) = 0.45 / 0.55 and P(oil | no survey) = 0.05 / 0.45
+    assert net.get_expected_utility('drill', {'Survey': T}) == pytest.approx(10 * 0.35 / 0.55)
+    assert net.get_expected_utility('drill', {'Survey': F}) == pytest.approx(-10 * 0.35 / 0.45)
+    assert net.best_action({'Survey': T}) == 'drill' and net.best_action({'Survey': F}) == 'pass'
+    assert net.meu({'Survey': F}) == 0
     with pytest.raises(NotImplementedError):
-        DecisionNetwork('drill', None).get_utility('drill', True)
+        DecisionNetwork('Drill', None).get_utility('drill', {'Oil': T})
+
+
+def test_decision_network_with_an_action_that_affects_a_chance_node():
+    # [Section 16.5.2] the action is set as evidence, and the posterior of the parents of the
+    # utility node depends on it: P(recover) = 0.3 * 0.8 + 0.7 * 0.95 = 0.905 if treated
+    # (at a cost of 10) and 0.3 * 0.3 + 0.7 * 0.99 = 0.783 if not
+    def recover_cpt(treat_ill, treat_well, wait_ill, wait_well):
+        return {('treat', T): [treat_ill, 1 - treat_ill], ('treat', F): [treat_well, 1 - treat_well],
+                ('wait', T): [wait_ill, 1 - wait_ill], ('wait', F): [wait_well, 1 - wait_well]}
+
+    for infer in (enumeration_ask, elimination_ask):
+        net = DecisionNetwork('Treat', infer, ['treat', 'wait'],
+                              lambda action, state: 100 * state['Recover'] - (10 if action == 'treat' else 0),
+                              ['Recover'],
+                              [('Ill', '', 0.3), ('Recover', 'Treat Ill', [T, F], recover_cpt(0.8, 0.95, 0.3, 0.99))])
+        assert net.variable_values('Treat') == ['treat', 'wait'] and net.variable_values('Ill') == [T, F]
+        assert net.get_expected_utility('treat') == pytest.approx(80.5)
+        assert net.get_expected_utility('wait') == pytest.approx(78.3)
+        assert net.best_action() == 'treat' and net.meu() == pytest.approx(80.5)
+        # once the patient is known to be well, treating is not worth its cost
+        assert net.get_expected_utility('treat', {'Ill': F}) == pytest.approx(85)
+        assert net.best_action({'Ill': F}) == 'wait'
 
 
 def test_information_gathering_agent():
-    # [Figure 16.9] knowing whether there is oil is worth 0.5 * 10 + 0.5 * 0 - 0 = 5
+    # [Figure 16.9] knowing whether there is oil is worth 0.5 * 10 + 0.5 * 0 - 0 = 5, the
+    # survey 0.55 * 10 * 0.35 / 0.55 + 0.45 * 0 - 0 = 3.5
 
     class Prospector(InformationGatheringAgent):
         costs = {'Oil': 4, 'Survey': 2}
@@ -771,16 +787,19 @@ def test_information_gathering_agent():
         def request(self, variable):
             return 'ask ' + variable.variable
 
-    agent = Prospector(OilNetwork(), OilNetwork.oil_given)
+    agent = Prospector(OilNetwork(), enumeration_ask)
     assert agent.vpi(agent.variables[0]) == pytest.approx(5)
-    assert agent.vpi_cost_ratio(agent.variables) == pytest.approx([1.25, 2.5])
+    assert agent.vpi(agent.variables[1]) == pytest.approx(3.5)
+    assert agent.vpi_cost_ratio(agent.variables) == pytest.approx([1.25, 1.75])
     # the observation of best value/cost ratio is requested while it is worth its cost
-    assert agent.execute([]) == 'ask Survey'
+    assert agent.execute({}) == 'ask Survey'
     Prospector.costs = {'Oil': 8, 'Survey': 6}
-    assert agent.execute([]) == 'drill'
-    # once the answer is known, more information is worth nothing
+    assert agent.execute({}) == 'drill'
+    # after the survey, the oil is still worth knowing; once it is known, nothing is
     Prospector.costs = {'Oil': 1, 'Survey': 1}
-    assert agent.execute([True]) == 'drill' and agent.vpi(agent.variables[0]) == 0
+    assert agent.execute({'Survey': F}) == 'ask Oil'
+    assert agent.execute({'Oil': T}) == 'drill' and agent.vpi(agent.variables[0]) == 0
+    assert agent.vpi(agent.variables[1]) == pytest.approx(0)
 
 
 def test_hmm_smoothing_and_viterbi_on_asymmetric_model():
@@ -1106,9 +1125,10 @@ def test_DTAgentProgram_with_one_action_and_ties():
 def test_decision_network_with_one_outcome_and_ties():
     net = OilNetwork()
     # a certain outcome: the expected utility is its utility
-    assert DecisionNetwork.get_expected_utility(net, 'drill', [False]) == -10
-    # drilling without information is worth 0, as much as not drilling
-    assert net.get_expected_utility('drill', []) == 0 == DecisionNetwork.get_expected_utility(net, 'drill', [])
+    assert net.get_expected_utility('drill', {'Oil': F}) == -10
+    # drilling without information is worth 0, as much as passing: the first action is kept
+    assert net.get_expected_utility('drill', {}) == pytest.approx(0) == net.get_expected_utility('pass', {})
+    assert net.best_action({}) == 'drill'
 
 
 def test_information_gathering_agent_without_variables_and_with_ties():
@@ -1123,11 +1143,10 @@ def test_information_gathering_agent_without_variables_and_with_ties():
             return 'ask ' + variable.variable
 
     # nothing to observe: the best action
-    empty = OilNetwork()
-    empty.nodes = []
-    assert Prospector(empty, OilNetwork.oil_given).execute([]) == 'drill'
-    # Oil and Survey have the same value/cost ratio: the first is requested
-    agent = Prospector(OilNetwork(), OilNetwork.oil_given)
-    assert agent.vpi_cost_ratio(agent.variables) == pytest.approx([5, 5])
-    assert agent.execute([]) == 'ask Oil'
+    empty = DecisionNetwork('Drill', enumeration_ask, ['drill', 'pass'], lambda action, state: 0)
+    assert Prospector(empty, enumeration_ask).execute({}) == 'drill'
+    # a perfect survey is worth as much as the oil itself: the first is requested
+    agent = Prospector(OilNetwork(hit=1, false_alarm=0), enumeration_ask)
+    assert agent.vpi_cost_ratio(agent.variables) == [5, 5]
+    assert agent.execute({}) == 'ask Oil'
 

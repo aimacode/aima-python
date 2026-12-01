@@ -8,8 +8,8 @@ from random import shuffle
 import numpy as np
 
 from aima.logic import (FolKB, constant_symbols, predicate_symbols, standardize_variables,
-                   variables, is_definite_clause, subst, expr, Expr)
-from aima.utils import power_set
+                        is_variable, is_definite_clause, subst, expr, Expr)
+from aima.utils import power_set, subexpressions
 
 
 def current_best_learning(examples, h, examples_so_far=None):
@@ -304,18 +304,36 @@ class FOILContainer(FolKB):
             yield s
 
     def new_literals(self, clause):
-        """Generate new literals based on known predicate symbols.
-        Generated literal must share at least one variable with clause"""
-        share_vars = variables(clause[0])
-        for l in clause[1]:
-            share_vars.update(variables(l))
-        for pred, arity in self.pred_syms:
-            new_vars = {standardize_variables(expr('x')) for _ in range(arity - 1)}
-            for args in product(share_vars.union(new_vars), repeat=arity):
-                if any(var in share_vars for var in args):
-                    # make sure we don't return an existing rule
-                    if not Expr(pred, args) in clause[1]:
-                        yield Expr(pred, *[var for var in args])
+        """Generate the candidate literals of [Section 19.5.3] for the body of clause:
+        each known predicate applied to variables, at least one of which already
+        appears in the clause, and none of which is a literal already in the body.
+        Since the new variables are not otherwise constrained, two literals that differ
+        only by the names of their new variables are the same candidate, and only
+        one of them is generated: the new variables are introduced in a fixed order
+        (the first new argument is always the first new variable, and so on), so that,
+        e.g., a binary predicate on a clause with 5 variables gives 35 literals
+        (exercise 19.7) and a ternary one gives 230. The literals are generated in a
+        deterministic order (the predicates sorted by name and arity, the old
+        variables in the order in which they appear in the clause), so that the ties
+        of choose_literal, and hence the learned clauses, do not depend on the hash
+        seed."""
+        old_vars = []
+        for literal in [clause[0]] + list(clause[1]):
+            for x in subexpressions(literal):
+                if is_variable(x) and x not in old_vars:
+                    old_vars.append(x)
+        for pred, arity in sorted(self.pred_syms):
+            new_vars = [standardize_variables(expr('x')) for _ in range(arity - 1)]
+            for args in product(old_vars + new_vars, repeat=arity):
+                used = [var for var in args if var in new_vars]
+                if len(used) == arity:
+                    continue  # no variable of the clause
+                # the distinct new variables, in order of appearance, must be the first ones
+                if list(dict.fromkeys(used)) != new_vars[:len(set(used))]:
+                    continue
+                literal = Expr(pred, *args)
+                if literal not in clause[1]:  # not a literal of the body already
+                    yield literal
 
     def choose_literal(self, literals, examples):
         """Choose the best literal based on the information gain."""

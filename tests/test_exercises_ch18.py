@@ -43,7 +43,7 @@ def test_ch18_ex8():
     assert [round(g, 3) for g in gains] == [0.171, 0.420, 0.020]
     below = [e for e in examples if e[1] == 1]
     assert [round(gain(below, a), 3) for a in (0, 2)] == [0.918, 0.252]
-    assert repr(tree) == "DecisionFork(1, 'A2', {0: 0, 1: DecisionFork(0, 'A1', {0: 0, 1: 1})})"
+    assert repr(tree) == "DecisionFork(1, 'A2', {0: 0, 1: DecisionFork(0, 'A1', {1: 1, 0: 0})})"
 
 
 def minimal_leaves(examples, attrs, target=-1):
@@ -427,7 +427,7 @@ def test_ch18_ex27():
     # the tree of the answer (under I1 = 0, I3 and I5 tie, and the learner breaks ties at random),
     # and the information gains at the root
     assert tree.attr == 0 and tree.branches[0].attr in (2, 4)
-    assert repr(tree.branches[1]) == "DecisionFork(2, 'I3', {0: DecisionFork(5, 'I6', {0: 0, 1: 1}), 1: 1})"
+    assert repr(tree.branches[1]) == "DecisionFork(2, 'I3', {1: 1, 0: DecisionFork(5, 'I6', {0: 0, 1: 1})})"
     assert [round(gain(examples, a), 3) for a in range(6)] == [0.408, 0.015, 0.061, 0.015, 0.015, 0.015]
 
 

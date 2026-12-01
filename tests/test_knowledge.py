@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 from aima.knowledge import *
@@ -195,6 +197,32 @@ def test_extend_example():
 def test_new_literals():
     assert len(list(small_family.new_literals([expr('p'), []]))) == 8
     assert len(list(small_family.new_literals([expr('p & q'), []]))) == 20
+    # a literal already in the body is not a candidate again
+    assert expr('Father(x, y)') not in small_family.new_literals([expr('Parent(x, y)'), [expr('Father(x, y)')]])
+
+
+def test_new_literals_up_to_renaming_of_the_new_variables():
+    # on a clause with 5 variables, P(u, v) gives 6 * 6 - 1 = 35 literals; Q(u, v, w)
+    # gives 125 with old variables only, 3 * 25 + 3 * 5 = 90 with one new variable and
+    # 3 * 5 = 15 with two, i.e., 230 (not the 7 ** 3 - 8 = 335 tuples)
+    kb = FOILContainer([expr('P(A, B)'), expr('Q(A, B, C)')])
+    literals = list(kb.new_literals([expr('T(a, b, c, d, e)'), []]))
+    assert sum(l.op == 'P' for l in literals) == 35
+    assert sum(l.op == 'Q' for l in literals) == 230
+    assert len({str(l) for l in literals}) == len(literals)
+
+
+def test_new_literals_order_does_not_depend_on_the_hash_seed():
+    import subprocess
+    import sys
+    script = ('from aima.knowledge import FOILContainer; from aima.utils import expr; '
+              'kb = FOILContainer([expr("P(A, B)"), expr("Q(A)"), expr("R(A, B, C)")]); '
+              'print(list(kb.new_literals([expr("T(x, y, z)"), [expr("P(x, y)")]])))')
+    outputs = {subprocess.run([sys.executable, '-c', script], capture_output=True, text=True, check=True,
+                              env=dict(os.environ, PYTHONHASHSEED=str(seed),
+                                       PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))).stdout
+               for seed in range(4)}
+    assert len(outputs) == 1
 
 
 def test_new_clause():

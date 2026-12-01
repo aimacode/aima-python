@@ -12,6 +12,7 @@ import random
 from collections import defaultdict
 
 import numpy as np
+from scipy.optimize import linprog
 
 from aima.utils import vector_add, orientations, turn_right, turn_left
 
@@ -311,12 +312,15 @@ def policy_evaluation(pi, U, mdp, k=20):
 
 
 class POMDP(MDP):
-    r"""A Partially Observable Markov Decision Process, defined by
-    a transition model P(s'\|s,a), actions A(s), a reward function R(s),
-    and a sensor model P(e\|s). We also keep track of a gamma value,
-    for use by algorithms. The transition and the sensor models
-    are defined as matrices. We also keep track of the possible states
-    and actions for each state. [Page 659]."""
+    r"""A Partially Observable Markov Decision Process [Section 17.4], defined by
+    a transition model P(s'\|s,a), actions A(s), a reward function and a sensor
+    model P(e\|s), all given as matrices on the states, the actions and the
+    percepts numbered from 0 (the actions are strings of these numbers):
+    transitions[a][s][s'] = P(s'\|s,a), evidences[a][s'][e] = P(e\|s') (after the
+    action a), and rewards[a][s][s'] = R(s,a,s') or rewards[a][s] = R(s,a), the
+    reward of doing a in s (which, if it does not depend on a, is the R(s) of the
+    third edition of the book). We also keep track of a gamma value, for use by
+    algorithms."""
 
     def __init__(self, actions, transitions=None, evidences=None, rewards=None, states=None, gamma=0.95):
         """Initialize variables of the pomdp"""
@@ -342,38 +346,19 @@ class POMDP(MDP):
 
     def remove_dominated_plans(self, input_values):
         """
-        Remove dominated plans.
-        This method finds all the lines contributing to the
-        upper surface and removes those which don't.
+        REMOVE-DOMINATED-PLANS of [Figure 17.16]: input_values maps each action to the
+        utility vectors of the plans that start with it, and the plans kept are those
+        whose vector is the best one on some belief state (see remove_dominated).
         """
-
-        values = [val for action in input_values for val in input_values[action]]
-        values.sort(key=lambda x: x[0], reverse=True)
-
-        best = [values[0]]
-        y1_max = max(val[1] for val in values)
-        tgt = values[0]
-        prev_b = 0
-        prev_ix = 0
-        while tgt[1] != y1_max:
-            min_b = 1
-            min_ix = 0
-            for i in range(prev_ix + 1, len(values)):
-                if values[i][0] - tgt[0] + tgt[1] - values[i][1] != 0:
-                    trans_b = (values[i][0] - tgt[0]) / (values[i][0] - tgt[0] + tgt[1] - values[i][1])
-                    if 0 <= trans_b <= 1 and trans_b > prev_b and trans_b < min_b:
-                        min_b = trans_b
-                        min_ix = i
-            prev_b = min_b
-            prev_ix = min_ix
-            tgt = values[min_ix]
-            best.append(tgt)
-
-        return self.generate_mapping(best, input_values)
+        plans = prune_plans([(action, alpha) for action in input_values for alpha in input_values[action]])
+        mapping = defaultdict(list)
+        for action, alpha in plans:
+            mapping[action].append(alpha)
+        return mapping
 
     def remove_dominated_plans_fast(self, input_values):
         """
-        Remove dominated plans using approximations.
+        Remove dominated plans using approximations, for two-state POMDPs.
         Resamples the upper boundary at intervals of 100 and
         finds the maximum values at these points.
         """
@@ -410,15 +395,103 @@ class POMDP(MDP):
         return mapping
 
     def max_difference(self, U1, U2):
-        """MAX-DIFFERENCE(U, U') of [Figure 17.16]: the largest difference, over
-        the belief states, between the two utility functions, each the maximum
-        over its plans of alpha . b. Like remove_dominated_plans_fast, it is for
-        two-state POMDPs and samples the beliefs (1 - x, x) at 101 points."""
+        """MAX-DIFFERENCE(U, U') of [Figure 17.16]: the largest difference, over the
+        belief states b, between the two utility functions, each the maximum over its
+        plans of alpha . b; for two states it is attained at 0, at 1 or at a breakpoint
+        of one of the two upper envelopes, and otherwise it is computed by the linear
+        programs of alpha_advantage."""
+        A1 = np.array([alpha for plans in U1.values() for alpha in plans], dtype=float)
+        A2 = np.array([alpha for plans in U2.values() for alpha in plans], dtype=float)
+        if A1.shape[1] == 2:
+            x = np.concatenate([[0.0, 1.0], upper_envelope_2(A1)[1], upper_envelope_2(A2)[1]])
+            b = np.stack([1 - x, x], axis=1)
+            return float(np.max(np.abs(np.max(b @ A1.T, axis=1) - np.max(b @ A2.T, axis=1))))
+        return max(0.0, max(alpha_advantage(alpha, A2) for alpha in A1),
+                   max(alpha_advantage(alpha, A1) for alpha in A2))
 
-        def utility(U, b):
-            return max(np.dot(alpha, b) for plans in U.values() for alpha in plans)
 
-        return max(abs(utility(U1, (1 - x, x)) - utility(U2, (1 - x, x))) for x in np.linspace(0, 1, 101))
+def alpha_advantage(alpha, others):
+    """Return the largest amount, over the belief states b, by which alpha . b exceeds
+    max_{beta in others} beta . b, i.e., the optimal value of the linear program
+
+        max  alpha . b - t   s.t.   t >= beta . b  (beta in others),  sum_s b(s) = 1,  b >= 0;
+
+    it is positive if and only if alpha is better than all the others on some belief
+    state, and without others it is the largest component of alpha."""
+    alpha = np.asarray(alpha, dtype=float)
+    if len(others) == 0:
+        return float(np.max(alpha))
+    n = len(alpha)
+    # the variables are b(0), ..., b(n - 1) and t; linprog minimizes -(alpha . b - t)
+    result = linprog(np.append(-alpha, 1.0),
+                     A_ub=np.hstack([np.asarray(others, dtype=float), -np.ones((len(others), 1))]),
+                     b_ub=np.zeros(len(others)), A_eq=np.append(np.ones(n), 0.0)[np.newaxis, :], b_eq=[1.0],
+                     bounds=[(0, None)] * n + [(None, None)], method='highs')
+    return -result.fun
+
+
+def upper_envelope_2(alphas, tolerance=1e-12):
+    """For two states, where the belief state is b = (1 - x, x) and each utility vector
+    alpha is the line alpha(0) + (alpha(1) - alpha(0)) x on [0, 1], return the indices
+    of the lines of the upper envelope, from left to right (i.e., by increasing slope),
+    and the abscissae of the breakpoints between consecutive ones; a line is kept only
+    if it is the best one on an interval longer than the tolerance (of two equal lines,
+    the first is kept)."""
+    alphas = np.asarray(alphas, dtype=float)
+    intercepts, slopes = alphas[:, 0], alphas[:, 1] - alphas[:, 0]
+    # by increasing slope, and for equal slopes by decreasing intercept (first index first)
+    order = np.lexsort((np.arange(len(alphas)), -intercepts, slopes))
+    hull, starts = [], []  # the lines of the envelope and the abscissae where they start
+
+    def meet(i, j):
+        return (intercepts[i] - intercepts[j]) / (slopes[j] - slopes[i])
+
+    for i in order:
+        if hull and slopes[i] == slopes[hull[-1]]:
+            continue  # parallel to a line with a larger intercept (or equal)
+        while hull:
+            x = meet(hull[-1], i)
+            if x <= starts[-1] + tolerance:
+                hull.pop()
+                starts.pop()
+            else:
+                break
+        if not hull:
+            hull.append(i)
+            starts.append(-np.inf)
+        elif x < 1 - tolerance:
+            hull.append(i)
+            starts.append(x)
+    # the lines that start before 0 and are overtaken there are not on [0, 1]
+    while len(hull) > 1 and starts[1] <= tolerance:
+        hull.pop(0)
+        starts.pop(0)
+    return [int(i) for i in hull], starts[1:]
+
+
+def remove_dominated(alphas, tolerance=1e-9):
+    """Return the indices of the utility vectors that are the best one on some belief
+    state: the upper envelope for two states, and otherwise the vectors whose
+    alpha_advantage against all the others exceeds the tolerance (after discarding
+    the duplicates and the vectors dominated componentwise, which is cheap)."""
+    alphas = np.asarray(alphas, dtype=float)
+    if alphas.shape[1] == 2:
+        return upper_envelope_2(alphas)[0]
+    candidates = []
+    for k, alpha in enumerate(alphas):
+        if not any(np.all(alpha <= alphas[j] + tolerance) for j in candidates):
+            candidates = [j for j in candidates if not np.all(alphas[j] <= alpha + tolerance)]
+            candidates.append(k)
+    return [k for k in candidates
+            if alpha_advantage(alphas[k], [alphas[j] for j in candidates if j != k]) > tolerance]
+
+
+def prune_plans(plans):
+    """Keep, of a list of (action, alpha) pairs, those whose utility vector alpha is the
+    best one on some belief state (see remove_dominated), sorted by decreasing utility
+    in state 0."""
+    kept = [plans[k] for k in remove_dominated([alpha for _, alpha in plans])]
+    return sorted(kept, key=lambda plan: -plan[1][0])
 
 
 class Matrix:
@@ -472,36 +545,55 @@ class Matrix:
 
 
 def pomdp_value_iteration(pomdp, epsilon=0.1):
-    """[Figure 17.16] Solving a POMDP by value iteration. The plans are combined
-    for two observations and pruned on the belief line of two states, so the
-    function handles two-state POMDPs, like the example of the book."""
+    """[Figure 17.16] Solving a POMDP by value iteration on conditional plans. Each
+    iteration builds, from the set U of plans, the plans made of an action a and, for
+    each percept e, a plan p_e of U, whose utility vector is that of [Equation 17.18]
 
-    U = {'': [[0] * len(pomdp.states)]}
-    count = 0
+        alpha(s) = sum_s' P(s' | s, a) [R(s, a, s') + gamma sum_e P(e | s') alpha_{p_e}(s')],
+
+    removes the dominated plans (remove_dominated_plans) and stops when
+    MAX-DIFFERENCE(U, U') <= epsilon (1 - gamma) / gamma. It then returns U' (as a dict
+    from each action to the utility vectors of the plans that start with it) rather
+    than the U of the figure, since by the contraction property U' is within epsilon
+    of the true utility function, while U is only within epsilon / gamma of it; as
+    the iterates approach the true utility at the rate gamma, the error can be close
+    to this bound (it is 0.93 for epsilon = 1 and gamma = 0.9 in exercise 17.17), and
+    accurate utilities need a small epsilon.
+
+    The rewards can be R(s, a, s') or R(s, a) (see POMDP); the empty plan of the first
+    iteration has utility R(s) if the rewards do not depend on the action, as in the
+    figure, and 0 otherwise. Any numbers of states, actions and percepts are handled:
+    REMOVE-DOMINATED-PLANS and MAX-DIFFERENCE are solved exactly, through the upper
+    envelope of the lines on the belief segment for two states and by linear programs
+    otherwise, and the plans are combined one percept at a time, removing the
+    dominated partial sums after each one (incremental pruning), which gives the same
+    plans as the combination of all the percepts at once, much faster. Of course, the
+    number of plans can grow exponentially with the iterations, so that only small
+    POMDPs (and, with more than two states, very small ones) are solved in practice."""
+    T = np.asarray(pomdp.t_prob, dtype=float)
+    E = np.asarray(pomdp.e_prob, dtype=float)
+    R = np.asarray(pomdp.rewards, dtype=float)
+    if R.ndim == 3:  # R(s, a, s'): the expected reward of doing a in s
+        R = np.sum(T * R, axis=2)
+    gamma = pomdp.gamma
+
+    alpha0 = R[0] if np.allclose(R, R[0]) else np.zeros(len(pomdp.states))
+    U1 = {'': [alpha0]}
     while True:
-        count += 1
-        prev_U = U
-        values = [val for action in U for val in U[action]]
-        value_matxs = []
-        for i in values:
-            for j in values:
-                value_matxs.append([i, j])
-
+        U = U1
+        alphas = np.array([alpha for plans in U.values() for alpha in plans])
         U1 = defaultdict(list)
-        for action in pomdp.actions:
-            for u in value_matxs:
-                u1 = Matrix.matmul(Matrix.matmul(pomdp.t_prob[int(action)],
-                                                 Matrix.multiply(pomdp.e_prob[int(action)], Matrix.transpose(u))),
-                                   [[1], [1]])
-                u1 = Matrix.add(Matrix.scalar_multiply(pomdp.gamma, Matrix.transpose(u1)), [pomdp.rewards[int(action)]])
-                U1[action].append(u1[0])
-
-        U = pomdp.remove_dominated_plans_fast(U1)
-        # replace with U = pomdp.remove_dominated_plans(U1) for accurate calculations
-
-        if count > 10:
-            if pomdp.max_difference(U, prev_U) < epsilon * (1 - pomdp.gamma) / pomdp.gamma:
-                return U
+        for a, action in enumerate(pomdp.actions):
+            # the sums R(s, a) + gamma sum_e sum_s' P(s' | s, a) P(e | s') alpha_e(s'), one e at a time
+            partial = R[a][np.newaxis, :]
+            for e in range(E.shape[2]):
+                future = gamma * (alphas * E[a][:, e]) @ T[a].T
+                partial = (partial[:, np.newaxis, :] + future[np.newaxis, :, :]).reshape(-1, len(R[a]))
+                partial = partial[remove_dominated(partial)]
+            U1[action] = list(partial)
+        U1 = pomdp.remove_dominated_plans(U1)
+        if pomdp.max_difference(U, U1) <= epsilon * (1 - gamma) / gamma:
+            return U1
 
 
 def update_belief(pomdp, belief, action, observation):

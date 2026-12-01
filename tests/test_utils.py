@@ -33,6 +33,9 @@ def test_unique():
     assert unique([1, 2, 3, 2, 1]) == [1, 2, 3]
     assert unique([1, 5, 6, 7, 6, 5]) == [1, 5, 6, 7]
     assert unique([1, 2, 3, 4, 5]) == [1, 2, 3, 4, 5]
+    # the first occurrences, in order
+    assert unique([3, 1, 3, 2, 1]) == [3, 1, 2]
+    assert unique(['b', 'a', 'b', 'c']) == ['b', 'a', 'c']
 
 
 def test_count():

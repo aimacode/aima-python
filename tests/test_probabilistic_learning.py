@@ -89,6 +89,18 @@ def test_naive_bayes_with_an_unknown_value():
     assert NaiveBayesLearner(data, continuous=False)(['r']) == 'y'
 
 
+def test_naive_bayes_discrete_maximum_likelihood_and_smoothing():
+    # [Section 20.2.2] the estimates are the observed frequencies: X2 = r never occurs with
+    # class y, so P(r | y) = 0 and (a, r) is classified n, although n has 10 examples of 40
+    # and P(a | n) = P(r | n) = 0.1; add-one smoothing gives P(r | y) = 1/32, and y wins with
+    # 31/42 * 31/32 * 1/32 = 0.0223 against 11/42 * 2/12 * 2/12 = 0.0073
+    data = DataSet(examples=[['a', 'p', 'y']] * 30 + [['a', 'r', 'n']] + [['b', 'p', 'n']] * 9,
+                   attr_names=['x1', 'x2', 'c'])
+    assert NaiveBayesLearner(data, continuous=False)(['a', 'r']) == 'n'
+    assert NaiveBayesLearner(data, continuous=False, smoothing=1)(['a', 'r']) == 'y'
+    assert NaiveBayesLearner(data, continuous=False)(['a', 'p']) == 'y'
+
+
 def test_gaussian_naive_bayes_with_one_example_and_one_attribute():
     # one example: its class, whose deviation cannot be estimated
     assert NaiveBayesLearner(DataSet(examples=[[1.0, 'y']], attr_names=['x', 'c']))([1.0]) == 'y'

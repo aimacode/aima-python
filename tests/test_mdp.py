@@ -165,7 +165,36 @@ def test_transition_model():
     assert mdp.actions("d") == [None]
 
 
+def pomdp_utility(utility, belief):
+    return max(np.dot(alpha, belief) for plans in utility.values() for alpha in plans)
+
+
+def grid_value_iteration(t_prob, e_prob, rewards, gamma, points=2001, tolerance=1e-7):
+    """Utility of a two-state POMDP on a grid of beliefs b = (1 - x, x), by value
+    iteration in belief space with linear interpolation (independently of the plans)."""
+    T, E, R = (np.asarray(m, dtype=float) for m in (t_prob, e_prob, rewards))
+    x = np.linspace(0, 1, points)
+    b = np.stack([1 - x, x], axis=1)
+    U = np.zeros(points)
+    while True:
+        q = []
+        for a in range(len(T)):
+            predicted = b @ T[a]
+            future = 0
+            for e in range(E.shape[2]):
+                joint = predicted * E[a][:, e]
+                p_e = joint.sum(axis=1)
+                x_next = np.divide(joint[:, 1], p_e, out=np.zeros(points), where=p_e > 0)
+                future = future + p_e * np.interp(x_next, x, U)
+            q.append(b @ R[a] + gamma * future)
+        U1 = np.max(q, axis=0)
+        if np.max(np.abs(U1 - U)) < tolerance:
+            return x, U1
+        U = U1
+
+
 def test_pomdp_value_iteration():
+    # [Section 17.4] the voicemail POMDP: action 0 saves, 1 deletes and 2 asks
     t_prob = [[[0.65, 0.35], [0.65, 0.35]], [[0.65, 0.35], [0.65, 0.35]], [[1.0, 0.0], [0.0, 1.0]]]
     e_prob = [[[0.5, 0.5], [0.5, 0.5]], [[0.5, 0.5], [0.5, 0.5]], [[0.8, 0.2], [0.3, 0.7]]]
     rewards = [[5, -10], [-20, 5], [-1, -1]]
@@ -175,14 +204,19 @@ def test_pomdp_value_iteration():
     states = ('0', '1')
 
     pomdp = POMDP(actions, t_prob, e_prob, rewards, states, gamma)
-    utility = pomdp_value_iteration(pomdp, epsilon=5)
-
-    for _, v in utility.items():
-        sum_ = 0
-        for element in v:
-            sum_ += sum(element)
-
-    assert -12.77 < sum_ < -12.75
+    epsilon = 5
+    utility = pomdp_value_iteration(pomdp, epsilon=epsilon)
+    x, exact = grid_value_iteration(t_prob, e_prob, rewards, gamma)
+    approx = np.array([pomdp_utility(utility, (1 - xi, xi)) for xi in x])
+    # within epsilon of the true utility
+    assert np.all(np.abs(approx - exact) <= epsilon)
+    # save when sure of save, delete when sure of delete, ask in between
+    best = {xi: max(utility, key=lambda a: max(np.dot(alpha, (1 - xi, xi)) for alpha in utility[a]))
+            for xi in (0, 0.5, 1)}
+    assert best == {0: '0', 0.5: '2', 1: '1'}
+    # a smaller epsilon gives a closer utility
+    finer = pomdp_value_iteration(pomdp, epsilon=0.5)
+    assert np.all(np.abs([pomdp_utility(finer, (1 - xi, xi)) - u for xi, u in zip(x, exact)]) <= 0.5)
 
 
 def test_pomdp_value_iteration2():
@@ -195,14 +229,36 @@ def test_pomdp_value_iteration2():
     states = ('0', '1')
 
     pomdp = POMDP(actions, t_prob, e_prob, rewards, states, gamma)
-    utility = pomdp_value_iteration(pomdp, epsilon=100)
+    for epsilon in (100, 10):
+        utility = pomdp_value_iteration(pomdp, epsilon=epsilon)
+        x, exact = grid_value_iteration(t_prob, e_prob, rewards, gamma)
+        assert all(abs(pomdp_utility(utility, (1 - xi, xi)) - u) <= epsilon for xi, u in zip(x, exact))
+        # the plans kept are not dominated: removing the dominated ones keeps them all
+        alphas = [alpha for plans in utility.values() for alpha in plans]
+        assert len(remove_dominated(alphas)) == len(alphas)
 
-    for _, v in utility.items():
-        sum_ = 0
-        for element in v:
-            sum_ += sum(element)
 
-    assert -77.31 < sum_ < -77.25 or 799 < sum_ < 800
+def test_pomdp_value_iteration_with_transition_rewards_and_three_states():
+    # [Equation 17.18] rewards R(s, a, s') give the plans of their expected values R(s, a)
+    t_prob = [[[0.8, 0.1, 0.1], [0.1, 0.8, 0.1], [0.1, 0.1, 0.8]], [[0.1, 0.8, 0.1], [0.1, 0.1, 0.8], [0.8, 0.1, 0.1]]]
+    transition_rewards = [[[0, 1, 2], [0, 1, 2], [0, 1, 2]], [[0, 0, 3], [1, 0, 0], [0, 0, 1]]]
+    expected = [[sum(p * r for p, r in zip(t_row, r_row)) for t_row, r_row in zip(t_a, r_a)]
+                for t_a, r_a in zip(t_prob, transition_rewards)]
+    perfect = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]]] * 2
+    gamma, epsilon = 0.6, 0.1
+    by_transition = pomdp_value_iteration(POMDP(('0', '1'), t_prob, perfect, transition_rewards, ('0', '1', '2'),
+                                                gamma), epsilon)
+    by_state = pomdp_value_iteration(POMDP(('0', '1'), t_prob, perfect, expected, ('0', '1', '2'), gamma), epsilon)
+    beliefs = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1 / 3, 1 / 3, 1 / 3), (0.5, 0.2, 0.3)]
+    for b in beliefs:
+        assert pomdp_utility(by_transition, b) == pytest.approx(pomdp_utility(by_state, b))
+    # with a perfect sensor the utility of a known state is that of the MDP
+    T, R = np.array(t_prob), np.array(expected)
+    U = np.zeros(3)
+    for _ in range(200):
+        U = np.max(R + gamma * T @ U, axis=0)
+    for s in range(3):
+        assert abs(pomdp_utility(by_state, np.eye(3)[s]) - U[s]) <= epsilon
 
 
 def test_update_belief():
