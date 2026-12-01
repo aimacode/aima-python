@@ -31,6 +31,12 @@ def test_ch12_ex16():
     assert all(b in romania_map.get(a) for a, b in zip(cities, cities[1:]))
     # 0.02 gallons per mile from a 20-gallon tank
     assert 0.02 * sum(romania_map.get(a, b) for a, b in zip(cities, cities[1:])) <= 20
+    # as in the community answer: the roads out of Arad, a path the query returns, and a 1000-mile range
+    assert romania_map.get('Arad') == {'Zerind': 75, 'Sibiu': 140, 'Timisoara': 118}
+    query = expr('Path')(expr('Arad'), expr('Bucharest'), expr('Cons(Arad, Cons(Sibiu, Cons(Fagaras, '
+                                                                'Cons(Bucharest, Nil))))'), bound)
+    assert next(fol_bc_ask(kb, query), None) is not None
+    assert 20 / 0.02 == 1000 >= 140 + 80 + 97 + 101
 
 
 HANDS = ['AA', 'AK', 'KK']

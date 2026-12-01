@@ -75,6 +75,10 @@ def test_ch20_ex6():
         assert abs(predict([point, 0]) - (theta[0] + theta[1] * point)) < 1e-3
     sigma2 = np.mean((X @ theta - y) ** 2)
     assert abs(math.sqrt(sigma2) - 0.1) < 0.03
+    # as in the community answer: the closed forms of theta_1 and theta_2
+    n = len(x)
+    theta1 = (n * np.sum(x * y) - np.sum(x) * np.sum(y)) / (n * np.sum(x ** 2) - np.sum(x) ** 2)
+    assert math.isclose(theta1, theta[1]) and math.isclose((np.sum(y) - theta1 * np.sum(x)) / n, theta[0])
 
 
 def test_ch20_ex10():

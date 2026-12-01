@@ -59,14 +59,24 @@ def test_ch13_ex3():
         # P(a|b,c) P(b|c) = P(b|a,c) P(a|c), hence statement 1
         assert math.isclose(p(P, 'A', {'B': T, 'C': T}) * p(P, 'B', {'C': T}),
                             p(P, 'B', {'A': T, 'C': T}) * p(P, 'A', {'C': T}))
+    # as in the community answer: a and b mutually exclusive, P(a) = 0.3, P(b) = 0.5, c always true
+    P = joint(lambda a, b, c: {(T, F): 0.3, (F, T): 0.5, (F, F): 0.2, (T, T): 0.0}[a, b] if c else 0.0)
+    assert p(P, 'A', {'B': T, 'C': T}) == p(P, 'B', {'A': T, 'C': T}) == 0
+    assert math.isclose(p(P, 'A', {'C': T}), 0.3) and math.isclose(p(P, 'B', {'C': T}), 0.5)
     # statement 2: A independent of (B, C), but B = C
     P = joint(lambda a, b, c: 0.25 if b == c else 0.0)
+    # as in the community answer
+    assert math.isclose(p(P, 'A', {'B': T, 'C': T}), 0.5)
+    assert math.isclose(p(P, 'B', {'C': T}), 1) and math.isclose(enumerate_joint_ask('B', {}, P)[T], 0.5)
     assert math.isclose(p(P, 'A', {'B': T, 'C': T}), enumerate_joint_ask('A', {}, P)[T])
     assert not math.isclose(p(P, 'B', {'C': T}), enumerate_joint_ask('B', {}, P)[T])
     # statement 3: A = B xor C with B and C independent
     P = joint(lambda a, b, c: 0.25 if a == (b != c) else 0.0)
     assert math.isclose(p(P, 'A', {'B': T}), enumerate_joint_ask('A', {}, P)[T])
     assert not math.isclose(p(P, 'A', {'B': T, 'C': T}), p(P, 'A', {'C': T}))
+    # as in the community answer
+    assert math.isclose(p(P, 'A', {'B': T}), 0.5) and math.isclose(p(P, 'A', {'C': T}), 0.5)
+    assert p(P, 'A', {'B': T, 'C': T}) == 0
 
 
 def test_ch13_ex8():

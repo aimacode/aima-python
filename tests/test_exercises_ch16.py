@@ -17,11 +17,21 @@ def candy(p_straw, p_round_straw, p_red_straw, p_round_anch, p_red_anch):
     s = p_straw * p_round_straw * p_red_straw
     a = (1 - p_straw) * p_round_anch * p_red_anch
     assert math.isclose(enumeration_ask('Strawberry', {'Round': T, 'Red': T}, net)[T], s / (s + a))
+    return net
 
 
 def test_ch16_ex6():
     # 16-Making-Simple-Decisions/ex_6
-    candy(0.75, 0.7, 0.7, 0.1, 0.1)
+    net = candy(0.75, 0.7, 0.7, 0.1, 0.1)
+    # as in the community answer
+    assert math.isclose(enumeration_ask('Red', {}, net)[T], 0.55)
+    assert math.isclose(enumeration_ask('Red', {'Round': T}, net)[T], 0.37 / 0.55)
+    assert math.isclose(enumeration_ask('Strawberry', {'Round': T, 'Red': T}, net)[T], 0.3675 / 0.37)
+    assert round(0.3675 / 0.37, 3) == 0.993
+    # the wrapped candies are worth, on average, what the unopened box is worth
+    straw_red, straw_brown = (enumeration_ask('Strawberry', {'Red': r}, net)[T] for r in (T, F))
+    assert math.isclose(straw_red, 0.525 / 0.55) and math.isclose(straw_brown, 0.5)
+    assert math.isclose(0.55 * straw_red + 0.45 * straw_brown, 0.75)
 
 
 def test_ch16_ex7():
@@ -105,6 +115,8 @@ def test_ch16_ex21():
     no_buy = 2000 * (0.7 * 0.8 + 0.3 * 0.3)
     assert math.isclose(eu(True), buy) and math.isclose(eu(False), no_buy)
     assert max((True, False), key=eu) is True
+    # as in the community answer
+    assert math.isclose(eu(True), 1620) and math.isclose(eu(False), 1300)
 
 
 def airport(noise_weight=1.0, noise_scale=1.0):
