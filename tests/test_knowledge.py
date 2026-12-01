@@ -75,6 +75,16 @@ def test_current_best_learning():
     assert values == [True, True, False]
 
 
+def test_generalizations_returns_whole_hypotheses():
+    examples = [{'A': '1', 'B': '1', 'GOAL': True},
+                {'A': '1', 'B': '2', 'GOAL': True},
+                {'A': '2', 'B': '2', 'GOAL': False}]
+    hypotheses = generalizations(examples, [{'A': '1', 'B': '1'}])
+    assert all(isinstance(h, list) for h in hypotheses)
+    assert [{'A': '1'}] in hypotheses
+    assert all(check_all_consistency(examples, h) for h in hypotheses)
+
+
 def test_version_space_learning():
     V = version_space_learning(party)
     results = []

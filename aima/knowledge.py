@@ -74,7 +74,7 @@ def generalizations(examples_so_far, h):
             del h2[d]
 
         if check_all_consistency(examples_so_far, h2):
-            hypotheses += h2
+            hypotheses.append(h2)
 
     # Delete AND operations in disjunctions
     for i, disj in enumerate(h):
@@ -87,10 +87,10 @@ def generalizations(examples_so_far, h):
             if check_all_consistency(examples_so_far, [h2]):
                 h3 = h.copy()
                 h3[i] = h2.copy()
-                hypotheses += h3
+                hypotheses.append(h3)
 
     # Add OR operations
-    if hypotheses == [] or hypotheses == [{}]:
+    if hypotheses == [] or hypotheses == [[{}]]:
         hypotheses = add_or(examples_so_far, h)
     else:
         hypotheses.extend(add_or(examples_so_far, h))
