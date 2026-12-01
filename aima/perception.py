@@ -136,7 +136,7 @@ def sum_squared_difference(pic1, pic2):
     """SSD of two frames: the displacement (Dx, Dy) of pic2, in -30..30 on each axis,
     that minimizes the sum of squared differences with pic1, and that sum. As
     np.roll wraps around, several displacements can tie (e.g., identical frames
-    smaller than 30 pixels); the smallest one, in |Dx| + |Dy|, is returned."""
+    smaller than 30 pixels), and the one of smallest abs(Dx) + abs(Dy) is returned."""
     pic1 = np.asarray(pic1)
     pic2 = np.asarray(pic2)
     assert pic1.shape == pic2.shape
