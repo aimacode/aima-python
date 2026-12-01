@@ -3,6 +3,10 @@ import itertools
 import math
 import random
 
+from scipy.integrate import quad
+from scipy.optimize import brentq
+from scipy.stats import norm
+
 from aima.making_simple_decisions import DecisionNetwork
 from aima.probability import BayesNet, enumerate_all, enumeration_ask
 
@@ -221,3 +225,37 @@ def test_ch16_ex24():
                                 lambda a, w: 1 if (a == 'a') == (w['X'] != w['Y']) else 0)
     assert math.isclose(xor.vpi({'X'}) - xor.vpi(set()), 0)
     assert xor.vpi({'X', 'Y'}) - xor.vpi({'Y'}) > 0
+
+
+def expected_max_normal(k):
+    """Expected maximum of k independent standard normal variables."""
+    return quad(lambda x: x * k * norm.pdf(x) * norm.cdf(x) ** (k - 1), -12, 12)[0]
+
+
+def test_ch16_ex2():
+    # 16-Making-Simple-Decisions/ex_2
+    e4, e10 = expected_max_normal(4), expected_max_normal(10)
+    assert round(e4, 2) == 1.03 and round(e10, 2) == 1.54  # as in the community answer
+    assert round(e10 - e4, 2) == 0.51  # as in the community answer
+
+
+def test_ch16_ex3():
+    # 16-Making-Simple-Decisions/ex_3
+    e5, e11 = expected_max_normal(5), expected_max_normal(11)
+    assert round(e5, 2) == 1.16 and round(e11, 2) == 1.59  # as in the community answer
+    assert round(e11 - e5, 2) == 0.42  # as in the community answer
+
+
+def test_ch16_ex4():
+    # 16-Making-Simple-Decisions/ex_4
+    a, b = 3.0, 1.0
+    eu = sum(2 ** -n * (a * math.log2(2 ** n) + b) for n in range(1, 200))
+    assert math.isclose(eu, 2 * a + b) and math.isclose(eu, a * math.log2(4) + b)  # as in the community answer
+
+    def max_price(k, terms=200):
+        gain = lambda c: sum(2 ** -n * math.log2(k - c + 2 ** n) for n in range(1, terms)) - math.log2(k)
+        return brentq(gain, 0, k + 1.999)
+
+    table = {1: 2.82, 10: 4.97, 100: 7.79, 1000: 10.95, 10000: 14.24, 10 ** 6: 20.87, 10 ** 9: 30.84}
+    for k, price in table.items():
+        assert round(max_price(k), 2) == price  # as in the community answer

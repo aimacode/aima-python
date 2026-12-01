@@ -352,6 +352,23 @@ def test_ch04_ex11():
     assert not any(problem.goal_test(b) for b in reachable_beliefs(problem))
 
 
+# ex_13 _______________________________________________________________________
+
+def test_ch04_ex13():
+    # 4-Beyond-Classical-Search/ex_13
+    squares = [(x, y) for x in range(1, 4) for y in range(1, 4)]
+    edges = [(a, b) for a in squares for b in squares
+             if a < b and abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1]
+    assert len(edges) == 12  # as in the community answer
+    assert 2 ** len(edges) == 4096  # as in the community answer
+    assert len(squares) * 2 ** len(edges) == 36864  # as in the community answer
+    assert len(squares) * 3 ** len(edges) == 4782969  # as in the community answer
+    # the moves out of (1,1) that may be blocked by an internal wall
+    open_moves = [d for d in directions4.values()
+                  if (1 + d[0], 1 + d[1]) in squares]
+    assert len(open_moves) == 2 and 2 ** len(open_moves) == 4  # as in the community answer
+
+
 # ex_15 _______________________________________________________________________
 
 # a U-shaped (nonconvex) obstacle opening away from the goal

@@ -6,7 +6,7 @@ from collections import deque
 
 from aima.csp import australia_csp, backtracking_search
 from aima.search import (EightPuzzle, Graph, GraphProblem, GridProblem, InstrumentedProblem,
-                         Node, PourProblem, Problem, TravelingSalesman, astar_search,
+                         NQueensProblem, Node, PourProblem, Problem, TravelingSalesman, astar_search,
                          best_first_graph_search, breadth_first_graph_search,
                          breadth_first_tree_search, depth_first_graph_search,
                          depth_limited_search, greedy_best_first_graph_search,
@@ -316,6 +316,32 @@ def test_ch03_ex6():
         assert problem.check_solvability(state) == (state in reached)
 
 
+# ex_7 ________________________________________________________________________
+
+def test_ch03_ex7():
+    # 3-Solving-Problems-By-Searching/ex_7
+    def count_states(problem):
+        stack, count = [problem.initial], 0
+        while stack:
+            state = stack.pop()
+            count += 1
+            stack.extend(problem.result(state, row) for row in problem.actions(state))
+        return count
+
+    def lower_bound(n):
+        return math.prod(n - 3 * i for i in range((n + 2) // 3))
+
+    assert count_states(NQueensProblem(8)) == 2057  # as in the community answer
+    assert count_states(NQueensProblem(10)) == 35539  # as in the community answer
+    assert round(math.factorial(8) ** (1 / 3)) == 34  # as in the community answer
+    assert round(math.factorial(10) ** (1 / 3)) == 154  # as in the community answer
+    for n in range(1, 40):
+        assert lower_bound(n) ** 3 >= math.factorial(n)
+    assert f'{math.factorial(28) ** (1 / 3):.1e}' == '6.7e+09'  # as in the community answer
+    assert f'{math.factorial(30) ** (1 / 3):.1e}' == '6.4e+10'  # as in the community answer
+    assert f'{math.factorial(32) ** (1 / 3):.1e}' == '6.4e+11'  # as in the community answer
+
+
 # ex_8 ________________________________________________________________________
 
 def test_ch03_ex8():
@@ -455,6 +481,26 @@ def test_ch03_ex18():
         path.append(k)
         k //= 2
     assert path[::-1] == [1, 2, 5, 11]
+
+
+# ex_19 _______________________________________________________________________
+
+def test_ch03_ex19():
+    # 3-Solving-Problems-By-Searching/ex_19
+    pieces = {'straight': (12, 1, 1), 'curved': (16, 1, 1), 'fork1': (2, 2, 1), 'fork2': (2, 1, 2)}
+    pegs = sum(n * p for n, p, h in pieces.values())
+    holes = sum(n * h for n, p, h in pieces.values())
+    assert (pegs, holes) == (34, 34)  # as in the community answer
+    assert (pegs - 2, holes - 1) == (32, 33)  # as in the community answer
+    assert (pegs - 1, holes - 2) == (33, 32)  # as in the community answer
+    open_connectors = 2 + pieces['fork1'][0] + pieces['fork2'][0]
+    assert open_connectors == 6  # as in the community answer
+    bound = math.prod(open_connectors * 4 * (32 - k) for k in range(1, 32))
+    assert bound == 24 ** 31 * math.factorial(31)
+    assert f'{bound:.0e}' == '5e+76'  # as in the community answer
+    identical = math.factorial(12) * math.factorial(16) * 2 * 2
+    assert f'{identical:.0e}' == '4e+22'  # as in the community answer
+    assert f'{bound / identical:.0e}' == '1e+54'  # as in the community answer
 
 
 # ex_20 _______________________________________________________________________

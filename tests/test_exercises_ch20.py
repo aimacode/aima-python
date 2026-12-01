@@ -1,4 +1,5 @@
 """Tests for the exercises of chapter 20 (Learning Probabilistic Models)."""
+import functools
 import itertools
 import math
 import random
@@ -128,3 +129,33 @@ def test_ch20_ex11(monkeypatch):
     result = naive_bayes_em(X, 2, max_iterations=20)
     assert np.allclose(result['probabilities'][0], result['probabilities'][1])
     assert np.allclose(result['probabilities'][0], np.mean(X, axis=0))
+
+
+def test_ch20_ex3():
+    # 20-Learning-Probabilistic-Models/ex_3
+    prior = ProbDist('H', {0: 0.1, 0.25: 0.2, 0.5: 0.4, 0.75: 0.2, 1: 0.1})  # hypotheses by lime fraction
+    c_a, l_a, c_b, l_b = 2, 1, 1, 4
+
+    def value(n):
+        """Expected utility to Ann of the optimal stopping policy for a bag of n candies."""
+        @functools.lru_cache(maxsize=None)
+        def v(cherries, limes):
+            left = n - cherries - limes
+            if left == 0:
+                return 0.0
+            post = ProbDist('H', {t: prior[t] * t ** limes * (1 - t) ** cherries for t in prior.values})
+            p_lime = sum(post[t] * t for t in post.values)
+            sell = left * (c_b + (l_b - c_b) * p_lime)
+            unwrap = 0.0
+            if p_lime > 0:
+                unwrap += p_lime * (l_a + v(cherries, limes + 1))
+            if p_lime < 1:
+                unwrap += (1 - p_lime) * (c_a + v(cherries + 1, limes))
+            return max(sell, unwrap)
+        return v(0, 0)
+
+    for n in (10, 16):
+        assert math.isclose(value(n), 2.5 * n)  # as in the community answer: sell unopened
+    for n in (17, 20, 40):
+        assert abs(value(n) - (2.6 * n - 1.63)) < 0.01  # as in the community answer: unwrap until the first lime
+    assert round(value(20), 2) == 50.37  # as in the community answer

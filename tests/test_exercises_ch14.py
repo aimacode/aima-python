@@ -422,3 +422,22 @@ def test_ch14_ex24():
     assert [round(exact[v], 3) for v in ('win', 'draw', 'loss')] == [0.290, 0.251, 0.460]
     means = [sum(q * enumeration_ask(t, e, net)[q] for q in qualities) for t in 'ABC']
     assert [round(m, 2) for m in means] == [1.94, 1.02, 1.61]
+
+
+def test_ch14_ex9():
+    # 14-Probabilistic-Reasoning/ex_9
+    starts = {(i, g, s): 0 for i in (T, F) for g in (T, F) for s in (T, F)}
+    starts[T, T, T], starts[T, T, F] = 0.99, 0.10
+    net = BayesNet([('IcyWeather', '', 0.05), ('Gas', '', 0.95),
+                    ('Battery', 'IcyWeather', {T: 0.80, F: 0.95}),
+                    ('StarterMotor', 'IcyWeather', {T: 0.90, F: 0.98}),
+                    ('Radio', 'Battery', {T: 0.95, F: 0}), ('Ignition', 'Battery', {T: 0.97, F: 0}),
+                    ('Starts', 'Ignition Gas StarterMotor', starts), ('Moves', 'Starts', {T: 0.90, F: 0})])
+    assert len(net.variables) == 8 and 2 ** 8 - 1 == 255  # as in the community answer
+    assert sum(2 ** len(net.variable_node(v).parents) for v in net.variables) == 20  # as in the community answer
+    # Starts is a noisy-AND with r = 0.99, q_Ignition = q_Gas = 0 and q_StarterMotor = 0.1 / 0.99
+    r, q = 0.99, {'Ignition': 0, 'Gas': 0, 'StarterMotor': 0.1 / 0.99}
+    node = net.variable_node('Starts')
+    for values in itertools.product((T, F), repeat=3):
+        noisy_and = r * math.prod(q[p] for p, v in zip(node.parents, values) if not v)
+        assert math.isclose(node.p(T, dict(zip(node.parents, values))), noisy_and, abs_tol=1e-12)

@@ -8,7 +8,7 @@ import random
 from aima.agents import Breeze, Explorer, Gold, Pit, Stench, Wumpus, WumpusEnvironment
 from aima.logic import (OneCNFWumpusAgent, PropKB, associate, conjuncts, disjuncts, dpll_satisfiable,
                         eliminate_implications, horn_clauses_KB, move_not_inwards,
-                        pl_fc_entails, pl_resolution, pl_true, prop_symbols, to_cnf,
+                        pl_fc_entails, pl_resolution, pl_resolve, pl_true, prop_symbols, to_cnf,
                         tt_entails, tt_true, wumpus_entailed_literals)
 from aima.logic import breeze as breeze_at, pit as pit_at, stench as stench_at, wumpus as wumpus_at
 from aima.utils import expr
@@ -201,6 +201,25 @@ def test_ch07_ex9():
         assert count == expected == count_by_blocking(sentence, symbols)
 
 
+def test_ch07_ex10():
+    # 7-Logical-Agents/ex_10
+    rows = list(itertools.product([True, False], repeat=2))
+    tables = list(itertools.product([True, False], repeat=len(rows)))
+    assert len(tables) == 16  # as in the community answer
+
+    def depends_on(table, i):
+        out = dict(zip(rows, table))
+        return any(out[r] != out[tuple(not v if j == i else v for j, v in enumerate(r))]
+                   for r in rows)
+
+    degenerate = [t for t in tables if not (depends_on(t, 0) and depends_on(t, 1))]
+    assert len(degenerate) == 6  # as in the community answer
+    assert len(tables) - len(degenerate) == 10  # as in the community answer
+    assert tt_true(expr('(A <== B) <=> (B ==> A)'))  # as in the community answer
+    assert tt_true(expr('(A & ~B) <=> ~(A ==> B)'))  # as in the community answer
+    assert tt_true(expr('(A ^ B) <=> ~(A <=> B)'))  # as in the community answer
+
+
 def test_ch07_ex11():
     # 7-Logical-Agents/ex_11
     equivalences = [('A & B', 'B & A'), ('A | B', 'B | A'), ('(A & B) & C', 'A & (B & C)'),
@@ -239,6 +258,27 @@ def test_ch07_ex13():
                  ('Big | Dumb | (Big ==> Dumb)', 'valid'), ('(Big & Dumb) | ~Dumb', 'neither')]
     for sentence, expected in sentences:
         assert classify(sentence) == expected
+
+
+def test_ch07_ex14():
+    # 7-Logical-Agents/ex_14
+    def cnf_from_false_worlds(sentence):
+        """One clause C_m, true everywhere but in m, for each world m where sentence is false."""
+        symbols = sorted(prop_symbols(sentence), key=str)
+        clauses = []
+        for values in itertools.product([True, False], repeat=len(symbols)):
+            model = dict(zip(symbols, values))
+            if not pl_true(sentence, model):
+                clauses.append(associate('|', [~s if model[s] else s for s in symbols]))
+        return clauses
+
+    for text in ['(A <=> B) | C', 'A ==> (B & ~C)', '(A ^ B) ^ C', '(A & B) | (C & ~A)']:
+        sentence = expr(text)
+        clauses = cnf_from_false_worlds(sentence)
+        assert len(clauses) == 2 ** 3 - len(models(sentence))
+        assert tt_true(associate('&', clauses) | '<=>' | sentence)  # as in the community answer
+    assert len(cnf_from_false_worlds(expr('A & ~A'))) == 2  # all 2^n clauses, as in the community answer
+    assert cnf_from_false_worlds(expr('A | ~A')) == []  # empty conjunction, as in the community answer
 
 
 S25 = ['A <=> (B | E)', 'E ==> D', '(C & F) ==> ~B', 'E ==> B', 'B ==> F', 'B ==> C']
@@ -332,6 +372,22 @@ def test_ch07_ex21():
     # 7-Logical-Agents/ex_21
     kb = '(A | B) & (~A | C) & (~B | D) & (~C | G) & (~D | G)'
     assert resolution_entails(kb, 'G') and tt_entails(expr(kb), expr('G'))
+
+
+def test_ch07_ex22():
+    # 7-Logical-Agents/ex_22
+    # two complementary pairs: every resolvent is a tautology, as in the community answer
+    resolvents = pl_resolve(expr('P | Q | R'), expr('~P | ~Q | S'))
+    assert len(resolvents) == 2 and all(tt_true(r) for r in resolvents)
+    # one complementary pair: a single resolvent
+    assert len(pl_resolve(expr('P | R'), expr('~P | S'))) == 1
+    # a clause resolved with itself gives back the clause itself, as in the community answer
+    for clause in ['P | ~P', 'P | ~P | Q', 'P | ~P | ~Q']:
+        c = expr(clause)
+        for r in pl_resolve(c, c):
+            assert set(disjuncts(r)) == set(disjuncts(c))
+            assert tt_true(r)  # never ~P | ~Q, and equivalent to True
+    assert pl_resolve(expr('~P | ~Q'), expr('~P | ~Q')) == []
 
 
 def test_ch07_ex23():

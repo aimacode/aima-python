@@ -4,6 +4,7 @@ import io
 import itertools
 import math
 import random
+from fractions import Fraction
 
 from aima.agents import Explorer, WumpusEnvironment
 from aima.learning import DataSet
@@ -265,3 +266,37 @@ def test_ch13_ex31():
                     danger = danger_by_enumeration(agent.observations, candidates)
                     assert math.isclose(danger[target], min(danger.values()))
     assert risks > 10
+
+
+def test_ch13_ex11():
+    # 13-Quantifying-Uncertainity/ex_11
+    symbols = ('bar', 'bell', 'lemon', 'cherry')
+
+    def payout(w):
+        if w[0] == w[1] == w[2]:
+            return {'bar': 20, 'bell': 15, 'lemon': 5, 'cherry': 3}[w[0]]
+        if w[0] == w[1] == 'cherry':
+            return 2
+        return 1 if w[0] == 'cherry' else 0
+
+    outcomes = list(itertools.product(symbols, repeat=3))
+    payback = Fraction(sum(payout(w) for w in outcomes), len(outcomes))
+    assert payback == Fraction(61, 64)  # as in the community answer
+    assert Fraction(sum(payout(w) > 0 for w in outcomes), 64) == Fraction(19, 64)  # as in the community answer
+    assert Fraction(sum(payout(w) > 1 for w in outcomes), 64) == Fraction(7, 64)  # as in the community answer
+    # Wald's identity: the coins decrease by at most 1 per play, so the player goes broke exactly at 0
+    assert 10 / (1 - payback) == Fraction(640, 3)  # as in the community answer
+
+
+def test_ch13_ex13():
+    # 13-Quantifying-Uncertainity/ex_13
+    eps, delta = 0.001, 0.01
+
+    def p_correct(n):
+        return (1 - eps) ** (n + 1) + (n + 1) * eps * (1 - eps) ** n
+
+    n = 1
+    while p_correct(n + 1) >= 1 - delta:
+        n += 1
+    assert n == 147  # as in the community answer
+    assert round(p_correct(147), 6) == 0.990125 and round(p_correct(148), 6) == 0.989998  # as in the community answer
