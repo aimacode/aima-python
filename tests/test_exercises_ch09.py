@@ -321,3 +321,24 @@ def test_ch09_ex29():
     a, b = 'ForAll(x, Exists(y, Geq(x, y)))', 'Exists(y, ForAll(x, Geq(x, y)))'
     assert refute(conjuncts(fol_to_cnf(b)) + conjuncts(fol_to_cnf('~' + a)))
     assert not refute(conjuncts(fol_to_cnf(a)) + conjuncts(fol_to_cnf('~' + b)))
+
+
+def sat_clause(clauses, n):
+    """The single definite clause of the community answer for a 3-SAT problem over X1..Xn."""
+    body = ['Not(x{0}, n{0})'.format(i) for i in range(1, n + 1)]
+    lit = lambda l: ('x{}' if l > 0 else 'n{}').format(abs(l))
+    body += ['Or({}, {}, {})'.format(*map(lit, c)) for c in clauses]
+    return expr(' & '.join(body) + ' ==> Satisfiable')
+
+
+def test_ch09_ex10():
+    # 9-Inference-In-First-Order-Logic/ex_10
+    # as in the community answer: one definite clause and 9 ground facts encode any 3-SAT problem
+    facts = [expr('Not(T, F)'), expr('Not(F, T)')]
+    facts += [expr('Or({}, {}, {})'.format(*v)) for v in itertools.product('TF', repeat=3) if v != ('F', 'F', 'F')]
+    assert len(facts) == 9
+    satisfiable = [(1, 2, -3), (-1, 2, 3), (-2, -3, 1), (-1, -2, -3)]
+    answer = next(fol_bc_ask(FolKB(facts + [sat_clause(satisfiable, 3)]), expr('Satisfiable')), None)
+    assert answer is not None
+    all_signs = [tuple(s * i for s, i in zip(signs, (1, 2, 3))) for signs in itertools.product((1, -1), repeat=3)]
+    assert next(fol_bc_ask(FolKB(facts + [sat_clause(all_signs, 3)]), expr('Satisfiable')), None) is None

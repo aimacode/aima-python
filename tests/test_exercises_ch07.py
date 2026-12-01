@@ -11,6 +11,7 @@ from aima.logic import (OneCNFWumpusAgent, PropKB, associate, conjuncts, disjunc
                         pl_fc_entails, pl_resolution, pl_resolve, pl_true, prop_symbols, to_cnf,
                         tt_entails, tt_true, wumpus_entailed_literals)
 from aima.logic import breeze as breeze_at, pit as pit_at, stench as stench_at, wumpus as wumpus_at
+from aima.probability import BayesNet, enumeration_ask
 from aima.utils import expr
 
 
@@ -607,3 +608,46 @@ def test_ch07_ex35():
                     assert belief == full or not extra
     # only the agent without the extra symbols walks into squares the full KB proves unsafe
     assert unsafe_entries[True] == 0 < unsafe_entries[False]
+
+
+def test_ch07_ex31():
+    # 7-Logical-Agents/ex_31
+    # as in the community answer: Locked^1 <=> Lock^0 | (Locked^0 & ~Unlock^0)
+    axiom = '(Locked1 <=> (Lock0 | (Locked0 & ~Unlock0)))'
+    assert tt_entails(expr(axiom + ' & Lock0 & ~Unlock0'), expr('Locked1'))
+    assert tt_entails(expr(axiom + ' & Unlock0 & ~Lock0'), expr('~Locked1'))
+    assert tt_entails(expr(axiom + ' & Locked0 & ~Lock0 & ~Unlock0'), expr('Locked1'))
+    assert tt_entails(expr(axiom + ' & ~Locked0 & ~Lock0 & ~Unlock0'), expr('~Locked1'))
+
+
+def test_ch07_ex32():
+    # 7-Logical-Agents/ex_32
+    # as in the community answer: after a breeze in [1,1], P(pit in [2,1]) = 0.2 / (1 - 0.8^2) = 5/9,
+    # and moving there is worth at most 4/9 * 1000 - 5/9 * 1000, against -1 for climbing out
+    net = BayesNet([('P12', '', 0.2), ('P21', '', 0.2),
+                    ('B11', 'P12 P21', {(True, True): 1.0, (True, False): 1.0, (False, True): 1.0, (False, False): 0.0})])
+    p = enumeration_ask('P21', {'B11': True}, net)[True]
+    assert math.isclose(p, 5 / 9)
+    assert (1 - p) * 1000 - p * 1000 < -1
+
+
+def test_ch07_ex34():
+    # 7-Logical-Agents/ex_34
+    # as in the community answer: the orientation axioms keep exactly one orientation true
+    dirs = ['East', 'North', 'West', 'South']  # counterclockwise
+    axioms = []
+    for i, d in enumerate(dirs):
+        right_of, left_of = dirs[(i + 1) % 4], dirs[(i - 1) % 4]  # turning right from North gives East
+        axioms.append('(Facing{d}1 <=> ((Facing{d}0 & ~TurnLeft0 & ~TurnRight0) | (Facing{r}0 & TurnRight0)'
+                      ' | (Facing{l}0 & TurnLeft0)))'.format(d=d, r=right_of, l=left_of))
+
+    def exactly_one(t):
+        syms = ['Facing{}{}'.format(d, t) for d in dirs]
+        return '({}) & {}'.format(' | '.join(syms), ' & '.join('~({} & {})'.format(a, b)
+                                                                for a, b in itertools.combinations(syms, 2)))
+
+    kb = ' & '.join(axioms + [exactly_one(0), '~(TurnLeft0 & TurnRight0)'])
+    assert tt_entails(expr(kb), expr(exactly_one(1)))
+    assert tt_entails(expr(kb + ' & FacingNorth0 & TurnLeft0'), expr('FacingWest1'))
+    assert tt_entails(expr(kb + ' & FacingNorth0 & TurnRight0'), expr('FacingEast1'))
+    assert tt_entails(expr(kb + ' & FacingSouth0 & ~TurnLeft0 & ~TurnRight0'), expr('FacingSouth1'))

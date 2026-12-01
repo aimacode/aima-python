@@ -135,3 +135,18 @@ def test_ch08_ex34():
         query = expr('Adder4')(*bits(a, 4)[::-1], *bits(b, 4)[::-1], *outputs)
         theta = next(fol_bc_ask(kb, query))
         assert [subst(theta, o) for o in outputs] == bits(a + b, 5)[::-1]
+
+
+def test_ch08_ex13():
+    # 8-First-Order-Logic/ex_13
+    # as in the community answer: the one-directional sentence (b) gives understanding both ways,
+    # and with mutual understanding leading to friendship and transitivity, friendship propagates
+    kb = FolKB([expr('SpeaksLanguage(x, l) & SpeaksLanguage(y, l) ==> Understands(x, y)'),
+                expr('Understands(x, y) & Understands(y, x) ==> Friend(x, y)'),
+                expr('Friend(x, y) & Friend(y, z) ==> Friend(x, z)'),
+                expr('SpeaksLanguage(Ann, Italian)'), expr('SpeaksLanguage(Bob, Italian)'),
+                expr('SpeaksLanguage(Bob, Greek)'), expr('SpeaksLanguage(Cid, Greek)')])
+    assert next(fol_fc_ask(kb, expr('Understands(Bob, Ann)')), None) is not None
+    assert next(fol_fc_ask(kb, expr('Understands(Ann, Bob)')), None) is not None
+    assert next(fol_fc_ask(kb, expr('Friend(Ann, Cid)')), None) is not None
+    assert next(fol_fc_ask(kb, expr('Understands(Ann, Cid)')), None) is None
