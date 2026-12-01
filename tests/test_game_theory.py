@@ -213,3 +213,49 @@ def test_bargaining_extreme_discounts():
     assert alternating_offers_bargaining(0, 0) == (1, 0)
     share_a, share_b = alternating_offers_bargaining(0.9, 0)
     assert share_a == 1 and share_b == 0
+
+
+def test_iterated_dominance_with_identical_strategies():
+    # two identical rows: neither dominates the other, strongly or weakly, and both survive
+    A = [[1, 2], [1, 2]]
+    B = [[0, 0], [0, 0]]
+    assert iterated_dominance(A, B) == ([0, 1], [0, 1])
+    assert iterated_dominance(A, B, strongly=False) == ([0, 1], [0, 1])
+
+
+def test_zero_sum_game_where_every_outcome_ties():
+    value, row, col = solve_zero_sum_game([[3, 3], [3, 3]])
+    assert value == pytest.approx(3)
+    assert sum(row) == pytest.approx(1) and sum(col) == pytest.approx(1)
+
+
+def test_shapley_value_and_core_of_a_game_worth_nothing():
+    v = lambda coalition: 0
+    assert shapley_value('ABC', v) == {'A': 0, 'B': 0, 'C': 0}
+    assert is_in_core('ABC', v, {'A': 0, 'B': 0, 'C': 0})
+
+
+def test_core_of_the_majority_game_is_empty():
+    # any two of three players make 1: whatever the split, some pair gets less than 1
+    v = lambda coalition: 1 if len(coalition) >= 2 else 0
+    for payoff in ({'A': 1 / 3, 'B': 1 / 3, 'C': 1 / 3}, {'A': 1, 'B': 0, 'C': 0}, {'A': 0.5, 'B': 0.5, 'C': 0}):
+        assert not is_in_core('ABC', v, payoff)
+
+
+def test_contract_net_with_equal_bids():
+    # the cheapest bids tie: the task goes to the first agent that made one
+    assert contract_net(['t'], ['x', 'y', 'z'], lambda agent, task: {'x': 3, 'y': 2, 'z': 2}[agent]) == {'t': ('y', 2)}
+
+
+def test_vickrey_auction_with_equal_bids_and_without_bids():
+    assert vickrey_auction({'a': 5, 'b': 7, 'c': 7}) == ('b', 7)
+    assert vickrey_auction({}) == (None, None)
+
+
+def test_voting_with_ties_and_without_ballots():
+    tied = [['a', 'b'], ['b', 'a']]
+    assert plurality_winner(tied) == 'a' and borda_winner(tied) == 'a'
+    # one voter each way: no majority, so no Condorcet winner
+    assert condorcet_winner(tied) is None
+    for rule in (plurality_winner, borda_winner, condorcet_winner):
+        assert rule([]) is None
