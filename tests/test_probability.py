@@ -456,6 +456,14 @@ def test_dynamic_bayes_net():
     assert dbn_belief[True] == pytest.approx(0.8673, abs=1e-4)
 
 
+def test_mcl_map_ray_cast_wide_map():
+    # columns beyond the number of rows are still inside the map
+    m = MCLmap([[0, 0, 0, 0]])
+    assert m.ray_cast(1, (0, 0, 0)) == 4  # east
+    assert m.ray_cast(3, (0, 3, 0)) == 4  # west
+    assert m.ray_cast(0, (0, 2, 0)) == 1  # north
+
+
 def test_monte_carlo_localization():
     # TODO: Add tests for random motion/inaccurate sensors
     random.seed('aima-python')

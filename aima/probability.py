@@ -1282,7 +1282,7 @@ class MCLmap:
         for _ in range(orient):
             delta = (delta[1], -delta[0])
         range_count = 0
-        while 0 <= pos[0] < self.nrows and 0 <= pos[1] < self.nrows and not self.m[pos[0]][pos[1]]:
+        while 0 <= pos[0] < self.nrows and 0 <= pos[1] < self.ncols and not self.m[pos[0]][pos[1]]:
             pos = vector_add(pos, delta)
             range_count += 1
         return range_count
