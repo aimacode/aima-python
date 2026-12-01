@@ -890,8 +890,11 @@ def markov_blanket_sample(X, e, bn):
         ei = extend(e, X, xi)
         # [Equation 14.12]
         Q[xi] = Xnode.p(xi, e) * product(Yj.p(ei[Yj.variable], ei) for Yj in Xnode.children)
-    # (assuming a Boolean variable here)
-    return probability(Q.normalize()[True])
+    Q.normalize()
+    if set(Q.values) == {True, False}:
+        return probability(Q[True])
+    # a multi-valued variable (DiscreteBayesNet): pick a value by its weight
+    return weighted_sampler(Q.values, [Q[v] for v in Q.values])()
 
 
 # _________________________________________________________________________
