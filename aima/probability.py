@@ -67,7 +67,9 @@ class ProbDist:
         Returns the normalized distribution.
         Raises a ZeroDivisionError if the sum of the values is 0."""
         total = sum(self.prob.values())
-        if not np.isclose(total, 1.0):
+        # divide even when the total is close to 1, or the error builds up over
+        # repeated updates (np.isclose would accept totals off by 1e-5)
+        if total != 1:
             for val in self.prob:
                 self.prob[val] /= total
         return self
