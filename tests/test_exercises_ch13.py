@@ -222,15 +222,15 @@ def test_ch13_ex29():
     independent = pit_posteriors(lambda n: 0.2 ** n * 0.8 ** (3 - n))
     assert [round(p, 2) for p in independent] == [0.31, 0.86, 0.31]
     # exactly 3 pits among the 15 squares other than [1,1]; [1,2] and [2,1] are free,
-    # so the remaining pits fall among the 9 squares off the frontier
-    exact = pit_posteriors(lambda n: math.comb(9, 3 - n))
+    # so the remaining pits fall among the 10 squares that are neither visited nor on the frontier
+    exact = pit_posteriors(lambda n: math.comb(10, 3 - n))
     assert math.isclose(exact[0], exact[2])
     assert not math.isclose(exact[0], independent[0]) and not math.isclose(exact[1], independent[1])
     # the squares are no longer independent a priori: P(p13, p31) != P(p13) P(p31)
     both, one = math.comb(13, 1) / math.comb(15, 3), math.comb(14, 2) / math.comb(15, 3)
     assert math.isclose(one, 0.2) and not math.isclose(both, one * one)
-    # as in the community answer: 19/64 and 55/64, and 13/455 for two given squares
-    assert math.isclose(exact[0], 19 / 64) and math.isclose(exact[1], 55 / 64)
+    # as in the community answer: 21/76 and 66/76, and 13/455 for two given squares
+    assert math.isclose(exact[0], 21 / 76) and math.isclose(exact[1], 66 / 76)
     assert math.isclose(both, 13 / 455) and math.comb(15, 3) == 455
 
 
