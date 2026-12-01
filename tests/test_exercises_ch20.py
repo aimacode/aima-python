@@ -1,0 +1,126 @@
+"""Tests for the exercises of chapter 20 (Learning Probabilistic Models)."""
+import itertools
+import math
+import random
+
+import numpy as np
+
+from aima.learning import DataSet, LinearLearner, WeightedLearner, ada_boost, naive_bayes_em, restaurant
+from aima.probabilistic_learning import CountingProbDist, NaiveBayesLearner
+from aima.probability import ProbDist
+
+LIME = [0.0, 0.25, 0.5, 0.75, 1.0]
+PRIOR = [0.1, 0.2, 0.4, 0.2, 0.1]
+
+
+def bayesian_learning(data):
+    """Posterior over h1..h5 and the predicted probability of lime after each candy."""
+    posterior, history = ProbDist('H', dict(enumerate(PRIOR))), []
+    for candy in data:
+        posterior = ProbDist('H', {h: posterior[h] * (LIME[h] if candy == 'lime' else 1 - LIME[h])
+                                   for h in range(5)})
+        history.append((posterior, sum(posterior[h] * LIME[h] for h in range(5))))
+    return history
+
+
+def candies(h, n, rng):
+    return ['lime' if rng.random() < LIME[h] else 'cherry' for _ in range(n)]
+
+
+def test_ch20_ex1():
+    # 20-Learning-Probabilistic-Models/ex_1
+    rng = random.Random(1)
+    for h in range(5):
+        posterior, predict_lime = bayesian_learning(candies(h, 100, rng))[-1]
+        assert posterior[h] > 0.99 and math.isclose(sum(posterior[k] for k in range(5)), 1)
+        assert abs(predict_lime - LIME[h]) < 0.01
+
+
+def test_ch20_ex2():
+    # 20-Learning-Probabilistic-Models/ex_2
+    rng = random.Random(2)
+    for h in range(5):
+        data = candies(h, 1000, rng)
+        posterior, bayes = bayesian_learning(data)[-1]
+        h_map = max(range(5), key=lambda k: posterior[k])
+        likelihood = [math.prod(LIME[k] if d == 'lime' else 1 - LIME[k] for d in data) for k in range(5)]
+        h_ml = max(range(5), key=lambda k: likelihood[k])
+        assert h_map == h_ml == h
+        assert abs(LIME[h_map] - bayes) < 0.01 and LIME[h_ml] == LIME[h_map]
+
+
+def test_ch20_ex5():
+    # 20-Learning-Probabilistic-Models/ex_5
+    random.seed(5)
+
+    def accuracy(predict):
+        return np.mean([predict(e) == e[restaurant.target] for e in restaurant.examples])
+
+    plain = accuracy(NaiveBayesLearner(restaurant, continuous=False))
+    boosted = accuracy(ada_boost(restaurant, WeightedLearner(lambda d: NaiveBayesLearner(d, continuous=False)), 5))
+    assert 0 <= boosted <= 1 and boosted >= plain
+
+
+def test_ch20_ex6():
+    # 20-Learning-Probabilistic-Models/ex_6
+    rng = np.random.default_rng(6)
+    x = rng.uniform(0, 1, 60)
+    y = 2.0 + 3.0 * x + rng.normal(0, 0.1, 60)
+    random.seed(6)
+    predict = LinearLearner(DataSet(examples=[[a, b] for a, b in zip(x, y)], attr_names=['x', 'y']),
+                            learning_rate=0.5, epochs=3000)
+    X = np.column_stack([np.ones(60), x])
+    theta = np.linalg.solve(X.T @ X, X.T @ y)  # maximum likelihood = least squares
+    for point in (0.0, 0.5, 1.0):
+        assert abs(predict([point, 0]) - (theta[0] + theta[1] * point)) < 1e-3
+    sigma2 = np.mean((X @ theta - y) ** 2)
+    assert abs(math.sqrt(sigma2) - 0.1) < 0.03
+
+
+def test_ch20_ex10():
+    # 20-Learning-Probabilistic-Models/ex_10
+    examples = [[a, b, a ^ b] for a in (0, 1) for b in (0, 1)]
+    dataset = DataSet(examples=[list(e) for e in examples], attr_names=['X1', 'X2', 'Y'])
+    predict = NaiveBayesLearner(dataset, continuous=False)
+    # the counts the learner uses: every attribute value is seen once per class
+    prior = CountingProbDist([0, 1])
+    conditionals = {(y, i): CountingProbDist([0, 1]) for y in (0, 1) for i in (0, 1)}
+    for e in examples:
+        prior.add(e[2])
+        for i in (0, 1):
+            conditionals[e[2], i].add(e[i])
+    for e in examples:
+        scores = {y: prior[y] * conditionals[y, 0][e[0]] * conditionals[y, 1][e[1]] for y in (0, 1)}
+        assert math.isclose(scores[1] / (scores[0] + scores[1]), 0.5)
+        assert predict(e) in (0, 1)
+    assert math.isclose(sum(e[2] for e in examples) / len(examples), 0.5)  # the ML estimate p / (p + n)
+
+
+CANDY_COUNTS = {(1, 1, 1): 273, (1, 1, 0): 93, (1, 0, 1): 104, (1, 0, 0): 90,
+                (0, 1, 1): 79, (0, 1, 0): 100, (0, 0, 1): 94, (0, 0, 0): 167}  # cherry, red, holes
+
+
+def candy_data():
+    return [list(k) for k, n in CANDY_COUNTS.items() for _ in range(n)]
+
+
+def log_likelihood(X, result):
+    X = np.asarray(X, dtype=float)
+    theta, w = result['probabilities'], result['weights']
+    p = sum(w[i] * np.prod(theta[i] ** X * (1 - theta[i]) ** (1 - X), axis=1) for i in range(len(w)))
+    return np.sum(np.log(p))
+
+
+def test_ch20_ex11(monkeypatch):
+    # 20-Learning-Probabilistic-Models/ex_11
+    X = candy_data()
+    values = []
+    for iterations in range(1, 8):
+        np.random.seed(11)
+        values.append(log_likelihood(X, naive_bayes_em(X, 2, epsilon=0, max_iterations=iterations)))
+    assert all(b >= a - 1e-9 for a, b in zip(values, values[1:]))
+    # started with every parameter equal, the two bags stay identical
+    monkeypatch.setattr(np.random, 'uniform', lambda low, high, size: np.full(size, 0.5))
+    result = naive_bayes_em(X, 2, max_iterations=20)
+    assert np.allclose(result['probabilities'][0], result['probabilities'][1])
+    assert np.allclose(result['probabilities'][0], np.mean(X, axis=0))
