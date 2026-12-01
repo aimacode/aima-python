@@ -1,0 +1,452 @@
+"""Tests for the exercises of chapter 7 (Logical Agents)."""
+import itertools
+import math
+import random
+
+from aima.logic import (PropKB, associate, conjuncts, disjuncts, dpll_satisfiable,
+                        eliminate_implications, horn_clauses_KB, move_not_inwards,
+                        pl_fc_entails, pl_resolution, pl_true, prop_symbols, to_cnf,
+                        tt_entails, tt_true)
+from aima.utils import expr
+
+
+def models(sentence, symbols=None):
+    """All models of sentence over symbols (by default its own symbols)."""
+    sentence = expr(sentence)
+    symbols = sorted(symbols or prop_symbols(sentence), key=str)
+    return [m for values in itertools.product([True, False], repeat=len(symbols))
+            for m in [dict(zip(symbols, values))] if pl_true(sentence, m)]
+
+
+def resolution_entails(kb, alpha):
+    base = PropKB()
+    base.tell(expr(kb))
+    return pl_resolution(base, expr(alpha))
+
+
+def satisfiable(sentence):
+    return bool(dpll_satisfiable(expr(sentence)))
+
+
+def count_by_blocking(sentence, symbols):
+    """Count models by calling DPLL repeatedly, each time forbidding the model found."""
+    sentence, count = expr(sentence), 0
+    symbols = [expr(s) for s in symbols]
+    tautology = associate('&', [s | ~s for s in symbols])
+    while True:
+        model = dpll_satisfiable(sentence & tautology)
+        if not model:
+            return count
+        count += 1
+        sentence = sentence & associate('|', [~s if model.get(s, False) else s for s in symbols])
+
+
+def test_ch07_ex1():
+    # 7-Logical-Agents/ex_1
+    # breeze in [2,1], stench in [1,2], nothing in [1,1]; the percepts are folded in
+    kb = ('(P22 | P31) & ~(P13 | P22) & (W13 | W22) & ~(W22 | W31) & '
+          '~(W13 & W22) & ~(W13 & W31) & ~(W22 & W31)')
+    symbols = [expr(s) for s in ('P13', 'P22', 'P31', 'W13', 'W22', 'W31')]
+    worlds = models('~(W13 & W22) & ~(W13 & W31) & ~(W22 & W31)', symbols)
+    assert len(worlds) == 32
+    kb_worlds = [m for m in worlds if pl_true(expr(kb), m)]
+    assert kb_worlds
+    for alpha in ('~P22', 'W13'):
+        assert all(pl_true(expr(alpha), m) for m in kb_worlds)
+        assert tt_entails(expr(kb), expr(alpha))
+        assert resolution_entails(kb, alpha)
+
+
+def test_ch07_ex2():
+    # 7-Logical-Agents/ex_2
+    kb = ('(Mythical ==> Immortal) & (~Mythical ==> (~Immortal & Mammal)) & '
+          '((Immortal | Mammal) ==> Horned) & (Horned ==> Magical)')
+    verdicts = {}
+    for alpha in ('Mythical', 'Magical', 'Horned'):
+        verdicts[alpha] = tt_entails(expr(kb), expr(alpha))
+        assert verdicts[alpha] == resolution_entails(kb, alpha)
+    assert verdicts == {'Mythical': False, 'Magical': True, 'Horned': True}
+
+
+def random_sentence(rng, symbols, depth):
+    if depth == 0 or rng.random() < 0.3:
+        s = expr(rng.choice(symbols))
+        return ~s if rng.random() < 0.5 else s
+    op = rng.choice(['&', '|', '==>', '<=>', '~'])
+    if op == '~':
+        return ~random_sentence(rng, symbols, depth - 1)
+    a, b = random_sentence(rng, symbols, depth - 1), random_sentence(rng, symbols, depth - 1)
+    return {'&': a & b, '|': a | b, '==>': a |'==>'| b, '<=>': a |'<=>'| b}[op]
+
+
+def test_ch07_ex3():
+    # 7-Logical-Agents/ex_3
+    rng = random.Random(3)
+    symbols = ['P', 'Q', 'R']
+    for _ in range(200):
+        s = random_sentence(rng, symbols, 3)
+        known = rng.sample(symbols, rng.randint(0, 3))
+        partial = {expr(k): rng.random() < 0.5 for k in known}
+        value = pl_true(s, partial)
+        unknown = [expr(u) for u in symbols if u not in known]
+        completions = {pl_true(s, {**partial, **dict(zip(unknown, values))})
+                       for values in itertools.product([True, False], repeat=len(unknown))}
+        if value is not None:
+            assert completions == {value}
+    # a tautology whose value the partial model cannot settle
+    assert pl_true(expr('P | ~P'), {}) is None and tt_true('P | ~P')
+    assert pl_true(expr('P | Q'), {expr('P'): True}) is True
+
+
+TRUE, FALSE = 'Z | ~Z', 'Z & ~Z'
+
+
+def check_claim(kind, a, b=None):
+    """Decide a claim twice, by truth tables and by resolution or DPLL."""
+    if kind == 'entails':
+        return tt_entails(expr(a), expr(b)), resolution_entails(a, b)
+    if kind == 'equivalent':
+        return (tt_true('(%s) <=> (%s)' % (a, b)),
+                resolution_entails(a, b) and resolution_entails(b, a))
+    if kind == 'satisfiable':
+        return not tt_true('~(%s)' % a), satisfiable(a)
+    symbols = ['A', 'B', 'C']
+    return (len(models(a, [expr(s) for s in symbols])) == len(models(b, [expr(s) for s in symbols])),
+            count_by_blocking(a, symbols) == count_by_blocking(b, symbols))
+
+
+COMMON = [('entails', FALSE, TRUE, True), ('entails', TRUE, FALSE, False),
+          ('entails', 'A & B', 'A <=> B', True), ('entails', 'A <=> B', 'A | B', False),
+          ('entails', 'A <=> B', '~A | B', True)]
+
+
+def test_ch07_ex4():
+    # 7-Logical-Agents/ex_4
+    claims = COMMON + [
+        ('entails', '(A & B) ==> C', '(A ==> C) | (B ==> C)', True),
+        ('equivalent', 'C | (~A & ~B)', '(A ==> C) & (B ==> C)', True),
+        ('entails', '(A | B) & (~C | ~D | E)', 'A | B', True),
+        ('entails', '(A | B) & (~C | ~D | E)', '(A | B) & (~D | E)', False),
+        ('satisfiable', '(A | B) & ~(A ==> B)', None, True),
+        ('satisfiable', '(A <=> B) & (~A | B)', None, True),
+        ('same count', '(A <=> B) <=> C', '(A <=> B) | (C & ~C)', True)]
+    for kind, a, b, expected in claims:
+        assert check_claim(kind, a, b) == (expected, expected)
+
+
+def test_ch07_ex5():
+    # 7-Logical-Agents/ex_5
+    claims = COMMON + [
+        ('entails', '(A | B) & (~C | ~D | E)', '(A | B | C) & ((B & C & D) ==> E)', True),
+        ('entails', '(A | B) & (~C | ~D | E)', '(A | B) & (~D | E)', False),
+        ('satisfiable', '(A | B) & ~(A ==> B)', None, True),
+        ('entails', '(A & B) ==> C', '(A ==> C) | (B ==> C)', True),
+        ('equivalent', 'C | (~A & ~B)', '(A ==> C) & (B ==> C)', True),
+        ('satisfiable', '(A <=> B) & (~A | B)', None, True),
+        ('same count', '(A <=> B) <=> C', '(A <=> B) | (C & ~C)', True)]
+    for kind, a, b, expected in claims:
+        assert check_claim(kind, a, b) == (expected, expected)
+
+
+def test_ch07_ex6():
+    # 7-Logical-Agents/ex_6
+    rng = random.Random(6)
+    for _ in range(100):
+        a, b = random_sentence(rng, ['A', 'B', 'C'], 2), random_sentence(rng, ['A', 'B', 'C'], 2)
+        entailed = tt_entails(a, b)
+        assert entailed == tt_true(a |'==>'| b)
+        assert entailed == (not dpll_satisfiable(a & ~b))
+        assert tt_true(a) == tt_entails(expr(TRUE), a)
+        assert tt_entails(expr(FALSE), a)
+
+
+def entails(a, b):
+    return tt_entails(expr(a), expr(b))
+
+
+def test_ch07_ex7():
+    # 7-Logical-Agents/ex_7
+    rng = random.Random(7)
+    for _ in range(100):
+        a, b, g = (random_sentence(rng, ['A', 'B', 'C'], 2) for _ in range(3))
+        if tt_entails(a, g) or tt_entails(b, g):
+            assert tt_entails(a & b, g)
+    # counterexamples to (2) and (3)
+    assert entails('A & B', 'A & B') and not entails('A', 'A & B') and not entails('B', 'A & B')
+    assert entails('A | B', 'A | B') and not entails('A | B', 'A') and not entails('A | B', 'B')
+
+
+def test_ch07_ex8():
+    # 7-Logical-Agents/ex_8
+    rng = random.Random(8)
+    for _ in range(100):
+        a, b, g = (random_sentence(rng, ['A', 'B', 'C'], 2) for _ in range(3))
+        if tt_entails(a, g) or tt_entails(b, g):
+            assert tt_entails(a & b, g)
+        if tt_entails(a, b & g):
+            assert tt_entails(a, b) and tt_entails(a, g)
+    assert entails('A | B', 'A | B') and not entails('A | B', 'A') and not entails('A | B', 'B')
+
+
+def test_ch07_ex9():
+    # 7-Logical-Agents/ex_9
+    symbols = ['A', 'B', 'C', 'D']
+    for sentence, expected in [('B | C', 12), ('~A | ~B | ~C | ~D', 15),
+                               ('(A ==> B) & A & ~B & C & D', 0)]:
+        count = len(models(sentence, [expr(s) for s in symbols]))
+        assert count == expected == count_by_blocking(sentence, symbols)
+
+
+def test_ch07_ex11():
+    # 7-Logical-Agents/ex_11
+    equivalences = [('A & B', 'B & A'), ('A | B', 'B | A'), ('(A & B) & C', 'A & (B & C)'),
+                    ('(A | B) | C', 'A | (B | C)'), ('~~A', 'A'), ('A ==> B', '~B ==> ~A'),
+                    ('A ==> B', '~A | B'), ('A <=> B', '(A ==> B) & (B ==> A)'),
+                    ('~(A & B)', '~A | ~B'), ('~(A | B)', '~A & ~B'),
+                    ('A & (B | C)', '(A & B) | (A & C)'), ('A | (B & C)', '(A | B) & (A | C)')]
+    for a, b in equivalences:
+        assert tt_true('(%s) <=> (%s)' % (a, b))
+
+
+def classify(sentence):
+    valid, sat = tt_true(sentence), satisfiable(sentence)
+    assert not valid or sat
+    return 'valid' if valid else ('neither' if sat else 'unsatisfiable')
+
+
+def test_ch07_ex12():
+    # 7-Logical-Agents/ex_12
+    sentences = [('Smoke ==> Smoke', 'valid'), ('Smoke ==> Fire', 'neither'),
+                 ('(Smoke ==> Fire) ==> (~Smoke ==> ~Fire)', 'neither'),
+                 ('Smoke | Fire | ~Fire', 'valid'),
+                 ('((Smoke & Heat) ==> Fire) <=> ((Smoke ==> Fire) | (Heat ==> Fire))', 'valid'),
+                 ('(Smoke ==> Fire) ==> ((Smoke & Heat) ==> Fire)', 'valid'),
+                 ('Big | Dumb | (Big ==> Dumb)', 'valid')]
+    for sentence, expected in sentences:
+        assert classify(sentence) == expected
+
+
+def test_ch07_ex13():
+    # 7-Logical-Agents/ex_13
+    sentences = [('Smoke ==> Smoke', 'valid'), ('Smoke ==> Fire', 'neither'),
+                 ('(Smoke ==> Fire) ==> (~Smoke ==> ~Fire)', 'neither'),
+                 ('Smoke | Fire | ~Fire', 'valid'),
+                 ('((Smoke & Heat) ==> Fire) <=> ((Smoke ==> Fire) | (Heat ==> Fire))', 'valid'),
+                 ('Big | Dumb | (Big ==> Dumb)', 'valid'), ('(Big & Dumb) | ~Dumb', 'neither')]
+    for sentence, expected in sentences:
+        assert classify(sentence) == expected
+
+
+S25 = ['A <=> (B | E)', 'E ==> D', '(C & F) ==> ~B', 'E ==> B', 'B ==> F', 'B ==> C']
+S26 = ['A <=> (C | E)', 'E ==> D', '(B & F) ==> ~C', 'E ==> C', 'C ==> F', 'C ==> B']
+
+
+def test_ch07_ex15():
+    # 7-Logical-Agents/ex_15
+    kb = ' & '.join('(%s)' % s for s in S25)
+    assert resolution_entails(kb, '~A & ~B')
+    assert tt_entails(expr(kb), expr('~A & ~B'))
+
+
+def test_ch07_ex16():
+    # 7-Logical-Agents/ex_16
+    for m in range(1, 4):
+        for n in range(1, 3):
+            ps, qs = ['P%d' % i for i in range(m)], ['Q%d' % i for i in range(n)]
+            clause = ' | '.join(['~' + p for p in ps] + qs)
+            implication = '(%s) ==> (%s)' % (' & '.join(ps), ' | '.join(qs))
+            assert tt_true('(%s) <=> (%s)' % (clause, implication))
+
+
+def test_ch07_ex17():
+    # 7-Logical-Agents/ex_17
+    reference = 'R ==> (E <=> C)'
+    candidates = {'(R & E) <=> C': False, 'R ==> (E <=> C)': True,
+                  'R ==> ((C ==> E) | ~E)': False}
+    for sentence, expected in candidates.items():
+        assert tt_true('(%s) <=> (%s)' % (sentence, reference)) == expected
+
+
+def chain_solutions(n):
+    """All solutions of the CSP of the implication chain, found by backtracking that
+    keeps searching after each solution (variables X1..Xn, False before True)."""
+    solutions = []
+
+    def backtrack(assignment):
+        if len(assignment) == n:
+            solutions.append(tuple(assignment))
+            return
+        for value in (False, True):
+            if assignment and assignment[-1] and not value:
+                continue
+            backtrack(assignment + [value])
+
+    backtrack([])
+    return solutions
+
+
+def chain_sentence(n):
+    return ' & '.join('(~X%d | X%d)' % (i, i + 1) for i in range(1, n))
+
+
+def chain_check(n):
+    symbols = [expr('X%d' % i) for i in range(1, n + 1)]
+    found = {tuple(m[s] for s in symbols) for m in models(chain_sentence(n), symbols)}
+    assert len(found) == n + 1
+    assert set(chain_solutions(n)) == found
+
+
+def test_ch07_ex18():
+    # 7-Logical-Agents/ex_18
+    chain_check(5)
+
+
+def test_ch07_ex19():
+    # 7-Logical-Agents/ex_19
+    chain_check(4)
+
+
+def clause(symbols, signs):
+    return ' | '.join(s if sign else '~' + s for s, sign in zip(symbols, signs))
+
+
+def test_ch07_ex20():
+    # 7-Logical-Agents/ex_20
+    every = [clause('ABC', signs) for signs in itertools.product([True, False], repeat=3)]
+    for five in itertools.combinations(every, 5):
+        assert satisfiable(' & '.join('(%s)' % c for c in five))
+    rng = random.Random(20)
+    for _ in range(50):
+        clauses = [clause(rng.sample('ABCD', 3), [rng.random() < 0.5 for _ in range(3)]) for _ in range(5)]
+        assert satisfiable(' & '.join('(%s)' % c for c in clauses))
+    assert not satisfiable(' & '.join('(%s)' % c for c in every))
+    for seven in itertools.combinations(every, 7):
+        assert satisfiable(' & '.join('(%s)' % c for c in seven))
+
+
+def test_ch07_ex21():
+    # 7-Logical-Agents/ex_21
+    kb = '(A | B) & (~A | C) & (~B | D) & (~C | G) & (~D | G)'
+    assert resolution_entails(kb, 'G') and tt_entails(expr(kb), expr('G'))
+
+
+def test_ch07_ex23():
+    # 7-Logical-Agents/ex_23
+    left, right = '(Food ==> Party) | (Drinks ==> Party)', '(Food & Drinks) ==> Party'
+    sentence = '(%s) ==> (%s)' % (left, right)
+    assert tt_true(sentence) and not satisfiable('~(%s)' % sentence)
+    for side in (left, right):
+        assert tt_true('(%s) <=> (%s)' % (to_cnf(expr(side)), side))
+    # both sides reduce to the same single clause
+    assert set(disjuncts(to_cnf(expr(left)))) == set(disjuncts(to_cnf(expr(right))))
+    assert pl_resolution(PropKB(), expr(sentence))
+
+
+def to_dnf(sentence):
+    s = move_not_inwards(eliminate_implications(expr(sentence)))
+
+    def distribute(s):
+        if s.op == '|':
+            return associate('|', [distribute(a) for a in s.args])
+        if s.op == '&':
+            parts = [disjuncts(distribute(a)) for a in s.args]
+            return associate('|', [associate('&', list(c)) for c in itertools.product(*parts)])
+        return s
+
+    return distribute(s)
+
+
+def dnf_model(dnf):
+    for term in disjuncts(dnf):
+        literals = conjuncts(term)
+        if not any(~l in literals or (l.op == '~' and l.args[0] in literals) for l in literals):
+            return {l.args[0] if l.op == '~' else l: l.op != '~' for l in literals}
+    return None
+
+
+def test_ch07_ex24():
+    # 7-Logical-Agents/ex_24
+    rng = random.Random(24)
+    for _ in range(50):
+        s = random_sentence(rng, ['A', 'B', 'C'], 3)
+        dnf = to_dnf(s)
+        assert tt_true(dnf |'<=>'| s)
+        model = dnf_model(dnf)
+        assert (model is not None) == bool(dpll_satisfiable(s))
+        if model is not None:
+            assert pl_true(s, model) is not False
+    sentence = '(A ==> B) & (B ==> C) & (C ==> ~A)'
+    model = dnf_model(to_dnf(sentence))
+    assert model is not None and bool(dpll_satisfiable(expr(sentence)))
+
+
+def check_clausal_form(sentences):
+    conjunction = expr(' & '.join('(%s)' % s for s in sentences))
+    cnf = to_cnf(conjunction)
+    assert tt_true(cnf |'<=>'| conjunction)
+    assert all(len(disjuncts(c)) >= 1 and all(l.op == '~' or not l.args for l in disjuncts(c))
+               for c in conjuncts(cnf))
+    model = dpll_satisfiable(conjunction)
+    full = {**{s: False for s in prop_symbols(conjunction)}, **model}
+    assert all(pl_true(expr(s), full) for s in sentences)
+
+
+def test_ch07_ex25():
+    # 7-Logical-Agents/ex_25
+    check_clausal_form(S25)
+
+
+def test_ch07_ex26():
+    # 7-Logical-Agents/ex_26
+    check_clausal_form(S26)
+
+
+def random_cnf(rng, n, m, k):
+    symbols = ['X%d' % i for i in range(n)]
+    return ' & '.join('(%s)' % clause(rng.sample(symbols, k), [rng.random() < 0.5 for _ in range(k)])
+                      for _ in range(m))
+
+
+def test_ch07_ex27():
+    # 7-Logical-Agents/ex_27
+    rng = random.Random(27)
+    n, m, trials = 5, 30, 20
+    rate = {k: sum(satisfiable(random_cnf(rng, n, m, k)) for _ in range(trials)) for k in (3, 4)}
+    assert rate[4] >= rate[3]
+
+
+def exactly(k, names):
+    """CNF saying that exactly k of the given symbols are true."""
+    n = len(names)
+    at_least = ['(%s)' % ' | '.join(c) for c in itertools.combinations(names, n - k + 1)] if k else []
+    at_most = ['(%s)' % ' | '.join('~' + x for x in c) for c in itertools.combinations(names, k + 1)] \
+        if k < n else []
+    return ' & '.join(at_least + at_most) or '(Z | ~Z)'
+
+
+def test_ch07_ex28():
+    # 7-Logical-Agents/ex_28
+    for n in range(1, 5):
+        names = ['X%d' % i for i in range(n)]
+        for k in range(n + 1):
+            assert len(models(exactly(k, names), [expr(x) for x in names])) == math.comb(n, k)
+    # a row of five squares: X1 and X3 were probed and both show 1
+    kb = '~X1 & ~X3 & (%s) & (%s)' % (exactly(1, ['X2']), exactly(1, ['X2', 'X4']))
+    assert not satisfiable('%s & X4' % kb)  # X4 is safe
+    assert not satisfiable('%s & ~X2' % kb)  # X2 has a mine
+    assert satisfiable('%s & X5' % kb) and satisfiable('%s & ~X5' % kb)
+
+
+def test_ch07_ex30():
+    # 7-Logical-Agents/ex_30
+    assert pl_fc_entails(horn_clauses_KB, expr('Q'))
+    kb = associate('&', horn_clauses_KB.clauses)
+    assert not dpll_satisfiable(kb & ~expr('Q'))
+
+
+def test_ch07_ex33():
+    # 7-Logical-Agents/ex_33
+    # A0, B0: the agent does action a, b at time 0 (lowercase names are variables)
+    kb = '(S1 <=> ((S0 & A0) | (~S0 & B0))) & (A0 | B0) & ~(A0 & B0) & ~S0 & A0'
+    assert resolution_entails(kb, '~S1')
+    assert tt_entails(expr(kb), expr('~S1'))
