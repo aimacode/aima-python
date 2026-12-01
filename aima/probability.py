@@ -943,21 +943,18 @@ def forward_backward(HMM, ev):
     of a sequence of states given a sequence of observations.
     """
     t = len(ev)
-    ev.insert(0, None)  # to make the code look similar to pseudo code
+    ev = [None] + list(ev)  # ev[1..t], as in the pseudocode
 
-    fv = [[0.0, 0.0] for _ in range(len(ev))]
-    b = [1.0, 1.0]
-    sv = [[0, 0] for _ in range(len(ev))]
-
-    fv[0] = HMM.prior
-
+    fv = [HMM.prior] + [None] * t
     for i in range(1, t + 1):
         fv[i] = forward(HMM, fv[i - 1], ev[i])
-    for i in range(t, -1, -1):
-        sv[i - 1] = normalize(element_wise_product(fv[i], b))
-        b = backward(HMM, b, ev[i])
 
-    sv = sv[::-1]
+    b = [1.0, 1.0]
+    sv = [None] * (t + 1)
+    for i in range(t, -1, -1):
+        sv[i] = normalize(element_wise_product(fv[i], b))
+        if i > 0:
+            b = backward(HMM, b, ev[i])
 
     return sv
 

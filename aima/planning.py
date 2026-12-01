@@ -919,6 +919,11 @@ def CSPlan(planning_problem, solution_length, CSP_solver=ac_search_solver, arc_h
 
     expanded_actions = planning_problem.expand_actions()
     fluent_values = planning_problem.expand_fluents()
+    # a fluent that expand_fluents does not generate is never true: an action that
+    # needs it cannot be taken, and a precondition that it be false always holds
+    known = set(fluent_values)
+    expanded_actions = [action for action in expanded_actions
+                        if all(fluent.op[:3] == 'Not' or fluent in known for fluent in action.precond)]
     for horizon in range(solution_length):
         act_vars = [st('action', stage) for stage in range(horizon + 1)]
         domains = {av: list(map(lambda action: expr(str(action)), expanded_actions)) for av in act_vars}
@@ -943,6 +948,7 @@ def CSPlan(planning_problem, solution_length, CSP_solver=ac_search_solver, arc_h
                         for var, val in {expr(str(fluent).replace('Not', '')):
                                              True if fluent.op[:3] != 'Not' else False
                                          for fluent in strps.precond}.items()
+                        if var in known
                         for stage in range(horizon + 1)]
         # effect constraints
         constraints += [Constraint((st(var, stage + 1), st('action', stage)), if_(val, act))
@@ -1191,14 +1197,15 @@ class Level:
             num_args = len(a.args)
             possible_args = tuple(itertools.permutations(objects, num_args))
 
+            seen = set()
             for arg in possible_args:
+                # only the variables of the schema are bound: its constants stay
+                # (before checking the preconditions, which name the constants)
+                arg = tuple(x if symbol.op.islower() else symbol for symbol, x in zip(a.args, arg))
+                if arg in seen:
+                    continue
+                seen.add(arg)
                 if a.check_precond(self.kb, arg):
-                    for num, symbol in enumerate(a.args):
-                        if not symbol.op.islower():
-                            arg = list(arg)
-                            arg[num] = symbol
-                            arg = tuple(arg)
-
                     new_action = a.substitute(Expr(a.name, *a.args), arg)
                     self.current_action_links[new_action] = []
 
@@ -2461,10 +2468,10 @@ class AngelicHLA(HLA):
                 if effects[i]:
                     if clause.args:
                         effects[i] = expr(str(effects[i]) + '&' + str(
-                            Expr(clause.op[w:], clause.args[0])))  # make changes in the ith part of effects
+                            Expr(clause.op[w:], *clause.args)))  # make changes in the ith part of effects
                         if n == 3:
                             effects[i + len(effects) // 3] = expr(
-                                str(effects[i + len(effects) // 3]) + '&' + str(Expr(clause.op[6:], clause.args[0])))
+                                str(effects[i + len(effects) // 3]) + '&' + str(Expr(clause.op[6:], *clause.args)))
                     else:
                         effects[i] = expr(
                             str(effects[i]) + '&' + str(expr(clause.op[w:])))  # make changes in the ith part of effects
@@ -2474,9 +2481,9 @@ class AngelicHLA(HLA):
 
                 else:
                     if clause.args:
-                        effects[i] = Expr(clause.op[w:], clause.args[0])  # make changes in the ith part of effects
+                        effects[i] = Expr(clause.op[w:], *clause.args)  # make changes in the ith part of effects
                         if n == 3:
-                            effects[i + len(effects) // 3] = Expr(clause.op[6:], clause.args[0])
+                            effects[i + len(effects) // 3] = Expr(clause.op[6:], *clause.args)
 
                     else:
                         effects[i] = expr(clause.op[w:])  # make changes in the ith part of effects

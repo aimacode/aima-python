@@ -10,6 +10,17 @@ from aima.logic import FolKB, conjuncts
 random.seed('aima-python')
 
 
+
+def plan_reaches_goal(problem, plan):
+    """Execute the plan on the problem and tell whether it ends in a goal state
+    (False if an action is not applicable)."""
+    try:
+        for action in plan:
+            problem.act(action)
+    except Exception:
+        return False
+    return problem.goal_test()
+
 def test_action():
     precond = 'At(c, a) & At(p, a) & Cargo(c) & Plane(p) & Airport(a)'
     effect = 'In(c, p) & ~At(c, a)'
@@ -297,17 +308,9 @@ def test_backward_plan():
 
     air_cargo_solution = astar_search(BackwardPlan(air_cargo())).solution()
     air_cargo_solution = list(map(lambda action: Expr(action.name, *action.args), air_cargo_solution))
-    assert air_cargo_solution == [expr('Unload(C1, P1, JFK)'),
-                                  expr('Fly(P1, SFO, JFK)'),
-                                  expr('Unload(C2, P2, SFO)'),
-                                  expr('Fly(P2, JFK, SFO)'),
-                                  expr('Load(C2, P2, JFK)'),
-                                  expr('Load(C1, P1, SFO)')] or [expr('Load(C1, P1, SFO)'),
-                                                                 expr('Fly(P1, SFO, JFK)'),
-                                                                 expr('Unload(C1, P1, JFK)'),
-                                                                 expr('Load(C2, P1, JFK)'),
-                                                                 expr('Fly(P1, JFK, SFO)'),
-                                                                 expr('Unload(C2, P1, SFO)')]
+    # several plans are optimal: check that this one reaches the goal
+    assert (plan_reaches_goal(air_cargo(), air_cargo_solution) or
+            plan_reaches_goal(air_cargo(), air_cargo_solution[::-1]))
 
     sussman_anomaly_solution = astar_search(BackwardPlan(three_block_tower())).solution()
     sussman_anomaly_solution = list(map(lambda action: Expr(action.name, *action.args), sussman_anomaly_solution))
@@ -323,15 +326,9 @@ def test_backward_plan():
 
     shopping_problem_solution = astar_search(BackwardPlan(shopping_problem())).solution()
     shopping_problem_solution = list(map(lambda action: Expr(action.name, *action.args), shopping_problem_solution))
-    assert shopping_problem_solution == [expr('Go(Home, SM)'),
-                                         expr('Buy(Banana, SM)'),
-                                         expr('Buy(Milk, SM)'),
-                                         expr('Go(SM, HW)'),
-                                         expr('Buy(Drill, HW)')] or [expr('Go(Home, HW)'),
-                                                                     expr('Buy(Drill, HW)'),
-                                                                     expr('Go(HW, SM)'),
-                                                                     expr('Buy(Banana, SM)'),
-                                                                     expr('Buy(Milk, SM)')]
+    # several plans are optimal: check that this one reaches the goal
+    assert (plan_reaches_goal(shopping_problem(), shopping_problem_solution) or
+            plan_reaches_goal(shopping_problem(), shopping_problem_solution[::-1]))
 
 
 def test_CSPlan():
@@ -345,17 +342,8 @@ def test_CSPlan():
     assert expr('Bake(Cake)') in cake_solution
 
     air_cargo_solution = CSPlan(air_cargo(), 6)
-    assert air_cargo_solution == [expr('Load(C1, P1, SFO)'),
-                                  expr('Fly(P1, SFO, JFK)'),
-                                  expr('Unload(C1, P1, JFK)'),
-                                  expr('Load(C2, P1, JFK)'),
-                                  expr('Fly(P1, JFK, SFO)'),
-                                  expr('Unload(C2, P1, SFO)')] or [expr('Load(C1, P1, SFO)'),
-                                                                   expr('Fly(P1, SFO, JFK)'),
-                                                                   expr('Unload(C1, P1, JFK)'),
-                                                                   expr('Load(C2, P2, JFK)'),
-                                                                   expr('Fly(P2, JFK, SFO)'),
-                                                                   expr('Unload(C2, P2, SFO)')]
+    # several plans are optimal: check that this one reaches the goal
+    assert plan_reaches_goal(air_cargo(), air_cargo_solution)
 
     sussman_anomaly_solution = CSPlan(three_block_tower(), 3)
     assert expr('MoveToTable(C, A)') in sussman_anomaly_solution
@@ -368,15 +356,8 @@ def test_CSPlan():
     assert expr('FromTable(C, B)') in blocks_world_solution
 
     shopping_problem_solution = CSPlan(shopping_problem(), 5)
-    assert shopping_problem_solution == [expr('Go(Home, SM)'),
-                                         expr('Buy(Banana, SM)'),
-                                         expr('Buy(Milk, SM)'),
-                                         expr('Go(SM, HW)'),
-                                         expr('Buy(Drill, HW)')] or [expr('Go(Home, HW)'),
-                                                                     expr('Buy(Drill, HW)'),
-                                                                     expr('Go(HW, SM)'),
-                                                                     expr('Buy(Banana, SM)'),
-                                                                     expr('Buy(Milk, SM)')]
+    # several plans are optimal: check that this one reaches the goal
+    assert plan_reaches_goal(shopping_problem(), shopping_problem_solution)
 
 
 def test_SATPlan():
