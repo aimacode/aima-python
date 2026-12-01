@@ -1,0 +1,393 @@
+"""Tests for the exercises of chapter 17 (Making Complex Decisions)."""
+import itertools
+import math
+import random
+
+import numpy as np
+
+from aima.game_theory import (dominant_strategy, iterated_dominance, pure_nash_equilibria,
+                              solve_zero_sum_game)
+from aima.mdp import (MDP, POMDP, GridMDP, best_policy, expected_utility, policy_iteration,
+                      pomdp_value_iteration, sequential_decision_environment, update_belief,
+                      value_iteration)
+
+UP, DOWN, LEFT, RIGHT = (0, 1), (0, -1), (-1, 0), (1, 0)
+
+
+def grid_4x3(reward=-0.04, gamma=0.9):
+    return GridMDP([[reward, reward, reward, +1], [reward, None, reward, -1], [reward, reward, reward, reward]],
+                   terminals=[(3, 2), (3, 1)], gamma=gamma)
+
+
+def step_distribution(mdp, dist, action):
+    new = {}
+    for s, p in dist.items():
+        outcomes = [(1.0, s)] if s in mdp.terminals else mdp.T(s, action)
+        for q, s1 in outcomes:
+            new[s1] = new.get(s1, 0) + p * q
+    return new
+
+
+def check_action_sequence(actions):
+    mdp = sequential_decision_environment
+    dist = {(0, 0): 1.0}
+    for a in actions:
+        dist = step_distribution(mdp, dist, a)
+    assert math.isclose(sum(dist.values()), 1)
+    rng, runs, counts = random.Random(17), 20000, {}
+    for _ in range(runs):
+        s = (0, 0)
+        for a in actions:
+            if s not in mdp.terminals:
+                u, acc = rng.random(), 0
+                for q, s1 in mdp.T(s, a):
+                    acc += q
+                    if u < acc:
+                        s = s1
+                        break
+        counts[s] = counts.get(s, 0) + 1
+    for s in set(dist) | set(counts):
+        assert abs(dist.get(s, 0) - counts.get(s, 0) / runs) < 0.015
+    return dist
+
+
+def test_ch17_ex1():
+    # 17-Making-Complex-Decision/ex_1
+    dist = check_action_sequence([UP, UP, RIGHT, RIGHT, RIGHT])
+    # straight up and right (0.8^5) or around the bottom by four slips and a final move
+    assert math.isclose(dist[(3, 2)], 0.8 ** 5 + 0.1 ** 4 * 0.8)
+
+
+def test_ch17_ex2():
+    # 17-Making-Complex-Decision/ex_2
+    check_action_sequence([RIGHT, RIGHT, RIGHT, UP, UP])
+
+
+def test_ch17_ex3():
+    # 17-Making-Complex-Decision/ex_3
+    mdp = grid_4x3(reward=0.5)
+    pi = best_policy(mdp, value_iteration(mdp, 0.0001))
+    states = sorted(mdp.states)
+    P = np.zeros((len(states), len(states)))
+    for i, s in enumerate(states):
+        outcomes = [(1.0, s)] if s in mdp.terminals else mdp.T(s, pi[s])
+        for q, s1 in outcomes:
+            P[i, states.index(s1)] += q
+    occupancy = np.full(len(states), 0.0)
+    occupancy[states.index((0, 0))] = 1.0
+    for _ in range(5000):
+        occupancy = 0.5 * occupancy + 0.5 * occupancy @ P  # lazy chain: same stationary vector
+    assert math.isclose(occupancy.sum(), 1) and np.allclose(occupancy @ P, occupancy, atol=1e-9)
+    # with a positive reward for living the agent never ends the game
+    assert all(occupancy[states.index(t)] < 1e-9 for t in mdp.terminals)
+
+
+class SmallMDP(MDP):
+    """An MDP with per-state actions given as a dict."""
+
+    def actions(self, state):
+        return [None] if state in self.terminals else list(self.transitions[state])
+
+
+def bellman_policy(states, actions, T, reward, gamma, terminals, iterations=2000):
+    """Value iteration for rewards R(s, a, s')."""
+    U = {s: 0.0 for s in states}
+    for _ in range(iterations):
+        U = {s: 0.0 if s in terminals else
+             max(sum(p * (reward(s, a, s1) + gamma * U[s1]) for p, s1 in T[s][a]) for a in actions(s))
+             for s in states}
+    return {s: max(actions(s), key=lambda a: sum(p * (reward(s, a, s1) + gamma * U[s1]) for p, s1 in T[s][a]))
+            for s in states if s not in terminals}
+
+
+def test_ch17_ex6():
+    # 17-Making-Complex-Decision/ex_6
+    gamma = 0.9
+    T = {'A': {'x': [(0.7, 'B'), (0.3, 'A')], 'y': [(1.0, 'C')]},
+         'B': {'x': [(0.5, 'A'), (0.5, 'End')], 'y': [(0.9, 'C'), (0.1, 'End')]},
+         'C': {'x': [(1.0, 'End')], 'y': [(0.6, 'A'), (0.4, 'B')]}}
+    states, terminals = ['A', 'B', 'C', 'End'], ['End']
+    rng = random.Random(6)
+    r_sas = {(s, a, s1): rng.uniform(-5, 5) for s in T for a in T[s] for _, s1 in T[s][a]}
+    original = bellman_policy(states, lambda s: list(T[s]), T, lambda s, a, s1: r_sas[s, a, s1], gamma, terminals)
+    # R(s, a) is the expected R(s, a, s')
+    r_sa = {(s, a): sum(p * r_sas[s, a, s1] for p, s1 in T[s][a]) for s in T for a in T[s]}
+    by_sa = bellman_policy(states, lambda s: list(T[s]), T, lambda s, a, s1: r_sa[s, a], gamma, terminals)
+    assert by_sa == original
+    # R(s): a pre-state (s, a) carries R(s, a); a step s -> (s, a) -> s' takes two moves,
+    # so the discount becomes sqrt(gamma) and the reward of (s, a) is divided by it
+    g = math.sqrt(gamma)
+    transitions = {s: {a: [(1.0, (s, a))] for a in T[s]} for s in T}
+    transitions.update({(s, a): {'go': T[s][a]} for s in T for a in T[s]})
+    transitions['End'] = {None: []}
+    reward = {s: 0.0 for s in states}
+    reward.update({(s, a): r_sa[s, a] / g for s in T for a in T[s]})
+    mdp = SmallMDP('A', None, ['End'], transitions, reward, states=list(transitions), gamma=g)
+    U = value_iteration(mdp, 1e-9)
+    by_s = {s: max(T[s], key=lambda a: U[(s, a)]) for s in T}
+    assert by_s == original
+
+
+def policy_for(reward):
+    mdp = grid_4x3(reward, gamma=0.99)
+    U = value_iteration(mdp, 1e-6)
+    return mdp, U, best_policy(mdp, U)
+
+
+def same_policy(r1, r2):
+    """True if the greedy policies at r1 and r2 agree up to ties in expected utility."""
+    mdp1, U1, pi1 = policy_for(r1)
+    mdp2, U2, pi2 = policy_for(r2)
+    return all(math.isclose(expected_utility(pi2[s], s, U1, mdp1), expected_utility(pi1[s], s, U1, mdp1),
+                            abs_tol=1e-4) for s in mdp1.states if s not in mdp1.terminals)
+
+
+def test_ch17_ex7():
+    # 17-Making-Complex-Decision/ex_7
+    # (near R = 0 many actions tie, so the sweep stops short of it)
+    grid = list(np.linspace(-2.0, -0.1, 96))
+    thresholds = []
+    for lo, hi in zip(grid, grid[1:]):
+        if not same_policy(lo, hi):
+            for _ in range(12):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if same_policy(lo, mid) else (lo, mid)
+            thresholds.append((lo + hi) / 2)
+    assert thresholds  # the policy does change with the living reward
+    for t in thresholds:
+        assert not same_policy(t - 0.002, t + 0.002)
+    for a, b in zip(thresholds, thresholds[1:]):
+        inside = [a + (b - a) * k / 4 for k in (1, 2, 3)]
+        assert all(same_policy(inside[0], x) for x in inside[1:])
+
+
+def line_game_values(n):
+    """Two-player value iteration: U_A(s) = max over A's moves of U_B, U_B = min over B's
+    moves of U_A; terminal states keep their reward."""
+    def moves(who, a, b):
+        me, other = (a, b) if who == 'A' else (b, a)
+        result = []
+        for d in (-1, 1):
+            t = me + d
+            if t == other:
+                t += d
+            if 1 <= t <= n:
+                result.append(('B', t, b) if who == 'A' else ('A', a, t))
+        return result
+
+    states = [(w, a, b) for w in 'AB' for a in range(1, n + 1) for b in range(1, n + 1) if a != b]
+    terminal = {s: (1 if s[1] == n else -1) for s in states if s[1] == n or s[2] == 1}
+    U = {s: terminal.get(s, 0) for s in states}
+    while True:
+        new = {s: terminal[s] if s in terminal else
+               (max if s[0] == 'A' else min)(U[t] for t in moves(*s)) for s in states}
+        if new == U:
+            return U
+        U = new
+
+
+def test_ch17_ex9():
+    # 17-Making-Complex-Decision/ex_9
+    for n in range(3, 8):
+        assert line_game_values(n)[('A', 1, n)] == (1 if n % 2 == 0 else -1)
+
+
+def grid_3x3(r):
+    return GridMDP([[r, -1, +10], [-1, -1, -1], [-1, -1, -1]], terminals=[(2, 2)], gamma=0.99)
+
+
+def test_ch17_ex10():
+    # 17-Making-Complex-Decision/ex_10
+    random.seed(10)
+    for r in (-100, -3, 0, 3):
+        mdp = grid_3x3(r)
+        U = value_iteration(mdp, 1e-6)
+        vi = best_policy(mdp, U)
+        pi = policy_iteration(grid_3x3(r))
+        for s in mdp.states:
+            if s not in mdp.terminals:
+                assert math.isclose(expected_utility(pi[s], s, U, mdp), expected_utility(vi[s], s, U, mdp),
+                                    abs_tol=1e-2)
+    # with r = +3 the agent never leaves the top-left square for the terminal
+    mdp = grid_3x3(3)
+    assert best_policy(mdp, value_iteration(mdp, 1e-6))[(0, 2)] in (UP, LEFT)
+
+
+def corridor(gamma):
+    """From S, Up gives +50 then 100 squares of -1, Down gives -50 then 100 of +1."""
+    transitions = {'S': {'Up': [(1.0, ('U', 1))], 'Down': [(1.0, ('D', 1))]}, 'End': {None: []}}
+    reward = {'S': 0, 'End': 0}
+    for row, first, rest in (('U', 50, -1), ('D', -50, 1)):
+        for k in range(1, 102):
+            transitions[(row, k)] = {'Right': [(1.0, (row, k + 1) if k < 101 else 'End')]}
+            reward[(row, k)] = first if k == 1 else rest
+    return SmallMDP('S', None, ['End'], transitions, reward, states=list(transitions), gamma=gamma)
+
+
+def test_ch17_ex11():
+    # 17-Making-Complex-Decision/ex_11
+    def closed_form(gamma, first, rest):
+        return gamma * (first + rest * sum(gamma ** k for k in range(1, 101)))
+
+    for gamma in (0.9, 0.98, 0.99):
+        U = value_iteration(corridor(gamma), 1e-9)
+        assert math.isclose(gamma * U[('U', 1)], closed_form(gamma, 50, -1), rel_tol=1e-6)
+        assert math.isclose(gamma * U[('D', 1)], closed_form(gamma, -50, 1), rel_tol=1e-6)
+    # Up is better while sum_{k=1}^{100} gamma^k < 50
+    lo, hi = 0.9, 0.999999
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if sum(mid ** k for k in range(1, 101)) < 50 else (lo, mid)
+    for gamma, best in ((lo - 0.001, 'Up'), (hi + 0.001, 'Down')):
+        U = value_iteration(corridor(gamma), 1e-9)
+        assert best_policy(corridor(gamma), U)['S'] == best
+
+
+def test_ch17_ex12():
+    # 17-Making-Complex-Decision/ex_12
+    gamma = 0.999
+    transitions = {1: {'a': [(0.8, 2), (0.2, 1)], 'b': [(0.1, 3), (0.9, 1)]},
+                   2: {'a': [(0.8, 1), (0.2, 2)], 'b': [(0.1, 3), (0.9, 2)]}, 3: {None: []}}
+    mdp = SmallMDP(1, None, [3], transitions, {1: -1, 2: -2, 3: 0}, states=[1, 2, 3], gamma=gamma)
+    # policy iteration from b in both states, with exact policy evaluation
+    pi = {1: 'b', 2: 'b'}
+    while True:
+        A, rhs = np.eye(2), np.array([-1.0, -2.0])
+        for i, s in enumerate((1, 2)):
+            for p, s1 in transitions[s][pi[s]]:
+                if s1 != 3:
+                    A[i, s1 - 1] -= gamma * p
+        u = np.linalg.solve(A, rhs)
+        U = {1: u[0], 2: u[1], 3: 0.0}
+        new = {s: max(transitions[s], key=lambda a: sum(p * U[s1] for p, s1 in transitions[s][a])) for s in (1, 2)}
+        if new == pi:
+            break
+        pi = new
+    U_vi = value_iteration(mdp, 1e-9)
+    assert best_policy(mdp, U_vi)[1] == pi[1] and best_policy(mdp, U_vi)[2] == pi[2]
+    assert pi == {1: 'b', 2: 'a'}
+    assert abs(U_vi[1] - U[1]) < 0.05 and abs(U_vi[2] - U[2]) < 0.05
+
+
+def test_ch17_ex13():
+    # 17-Making-Complex-Decision/ex_13
+    random.seed(13)
+    mdp = grid_4x3()
+    pi = policy_iteration(mdp)
+    U = value_iteration(mdp, 1e-6)
+    rng = random.Random(13)
+    for start in [(0, 0), (2, 0), (0, 2)]:
+        total = 0.0
+        runs = 4000
+        for _ in range(runs):
+            s, discount, ret = start, 1.0, 0.0
+            for _ in range(200):
+                ret += discount * mdp.R(s)
+                if s in mdp.terminals:
+                    break
+                u, acc = rng.random(), 0
+                for q, s1 in mdp.T(s, pi[s]):
+                    acc += q
+                    if u < acc:
+                        s = s1
+                        break
+                discount *= mdp.gamma
+            total += ret
+        assert abs(total / runs - U[start]) < 0.05
+
+
+def test_ch17_ex15():
+    # 17-Making-Complex-Decision/ex_15
+    mdp = grid_4x3()
+    states = sorted(mdp.states)
+    n = len(states)
+
+    def walls(s):
+        return sum(mdp.go(s, d) == s for d in (UP, DOWN, LEFT, RIGHT))
+
+    t_left = [[0.0] * n for _ in range(n)]
+    for i, s in enumerate(states):
+        outcomes = [(1.0, s)] if s in mdp.terminals else mdp.T(s, LEFT)
+        for q, s1 in outcomes:
+            t_left[i][states.index(s1)] += q
+    # observation 0: one adjacent wall, 1: two walls; the sensor errs with probability 0.1
+    sensor = [[0.9, 0.1] if walls(s) == 1 else [0.1, 0.9] for s in states]
+    pomdp = POMDP(('0',), [t_left], [sensor], [[0] * n], tuple(map(str, states)))
+    b0 = [0.0 if s in mdp.terminals else 1 / 9 for s in states]
+    b1 = update_belief(pomdp, b0, '0', 0)
+    predicted = [sum(b0[i] * t_left[i][j] for i in range(n)) for j in range(n)]
+    expected = [predicted[j] * sensor[j][0] for j in range(n)]
+    assert np.allclose(b1, [x / sum(expected) for x in expected]) and math.isclose(sum(b1), 1)
+    b2 = update_belief(pomdp, b1, '0', 0)
+    assert math.isclose(sum(b2), 1) and all(x >= 0 for x in b2)
+
+
+def test_ch17_ex17():
+    # 17-Making-Complex-Decision/ex_17
+    t_prob = [[[0.9, 0.1], [0.1, 0.9]], [[0.1, 0.9], [0.9, 0.1]], [[0.9, 0.1], [0.1, 0.9]]]
+    sensor = [[0.9, 0.1], [0.5, 0.5]]  # reliable in state 0, no information in state 1
+    pomdp = POMDP(('0', '1', '2'), t_prob, [sensor] * 3, [[0, 1], [0, 1], [0, 1]], ('0', '1'), gamma=0.9)
+    utility = pomdp_value_iteration(pomdp, epsilon=5)
+    alphas = [np.asarray(v) for plans in utility.values() for v in plans]
+    beliefs = np.linspace(0, 1, 101)
+    envelope = np.array([max((1 - b) * a[0] + b * a[1] for a in alphas) for b in beliefs])
+    assert np.all(np.diff(envelope, 2) >= -1e-9)  # the upper envelope is convex
+    # every kept alpha vector is the best one somewhere on the belief line
+    for a in alphas:
+        assert np.any(np.isclose((1 - beliefs) * a[0] + beliefs * a[1], envelope))
+
+
+def test_ch17_ex18():
+    # 17-Making-Complex-Decision/ex_18
+    rng = random.Random(18)
+    found = 0
+    for _ in range(200):
+        A = [[rng.randint(0, 9) for _ in range(3)] for _ in range(3)]
+        B = [[rng.randint(0, 9) for _ in range(3)] for _ in range(3)]
+        row, col = dominant_strategy(A), dominant_strategy(np.array(B).T)
+        if row is not None and col is not None:
+            found += 1
+            assert (row, col) in pure_nash_equilibria(A, B)
+    assert found > 0
+    coordination = [[2, 0], [0, 1]]
+    assert pure_nash_equilibria(coordination, coordination) == [(0, 0), (1, 1)]
+    assert dominant_strategy(coordination) is None
+
+
+def check_zero_sum(payoff):
+    value, x, y = solve_zero_sum_game(payoff)
+    payoff = np.asarray(payoff, dtype=float)
+    assert np.all(x @ payoff >= value - 1e-7)
+    assert np.all(payoff @ y <= value + 1e-7)
+    return value, x
+
+
+def test_ch17_ex19():
+    # 17-Making-Complex-Decision/ex_19
+    moves = ['rock', 'paper', 'scissors', 'fire', 'water']
+    beats = {('paper', 'rock'), ('rock', 'scissors'), ('scissors', 'paper'), ('water', 'fire')} | \
+        {('fire', m) for m in ('rock', 'paper', 'scissors')} | {(m, 'water') for m in ('rock', 'paper', 'scissors')}
+    payoff = [[1 if (a, b) in beats else -1 if (b, a) in beats else 0 for b in moves] for a in moves]
+    value, x = check_zero_sum(payoff)
+    assert math.isclose(value, 0, abs_tol=1e-7)  # the game is symmetric
+
+
+def test_ch17_ex20():
+    # 17-Making-Complex-Decision/ex_20
+    # E wins the total number of fingers when it is even, O when it is odd
+    payoff = [[e + o if (e + o) % 2 == 0 else -(e + o) for o in (1, 2, 3)] for e in (1, 2, 3)]
+    value, x = check_zero_sum(payoff)
+    assert math.isclose(sum(x), 1)
+
+
+def test_ch17_ex22():
+    # 17-Making-Complex-Decision/ex_22
+    fed = [[7, 9, 6], [8, 5, 4], [3, 2, 1]]
+    pol = [[1, 4, 6], [2, 5, 9], [3, 7, 8]]
+    # rows: politicians contract, do nothing, expand; columns: the Fed's choices
+    equilibria = pure_nash_equilibria(pol, fed)
+    assert equilibria == [(2, 0)]
+    for i, j in equilibria:
+        assert all(pol[k][j] <= pol[i][j] for k in range(3))
+        assert all(fed[i][k] <= fed[i][j] for k in range(3))
+    assert iterated_dominance(pol, fed) == ([2], [0])
