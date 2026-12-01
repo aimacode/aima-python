@@ -11,7 +11,8 @@ PARENTS = [('George', 'Elizabeth'), ('Mum', 'Elizabeth'), ('George', 'Margaret')
            ('Elizabeth', 'Andrew'), ('Philip', 'Andrew'), ('Elizabeth', 'Edward'), ('Philip', 'Edward'),
            ('Diana', 'William'), ('Charles', 'William'), ('Diana', 'Harry'), ('Charles', 'Harry'),
            ('Anne', 'Peter'), ('Mark', 'Peter'), ('Anne', 'Zara'), ('Mark', 'Zara'),
-           ('Andrew', 'Beatrice'), ('Sarah', 'Beatrice'), ('Andrew', 'Eugenie'), ('Sarah', 'Eugenie')]
+           ('Andrew', 'Beatrice'), ('Sarah', 'Beatrice'), ('Andrew', 'Eugenie'), ('Sarah', 'Eugenie'),
+           ('Edward', 'Louise'), ('Sophie', 'Louise'), ('Edward', 'James'), ('Sophie', 'James')]
 RULES = ['(Parent(g, p) & Parent(p, c)) ==> Grandchild(c, g)',
          '(Parent(x, a) & Grandchild(c, a)) ==> Greatgrandparent(x, c)',
          'Parent(x, y) ==> Ancestor(x, y)',
@@ -51,7 +52,9 @@ def test_ch08_ex6():
 def test_ch08_ex17():
     # 8-First-Order-Logic/ex_17
     # forward chaining saturates the KB, so each query gets only the rules it needs
-    expected = {'Grandchild(c, Elizabeth)': ([0], {'William', 'Harry', 'Peter', 'Zara', 'Beatrice', 'Eugenie'}),
+    # as in the community answer
+    expected = {'Grandchild(c, Elizabeth)': ([0], {'William', 'Harry', 'Peter', 'Zara', 'Beatrice', 'Eugenie',
+                                                   'Louise', 'James'}),
                 'Greatgrandparent(c, Zara)': ([0, 1], {'George', 'Mum'}),
                 'Ancestor(c, Eugenie)': ([2, 3], {'Andrew', 'Sarah', 'Elizabeth', 'Philip', 'George', 'Mum'})}
     for query, (rules, names) in expected.items():

@@ -39,6 +39,15 @@ def test_ch25_ex1():
         counts[rng.choices(sample, weights=[SENSOR[x] for x in sample])[0]] += 1
     exact = resampled_distribution(3)
     assert all(abs(counts[x] / runs - exact[x]) < 0.01 for x in range(4))
+    # as in the community answer: Q_N and KL(Q_N, P), KL(P, Q_N) for N = 2, 5, 10
+    table = {2: ([0.3681, 0.3042, 0.1639, 0.1639], 0.1293, 0.1149),
+             5: ([0.4886, 0.3115, 0.1000, 0.1000], 0.0176, 0.0168),
+             10: ([0.5328, 0.3006, 0.0833, 0.0833], 0.0036, 0.0035)}
+    for n, (row, kl_qp, kl_pq) in table.items():
+        q = resampled_distribution(n)
+        assert [round(x, 4) for x in q] == row
+        assert round(sum(a * math.log(a / b) for a, b in zip(q, posterior)), 4) == kl_qp
+        assert round(sum(b * math.log(b / a) for a, b in zip(q, posterior)), 4) == kl_pq
 
 
 MAP = [[0, 0, 0, 0, 0, 0, 1, 0],

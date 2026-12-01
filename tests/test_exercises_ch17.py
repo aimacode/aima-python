@@ -56,6 +56,11 @@ def test_ch17_ex1():
     dist = check_action_sequence([UP, UP, RIGHT, RIGHT, RIGHT])
     # straight up and right (0.8^5) or around the bottom by four slips and a final move
     assert math.isclose(dist[(3, 2)], 0.8 ** 5 + 0.1 ** 4 * 0.8)
+    # as in the community answer, in the (column, row) coordinates of the book, from (1,1)
+    expected = {(1, 1): 0.02462, (1, 2): 0.18054, (1, 3): 0.02524, (2, 1): 0.02824, (2, 3): 0.06224,
+                (3, 1): 0.02627, (3, 2): 0.04443, (3, 3): 0.17994, (4, 1): 0.08672, (4, 2): 0.01400,
+                (4, 3): 0.32776}
+    assert {(x + 1, y + 1): round(p, 5) for (x, y), p in dist.items()} == expected
 
 
 def test_ch17_ex2():
@@ -159,6 +164,20 @@ def test_ch17_ex7():
     for a, b in zip(thresholds, thresholds[1:]):
         inside = [a + (b - a) * k / 4 for k in (1, 2, 3)]
         assert all(same_policy(inside[0], x) for x in inside[1:])
+    # as in the community answer: the policy in (1,1), (2,1), (3,1), (4,1), (3,2) inside each range of R
+    # (thresholds -1.6497, -1.5643, -0.7311, -0.4526, -0.0850, -0.0448, -0.0274, -0.0221), with gamma ~ 1
+    names = {UP: 'Up', DOWN: 'Down', LEFT: 'Left', RIGHT: 'Right'}
+    table = {-1.8: 'Right Right Right Up Right', -1.6: 'Right Right Right Up Up', -1.1: 'Right Right Up Up Up',
+             -0.6: 'Up Right Up Up Up', -0.27: 'Up Right Up Left Up', -0.065: 'Up Left Up Left Up',
+             -0.036: 'Up Left Left Left Up', -0.025: 'Up Left Left Left Left', -0.012: 'Up Left Left Down Left'}
+    for reward, row in table.items():
+        mdp = grid_4x3(reward, gamma=0.999999)
+        pi = best_policy(mdp, value_iteration(mdp, 1e-6))
+        assert ' '.join(names[pi[s]] for s in [(0, 0), (1, 0), (2, 0), (3, 0), (2, 1)]) == row
+        assert all(pi[s] == a for s, a in [((0, 1), UP), ((0, 2), RIGHT), ((1, 2), RIGHT), ((2, 2), RIGHT)])
+    mdp = grid_4x3(-0.06, gamma=0.999999)
+    U = value_iteration(mdp, 1e-6)
+    assert [round(expected_utility(a, (2, 0), U, mdp), 3) for a in (UP, LEFT)] == [0.568, 0.509]
 
 
 def line_game_values(n):
@@ -190,6 +209,11 @@ def test_ch17_ex9():
     # 17-Making-Complex-Decision/ex_9
     for n in range(3, 8):
         assert line_game_values(n)[('A', 1, n)] == (1 if n % 2 == 0 else -1)
+    # as in the community answer: the final U_A / U_B of the nonterminal states for n = 4
+    U = line_game_values(4)
+    expected = {(1, 4): (1, -1), (2, 4): (1, 1), (3, 4): (1, 1), (1, 3): (-1, -1), (2, 3): (1, -1),
+                (1, 2): (-1, -1), (3, 2): (1, -1)}
+    assert {s: (U[('A',) + s], U[('B',) + s]) for s in expected} == expected
 
 
 def grid_3x3(r):
@@ -211,6 +235,21 @@ def test_ch17_ex10():
     # with r = +3 the agent never leaves the top-left square for the terminal
     mdp = grid_3x3(3)
     assert best_policy(mdp, value_iteration(mdp, 1e-6))[(0, 2)] in (UP, LEFT)
+    # as in the community answer: policies (top row first) and utilities
+    arrows = {UP: '^', DOWN: 'v', LEFT: '<', RIGHT: '>', None: '.'}
+    table = {-100: ('> > . v > ^ > > ^', [-103.16, 8.46, 10, 3.51, 7.11, 8.46, 4.37, 5.79, 6.97]),
+             -3: ('> > . > > ^ > > ^', [4.72, 8.46, 10, 5.56, 7.11, 8.46, 4.59, 5.79, 6.97]),
+             0: ('> > . ^ ^ ^ ^ ^ ^', [8.21, 8.48, 10, 6.90, 7.23, 8.48, 5.61, 5.98, 7.00]),
+             3: ('^ < . ^ < v ^ < <', [251.36, 246.45, 10, 246.45, 242.14, 230.64, 241.67, 237.93, 233.38])}
+    cells = [(x, y) for y in (2, 1, 0) for x in range(3)]
+    for r, (policy, utilities) in table.items():
+        mdp = grid_3x3(r)
+        U = value_iteration(mdp, 1e-8)
+        pi = best_policy(mdp, U)
+        if r == 3 and pi[(0, 2)] == LEFT:  # Up and Left into the corner tie
+            pi[(0, 2)] = UP
+        assert ' '.join(arrows[pi[c]] for c in cells) == policy
+        assert [round(U[c], 2) for c in cells] == utilities
 
 
 def corridor(gamma):
@@ -268,6 +307,28 @@ def test_ch17_ex12():
     assert pi == {1: 'b', 2: 'a'}
     assert abs(U_vi[1] - U[1]) < 0.05 and abs(U_vi[2] - U[2]) < 0.05
 
+    # as in the community answer: the steps of exact policy iteration
+    def steps(gamma, pi):
+        out = []
+        while True:
+            A, rhs = np.eye(2), np.array([-1.0, -2.0])
+            for i, s in enumerate((1, 2)):
+                for p, s1 in transitions[s][pi[s]]:
+                    if s1 != 3:
+                        A[i, s1 - 1] -= gamma * p
+            u = np.linalg.solve(A, rhs)
+            out.append((pi[1] + pi[2], [round(x, 2) for x in u]))
+            U = {1: u[0], 2: u[1], 3: 0.0}
+            new = {s: max(transitions[s], key=lambda a: sum(p * U[s1] for p, s1 in transitions[s][a]))
+                   for s in (1, 2)}
+            if new == pi:
+                return out
+            pi = new
+    assert steps(1, {1: 'b', 2: 'b'}) == [('bb', [-10, -20]), ('ba', [-10, -12.5])]
+    assert steps(0.9, {1: 'a', 2: 'a'}) == [('aa', [-14.68, -15.32]), ('bb', [-5.26, -10.53]), ('ba', [-5.26, -7.06])]
+    # with gamma = 1 the evaluation of (a, a) is singular
+    assert abs(np.linalg.det(np.array([[1 - 0.2, -0.8], [-0.8, 1 - 0.2]]))) < 1e-12
+
 
 def test_ch17_ex13():
     # 17-Making-Complex-Decision/ex_13
@@ -294,6 +355,12 @@ def test_ch17_ex13():
                 discount *= mdp.gamma
             total += ret
         assert abs(total / runs - U[start]) < 0.05
+    # as in the community answer: the utilities of the book (gamma = 1), in book coordinates
+    mdp = grid_4x3(gamma=0.999999)
+    U = value_iteration(mdp, 1e-7)
+    expected = {(1, 1): 0.705, (1, 2): 0.762, (1, 3): 0.812, (2, 1): 0.655, (2, 3): 0.868, (3, 1): 0.611,
+                (3, 2): 0.660, (3, 3): 0.918, (4, 1): 0.388}
+    assert {(x + 1, y + 1): round(U[(x, y)], 3) for (x, y) in mdp.states if (x, y) not in mdp.terminals} == expected
 
 
 def test_ch17_ex15():
@@ -370,6 +437,8 @@ def test_ch17_ex19():
     payoff = [[1 if (a, b) in beats else -1 if (b, a) in beats else 0 for b in moves] for a in moves]
     value, x = check_zero_sum(payoff)
     assert math.isclose(value, 0, abs_tol=1e-7)  # the game is symmetric
+    # as in the community answer: 1/9 for rock, paper and scissors, 1/3 for fire and water
+    assert np.allclose(x, [1 / 9, 1 / 9, 1 / 9, 1 / 3, 1 / 3], atol=1e-6)
 
 
 def test_ch17_ex20():
@@ -391,3 +460,6 @@ def test_ch17_ex22():
         assert all(pol[k][j] <= pol[i][j] for k in range(3))
         assert all(fed[i][k] <= fed[i][j] for k in range(3))
     assert iterated_dominance(pol, fed) == ([2], [0])
+    # as in the community answer: (3, 3) is not Pareto optimal, the outcomes better for both are these
+    better = {(fed[i][j], pol[i][j]) for i in range(3) for j in range(3) if fed[i][j] > 3 and pol[i][j] > 3}
+    assert better == {(9, 4), (5, 5), (6, 6), (4, 9)}

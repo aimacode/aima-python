@@ -62,12 +62,12 @@ def test_ch10_ex3():
     assert {a for a in applicable if a[1] != a[2]} == expected
 
 
-def monkey_problem():
+def monkey_problem(goals='Have(Bananas)', extra=()):
     return PlanningProblem(
         initial='At(Monkey, A) & At(Bananas, B) & At(Box, C) & Height(Monkey, Low) & Height(Box, Low) & '
                 'Height(Bananas, High) & Pushable(Box) & Climbable(Box) & OnFloor',
-        goals='Have(Bananas)',
-        actions=[Action('Go(x, y)', precond='At(Monkey, x) & OnFloor', effect='At(Monkey, y) & ~At(Monkey, x)',
+        goals=goals,
+        actions=list(extra) + [Action('Go(x, y)', precond='At(Monkey, x) & OnFloor', effect='At(Monkey, y) & ~At(Monkey, x)',
                         domain='Place(x) & Place(y)'),
                  Action('Push(b, x, y)', precond='At(Monkey, x) & At(b, x) & Pushable(b) & OnFloor',
                         effect='At(b, y) & At(Monkey, y) & ~At(b, x) & ~At(Monkey, x)',
@@ -87,6 +87,13 @@ def test_ch10_ex4():
     execute(problem, plan)
     assert problem.goal_test() and expr('Have(Bananas)') in problem.initial
     assert [a.name for a in plan] == ['Go', 'Push', 'ClimbUp', 'Grasp']
+    # as in the community answer: grab the bananas and leave the box where it was
+    climb_down = Action('ClimbDown(b)', precond='On(Monkey, b)',
+                        effect='~On(Monkey, b) & ~Height(Monkey, High) & Height(Monkey, Low) & OnFloor',
+                        domain='Climbable(b)')
+    plan = bfs_plan(monkey_problem('Have(Bananas) & At(Box, C)', [climb_down]))
+    assert list(map(str, plan)) == ['Go(A, C)', 'Push(Box, C, B)', 'ClimbUp(Box, B)', 'Grasp(Bananas, B, High)',
+                                    'ClimbDown(Box)', 'Push(Box, B, C)']
 
 
 def shakey_problem():
