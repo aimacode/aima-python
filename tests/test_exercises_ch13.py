@@ -7,6 +7,7 @@ import random
 from fractions import Fraction
 
 from aima.agents import Explorer, WumpusEnvironment
+from aima.logic import OneCNFWumpusAgent
 from aima.learning import DataSet
 from aima.probabilistic_learning import NaiveBayesLearner
 from aima.probability import (BayesNet, ProbabilisticWumpusAgent, JointProbDist, ProbDist, enumerate_all, enumerate_joint,
@@ -75,6 +76,11 @@ def test_ch13_ex8():
     P = dentist()
     check_dentist_queries(P, [('Toothache', {}), ('Cavity', {}), ('Toothache', {'Cavity': T})])
     assert math.isclose(enumerate_joint_ask('Toothache', {}, P)[T], 0.2)
+    # as in the community answer
+    assert math.isclose(enumerate_joint_ask('Cavity', {}, P)[T], 0.2)
+    assert math.isclose(enumerate_joint_ask('Toothache', {'Cavity': T}, P)[T], 0.6)
+    assert math.isclose(table_sum(P, lambda w: w['Cavity'] and (w['Toothache'] or w['Catch'])), 0.192)
+    assert math.isclose(table_sum(P, lambda w: not w['Cavity'] and (w['Toothache'] or w['Catch'])), 0.224)
 
 
 def test_ch13_ex9():
@@ -82,6 +88,9 @@ def test_ch13_ex9():
     P = dentist()
     check_dentist_queries(P, [('Toothache', {}), ('Catch', {}), ('Cavity', {'Catch': T})])
     assert math.isclose(enumerate_joint_ask('Catch', {}, P)[T], 0.34)
+    # as in the community answer
+    assert math.isclose(enumerate_joint_ask('Toothache', {}, P)[T], 0.2)
+    assert round(enumerate_joint_ask('Cavity', {'Catch': T}, P)[T], 4) == 0.5294
 
 
 def bayes(prior, hit, false_alarm):
@@ -97,6 +106,7 @@ def test_ch13_ex16():
     assert math.isclose(after_a, bayes(0.01, 0.95, 0.10))
     assert math.isclose(after_b, bayes(0.01, 0.90, 0.05))
     assert after_b > after_a
+    assert (round(after_a, 4), round(after_b, 4)) == (0.0876, 0.1538)  # as in the community answer
 
 
 def disease(prior):
@@ -109,11 +119,13 @@ def disease(prior):
 def test_ch13_ex18():
     # 13-Quantifying-Uncertainity/ex_18
     assert disease(1 / 10000) < 0.01
+    assert round(disease(1 / 10000), 4) == 0.0098  # as in the community answer
 
 
 def test_ch13_ex19():
     # 13-Quantifying-Uncertainity/ex_19
     assert disease(1 / 100000) < disease(1 / 10000)
+    assert round(disease(1 / 100000), 5) == 0.00099  # as in the community answer
 
 
 def test_ch13_ex22():
@@ -127,6 +139,11 @@ def test_ch13_ex22():
             # the procedure errs when a normal coin shows k heads
             error = enumerate_all(net.variables, {**heads, 'Fake': F}, net)
             assert math.isclose(error, (n - 1) / n * 0.5 ** k)
+            # as in the community answer: 2^k / (2^k + n - 1)
+            assert math.isclose(enumeration_ask('Fake', heads, net)[T], 2 ** k / (2 ** k + n - 1))
+            if (n, k) == (10, 6):
+                assert round(error, 3) == 0.014
+    assert math.isclose(2 / (2 + 10 - 1), 2 / 11)
 
 
 def test_ch13_ex23():
@@ -135,8 +152,10 @@ def test_ch13_ex23():
     P = ProbDist('M')
     P[T], P[F] = p_s_m * p_m, p_s_not_m * (1 - p_m)
     ratio = P[T] / P[F]
+    assert math.isclose(P[T], 0.000014) and math.isclose(P[F], 0.0099998)  # as in the community answer
     P.normalize()
     assert math.isclose(P[T] + P[F], 1) and math.isclose(P[T] / P[F], ratio)
+    assert round(P[T], 4) == 0.0014
 
 
 def test_ch13_ex26():
@@ -145,6 +164,7 @@ def test_ch13_ex26():
         net = BayesNet([('Blue', '', prior), ('LooksBlue', 'Blue', {T: 0.75, F: 0.25})])
         assert math.isclose(enumeration_ask('Blue', {'LooksBlue': T}, net)[T], expected)
     assert bayes(0.1, 0.75, 0.25) < 0.5  # with 9 green taxis in 10, green is still more likely
+    assert math.isclose(bayes(0.1, 0.75, 0.25), 0.25)  # as in the community answer
 
 
 def test_ch13_ex27():
@@ -156,6 +176,9 @@ def test_ch13_ex27():
                     math.prod(cpt[c] if evidence[e] else 1 - cpt[c] for e, cpt in likelihood.items() if e in evidence)
                     for c in (T, F)}
     assert math.isclose(enumeration_ask('Cause', evidence, net)[T], unnormalised[T] / sum(unnormalised.values()))
+    # as in the community answer
+    assert math.isclose(unnormalised[T], 0.096) and math.isclose(unnormalised[F], 0.105)
+    assert round(enumeration_ask('Cause', evidence, net)[T], 3) == 0.478
 
 
 def test_ch13_ex28():
@@ -166,8 +189,8 @@ def test_ch13_ex28():
     examples = [[int(w in text.split()) for w in vocabulary] + [label] for text, label in documents]
     learner = NaiveBayesLearner(DataSet(examples=examples, attr_names=vocabulary + ['Category']),
                                 continuous=False)
-    assert learner([1, 1, 0, 0, 0, 0]) == 'sport'
-    assert learner([0, 0, 0, 1, 0, 1]) == 'politics'
+    assert learner([1, 1, 0, 0, 0, 0]) == 'sport'  # "ball goal", as in the community answer
+    assert learner([0, 0, 0, 1, 0, 1]) == 'politics'  # "vote law"
 
 
 FRONTIER = [(1, 3), (2, 2), (3, 1)]
@@ -194,6 +217,9 @@ def test_ch13_ex29():
     # the squares are no longer independent a priori: P(p13, p31) != P(p13) P(p31)
     both, one = math.comb(13, 1) / math.comb(15, 3), math.comb(14, 2) / math.comb(15, 3)
     assert math.isclose(one, 0.2) and not math.isclose(both, one * one)
+    # as in the community answer: 19/64 and 55/64, and 13/455 for two given squares
+    assert math.isclose(exact[0], 19 / 64) and math.isclose(exact[1], 55 / 64)
+    assert math.isclose(both, 13 / 455) and math.comb(15, 3) == 455
 
 
 def test_ch13_ex30():
@@ -208,6 +234,7 @@ def test_ch13_ex30():
     for var, value in zip(['P13', 'P22', 'P31'], expected):
         assert math.isclose(enumerate_joint_ask(var, evidence, P)[T], value)
     assert expected[1] > 0.99 and expected[0] < 0.02
+    assert (round(expected[0], 4), round(expected[1], 4)) == (0.0197, 0.9902)  # as in the community answer
 
 
 def neighbours(square):
@@ -256,6 +283,25 @@ def test_ch13_ex31():
                     danger = danger_by_enumeration(agent.observations, candidates)
                     assert math.isclose(danger[target], min(danger.values()))
     assert risks > 10
+    # as in the community answer: risks, deaths and total score of the probabilistic agent
+    # and of the same agent taking the first risky square
+    outcomes = []
+    for make in (ProbabilisticWumpusAgent, lambda n: OneCNFWumpusAgent(n, extra_symbols=True)):
+        taken = dead = score = 0
+        for seed in range(30):
+            random.seed(seed)
+            env = WumpusEnvironment(lambda percept: None)
+            agent = make(4)
+            explorer = next(a for a in env.agents if isinstance(a, Explorer))
+            explorer.program = agent.program
+            with contextlib.redirect_stdout(io.StringIO()):
+                for _ in range(200):
+                    if env.is_done():
+                        break
+                    env.step()
+            taken, dead, score = taken + len(agent.risks), dead + (not explorer.alive), score + explorer.performance
+        outcomes.append((taken, dead, score))
+    assert risks == 41 and outcomes == [(41, 17, -9479), (40, 18, -11441)]
 
 
 def test_ch13_ex11():
