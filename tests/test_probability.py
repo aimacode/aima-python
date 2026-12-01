@@ -975,7 +975,7 @@ def test_monte_carlo_localization_without_samples_with_one_and_when_lost():
 
 def test_inference_with_evidence_on_the_query_variable():
     # e fixes X, so e extended with any other value of X is contradictory: all the
-    # probability goes to the observed value (these used to fail an assertion)
+    # probability goes to the observed value
     P = JointProbDist(['X', 'Y'])
     P[0, 0] = 0.25
     P[0, 1] = 0.5
@@ -1010,8 +1010,8 @@ def test_sampling_with_certain_and_impossible_events():
         rejection_sampling('A', {'B': T}, net, 50)
     with pytest.raises(ZeroDivisionError):
         likelihood_weighting('A', {'B': T}, net, 50)
-    # Gibbs sampling leaves a random initial state of probability 0 (this used to raise
-    # ZeroDivisionError), and then B is always False
+    # Gibbs sampling leaves a random initial state of probability 0, and then B is
+    # always False
     random.seed(4)
     assert gibbs_ask('B', {}, net, 200)[F] > 0.95
     random.seed(6)
@@ -1142,7 +1142,7 @@ def test_information_gathering_agent_without_variables_and_with_ties():
         def request(self, variable):
             return 'ask ' + variable.variable
 
-    # nothing to observe: the best action (this used to raise ValueError)
+    # nothing to observe: the best action
     empty = DecisionNetwork('Drill', enumeration_ask, ['drill', 'pass'], lambda action, state: 0)
     assert Prospector(empty, enumeration_ask).execute({}) == 'drill'
     # a perfect survey is worth as much as the oil itself: the first is requested

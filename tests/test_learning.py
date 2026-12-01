@@ -74,7 +74,7 @@ def test_decision_tree_learner():
 
 
 def test_decision_tree_display(capsys):
-    # a fork displays each of its branches, leaves included (this used to raise TypeError)
+    # a fork displays each of its branches, leaves included
     tree = DecisionTreeLearner(DataSet(examples=[[0, 'no'], [1, 'yes']], attr_names=['a', 'c']))
     tree.display()
     assert capsys.readouterr().out.split('\n') == ['Test a', ' a = 0 ==> RESULT = no', ' a = 1 ==> RESULT = yes', '']
@@ -522,7 +522,7 @@ def test_nearest_neighbors_with_one_example_and_ties():
 
 
 def test_support_vector_machines_with_one_example_and_inside_the_tube():
-    # one example: no support vector, and the prediction is its value (it raised ZeroDivisionError)
+    # one example: no support vector, and the prediction is its value
     assert SVC().fit(np.array([[1.0, 2.0]]), np.array([1.0])).predict(np.array([[0.0, 0.0]])) == [1.0]
     assert SVR().fit(np.array([[1.0]]), np.array([2.0])).predict(np.array([[1.0]])) == pytest.approx([2.0])
     # every example already within the epsilon-tube of a constant: no support vector

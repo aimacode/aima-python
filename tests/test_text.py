@@ -377,7 +377,7 @@ def test_ir_system_with_an_empty_query_and_no_results():
     ir = IRSystem()
     assert ir.query('cats') == []
     ir.index_document('Cats\ncats cats', 'doc')
-    # no word left once the stopwords are dropped (this raised ValueError)
+    # no word left once the stopwords are dropped
     assert ir.query('') == [] and ir.query('the') == []
     assert ir.query('cats', n=0) == []
     assert ir.query('cats') == [(1.0, 0)]

@@ -387,8 +387,8 @@ class PermutationDecoder:
 
     def score(self, code):
         """Score is product of word scores, unigram scores, and bigram scores.
-        This can get very small, so we return the negated log probability
-        (lower is better, as the search minimizes it) instead of the product."""
+        This can get very small, so the score is the negated log probability
+        (lower is better, as the search minimizes it)."""
 
         # remake code dictionary to contain translation for all characters
         full_code = code.copy()
