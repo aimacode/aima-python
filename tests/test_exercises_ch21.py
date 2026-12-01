@@ -1,0 +1,163 @@
+"""Tests for the exercises of chapter 21 (Reinforcement Learning)."""
+import heapq
+import random
+
+import numpy as np
+
+from aima.mdp import MDP, GridMDP, policy_evaluation, value_iteration
+from aima.reinforcement_learning import (PassiveADPAgent, PassiveDUEAgent, PassiveTDAgent, QLearningAgent,
+                                         run_single_trial)
+
+north, south, west, east = (0, 1), (0, -1), (-1, 0), (1, 0)
+OPTIMAL = {(0, 2): east, (1, 2): east, (2, 2): east, (3, 2): None, (0, 1): north, (2, 1): north,
+           (3, 1): None, (0, 0): north, (1, 0): west, (2, 0): west, (3, 0): west}
+
+
+def world_4x3():
+    """The 4x3 world without discounting, as in the chapter."""
+    return GridMDP([[-0.04, -0.04, -0.04, +1], [-0.04, None, -0.04, -1], [-0.04, -0.04, -0.04, -0.04]],
+                   terminals=[(3, 2), (3, 1)], gamma=1.0)
+
+
+def true_utilities(mdp, pi):
+    return policy_evaluation(pi, {s: 0 for s in mdp.states}, mdp, k=500)
+
+
+def test_ch21_ex1():
+    # 21-Reinforcement-Learning/ex_1
+    mdp = world_4x3()
+    truth = true_utilities(mdp, OPTIMAL)
+    random.seed(21)
+    agents = [PassiveDUEAgent(OPTIMAL, mdp), PassiveADPAgent(OPTIMAL, mdp),
+              PassiveTDAgent(OPTIMAL, mdp, alpha=lambda n: 60. / (59 + n))]
+    for agent in agents:
+        for _ in range(300):
+            run_single_trial(agent, mdp)
+            if isinstance(agent, PassiveDUEAgent):
+                agent.estimate_U()
+        for s in [(0, 0), (0, 1), (0, 2), (1, 2), (2, 2)]:
+            assert abs(agent.U[s] - truth[s]) < 0.15
+
+
+class PrioritizedSweepingADPAgent(PassiveADPAgent):
+    """Passive ADP that, after each transition, makes at most `budget` Bellman updates,
+    taking the states in order of the size of their last change and adding the
+    predecessors of every updated state to the queue."""
+
+    def __init__(self, pi, mdp, budget=5):
+        super().__init__(pi, mdp)
+        self.budget = budget
+
+    def __call__(self, percept):
+        s1, r1 = percept
+        mdp, s, a = self.mdp, self.s, self.a
+        if s1 not in self.visited:
+            self.U[s1] = mdp.reward[s1] = r1
+            self.visited.add(s1)
+        if s is not None:  # the model update of the ADP agent
+            self.Nsa[(s, a)] += 1
+            self.Ns1_sa[(s1, s, a)] += 1
+            for (t, state, act), n in self.Ns1_sa.items():
+                if (state, act) == (s, a):
+                    mdp.P[(s, a)][t] = n / self.Nsa[(s, a)]
+        queue, updates = [(0.0, s if s is not None else s1)], 0
+        while queue and updates < self.budget:
+            _, x = heapq.heappop(queue)
+            if x in mdp.terminals or not mdp.T(x, self.pi[x]):
+                continue
+            new = mdp.reward[x] + mdp.gamma * sum(p * self.U.get(t, 0) for p, t in mdp.T(x, self.pi[x]))
+            change = abs(new - self.U.get(x, 0))
+            self.U[x] = new
+            updates += 1
+            for (pred, act), dist in list(mdp.P.items()):
+                if x in dist and act == self.pi.get(pred):
+                    heapq.heappush(queue, (-change * dist[x], pred))
+        if s1 in mdp.terminals:
+            self.s = self.a = None
+        else:
+            self.s, self.a = s1, self.pi[s1]
+        return self.a
+
+
+def test_ch21_ex3():
+    # 21-Reinforcement-Learning/ex_3
+    mdp = world_4x3()
+    random.seed(3)
+    full = PassiveADPAgent(OPTIMAL, mdp)
+    for _ in range(150):
+        run_single_trial(full, mdp)
+    random.seed(3)
+    sweeping = PrioritizedSweepingADPAgent(OPTIMAL, mdp, budget=8)
+    for _ in range(150):
+        run_single_trial(sweeping, mdp)
+    for s in [(0, 0), (0, 1), (0, 2), (1, 2), (2, 2)]:
+        assert abs(sweeping.U[s] - full.U[s]) < 0.1
+
+
+class VacuumMDP(MDP):
+    """Two squares; a state is (location, dirt in A, dirt in B), all visible to the agent;
+    each step costs 0.1 per dirty square and the episode ends when both are clean."""
+
+    def __init__(self, init):
+        states = [(loc, a, b) for loc in 'AB' for a in (True, False) for b in (True, False)]
+        terminals = [s for s in states if not s[1] and not s[2]]
+        transitions = {s: {act: [(1.0, self.move(s, act))] for act in ('Left', 'Right', 'Suck')} for s in states}
+        reward = {s: (1.0 if s in terminals else -0.1 * (s[1] + s[2]) - 0.05) for s in states}
+        super().__init__(init, ['Left', 'Right', 'Suck'], terminals, transitions, reward, states, gamma=0.9)
+
+    @staticmethod
+    def move(s, act):
+        loc, a, b = s
+        if act == 'Suck':
+            return loc, a and loc != 'A', b and loc != 'B'
+        return ('A' if act == 'Left' else 'B'), a, b
+
+
+def test_ch21_ex6():
+    # 21-Reinforcement-Learning/ex_6
+    random.seed(6)
+    starts = [s for s in VacuumMDP(None).states if s[1] or s[2]]
+    agent = QLearningAgent(VacuumMDP(starts[0]), Ne=3, Rplus=2, alpha=lambda n: 60. / (59 + n))
+    for k in range(600):
+        run_single_trial(agent, VacuumMDP(starts[k % len(starts)]))
+    for start in starts:
+        s, mdp = start, VacuumMDP(start)
+        for _ in range(4):
+            if s in mdp.terminals:
+                break
+            s = mdp.move(s, max(mdp.actlist, key=lambda a: agent.Q[s, a]))
+        assert s in mdp.terminals
+
+
+class DeterministicGridMDP(GridMDP):
+    def calculate_T(self, state, action):
+        return [(1.0, self.go(state, action))] if action else [(0.0, state)]
+
+
+def fit_residual(states, U, features):
+    X = np.array([[1.0] + [f(s) for f in features] for s in states])
+    y = np.array([U[s] for s in states])
+    coefficients, *_ = np.linalg.lstsq(X, y, rcond=None)
+    return float(np.sum((X @ coefficients - y) ** 2))
+
+
+def test_ch21_ex10():
+    # 21-Reinforcement-Learning/ex_10
+    for goal in [(9, 9), (4, 4)]:
+        grid = [[-0.04] * 10 for _ in range(10)]
+        grid[9 - goal[1]][goal[0]] = 1.0
+        mdp = DeterministicGridMDP(grid, terminals=[goal], gamma=1.0)
+        U = value_iteration(mdp, 1e-9)
+        # with deterministic moves the utility is 1 minus 0.04 per step to the goal
+        for s in mdp.states:
+            d = abs(s[0] - goal[0]) + abs(s[1] - goal[1])
+            assert abs(U[s] - (1 - 0.04 * d)) < 1e-6
+        states = sorted(mdp.states)
+        linear = fit_residual(states, U, [lambda s: s[0], lambda s: s[1]])
+        with_distance = fit_residual(states, U, [lambda s: s[0], lambda s: s[1],
+                                                 lambda s: abs(s[0] - goal[0]) + abs(s[1] - goal[1])])
+        assert with_distance < 1e-9 and with_distance <= linear
+        if goal == (9, 9):
+            assert linear < 1e-9  # with the goal in a corner U is linear in x and y
+        else:
+            assert linear > 0.5  # x and y alone cannot fit a peak in the middle

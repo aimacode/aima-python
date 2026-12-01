@@ -237,3 +237,34 @@ def test_pomdp_lookahead():
 
 if __name__ == "__main__":
     pytest.main()
+
+
+# Edge cases
+
+def test_mdp_rejects_bad_discount():
+    with pytest.raises(ValueError):
+        GridMDP([[1]], terminals=[(0, 0)], gamma=0)
+    with pytest.raises(ValueError):
+        GridMDP([[1]], terminals=[(0, 0)], gamma=1.5)
+
+
+def test_single_terminal_state():
+    mdp = GridMDP([[5]], terminals=[(0, 0)])
+    U = value_iteration(mdp, .01)
+    assert U == {(0, 0): 5}
+    assert best_policy(mdp, U) == {(0, 0): None}
+    assert policy_iteration(mdp) == {(0, 0): None}
+
+
+def test_zero_reward_square_is_a_state():
+    mdp = GridMDP([[0, 1]], terminals=[(1, 0)])
+    assert mdp.states == {(0, 0), (1, 0)}
+    assert best_policy(mdp, value_iteration(mdp, .001))[(0, 0)] == (1, 0)
+
+
+def test_deterministic_action_with_probability_one():
+    transitions = {'a': {'go': [(1.0, 'b')]}, 'b': {'go': [(1.0, 'b')]}}
+    mdp = MDP('a', ['go'], ['b'], transitions, {'a': -1, 'b': 0}, states={'a', 'b'})
+    mdp.transitions['b'] = {None: []}
+    U = value_iteration(mdp, .0001)
+    assert U['a'] == pytest.approx(-1) and U['b'] == 0
