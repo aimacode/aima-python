@@ -1426,7 +1426,9 @@ class WumpusKB(PropKB):
             for x in range(1, dimrow + 1):
 
                 pits_in = list()
-                wumpus_in = list()
+                # as in the book, the stench is in the wumpus' square too (where the
+                # agent can be once the wumpus is dead)
+                wumpus_in = [wumpus(x, y)]
 
                 if x > 1:  # West room exists
                     pits_in.append(pit(x - 1, y))
@@ -1502,6 +1504,8 @@ class WumpusKB(PropKB):
         (the format produced by ``WumpusEnvironment.percept``); ``None`` means
         nothing was perceived.
         """
+        if isinstance(percept, list) and percept and isinstance(percept[-1], list):
+            percept = percept[-1]  # the WumpusEnvironment format: what is perceived here comes last
         if percept is None:
             percepts = []
         elif isinstance(percept, (list, tuple, set)):
@@ -1549,6 +1553,8 @@ class WumpusKB(PropKB):
 
                 # add sentence about safety of location i,j
                 self.tell(equiv(ok_to_move(i, j, time), ~pit(i, j) & ~(wumpus(i, j) & wumpus_alive(time))))
+                # the agent is alive (or it would not be asked), so where it is is safe
+                self.tell(implies(location(i, j, time), ok_to_move(i, j, time)))
 
         # Rules about current orientation
 
@@ -1587,11 +1593,79 @@ class WumpusKB(PropKB):
         self.tell(equiv(wumpus_alive(time), wumpus_alive(t) & ~percept_scream(time)))
 
     def ask_if_true(self, query):
-        """Return True if the KB entails ``query``, decided via a SAT check on ``KB & ~query``."""
-        # the KB entails the query iff KB & ~query is unsatisfiable; using a SAT
-        # solver here instead of pl_resolution keeps inference tractable on the
-        # large wumpus clause set (full resolution closure does not terminate)
-        return not dpll_satisfiable(associate('&', self.clauses + conjuncts(to_cnf(~query))))
+        """Return True if the KB entails ``query``, i.e., if ``KB & ~query`` is unsatisfiable.
+
+        The temporal KB grows at every step, but the percepts and the actions it is told
+        fix most of its symbols: the KB keeps the literals that unit propagation derives
+        from its clauses and the clauses that they leave open, and updates them as new
+        clauses arrive, so that each query is a DPLL search on those few clauses only."""
+        units, residual = self._simplified()
+        if is_prop_symbol(query.op) or query.op == '~':  # a literal that propagation decided
+            symbol, value = inspect_literal(query)
+            if symbol in self._numbers and self._numbers[symbol] * (1 if value else -1) in units:
+                return True
+            if symbol in self._numbers and self._numbers[symbol] * (-1 if value else 1) in units:
+                return False
+        negated = [self._encode(c) for c in conjuncts(to_cnf(~query))]
+        return not _dpll_units(residual + [c for c in negated if c is not None], set(units))
+
+    def _encode(self, clause):
+        """The clause as a frozenset of signed integers, or None if it is a tautology."""
+        literals = set()
+        for literal in disjuncts(clause):
+            symbol, value = inspect_literal(literal)
+            if symbol not in self._numbers:
+                self._numbers[symbol] = len(self._numbers) + 1
+            literals.add(self._numbers[symbol] if value else -self._numbers[symbol])
+        return None if any(-l in literals for l in literals) else frozenset(literals)
+
+    def _simplified(self):
+        """The literals that unit propagation derives from the KB and the clauses left open."""
+        if getattr(self, '_told', None) is None or self._told > len(self.clauses):
+            self._numbers, self._told, self._units, self._residual = {}, 0, set(), []
+        if self._told == len(self.clauses):
+            return self._units, self._residual
+        new = [self._encode(c) for c in self.clauses[self._told:]]
+        self._told = len(self.clauses)
+        result = _propagate_units(self._residual + [c for c in new if c is not None], self._units)
+        if result is None:
+            raise ValueError('the wumpus KB is inconsistent')
+        self._residual = result
+        return self._units, self._residual
+
+
+def _propagate_units(clauses, units):
+    """Simplify clauses (frozensets of signed integers) by the literals in the set units,
+    adding to it the literals of the unit clauses found on the way; return the clauses
+    that are not yet satisfied, or None on a conflict."""
+    while True:
+        open_clauses, found = [], False
+        for c in clauses:
+            if any(l in units for l in c):
+                continue
+            c = frozenset(l for l in c if -l not in units)
+            if not c:
+                return None
+            if len(c) == 1:
+                units.add(next(iter(c)))
+                found = True
+            else:
+                open_clauses.append(c)
+        if not found:
+            return open_clauses
+        clauses = open_clauses
+
+
+def _dpll_units(clauses, units):
+    """Is the conjunction of clauses and units satisfiable? DPLL with unit propagation,
+    branching on a literal of a shortest clause."""
+    clauses = _propagate_units(clauses, units)
+    if clauses is None:
+        return False
+    if not clauses:
+        return True
+    literal = next(iter(min(clauses, key=len)))
+    return any(_dpll_units(clauses, units | {l}) for l in (literal, -literal))
 
 
 # ______________________________________________________________________________
@@ -1646,7 +1720,7 @@ class HybridWumpusAgent(Agent):
         self.kb = WumpusKB(self.dimrow)
         self.t = 0
         self.plan = list()
-        self.current_position = WumpusPosition(1, 1, 'UP')
+        self.current_position = WumpusPosition(1, 1, 'RIGHT')  # facing east, as the KB says
         super().__init__(self.execute)
 
     def execute(self, percept):
@@ -1691,9 +1765,9 @@ class HybridWumpusAgent(Agent):
             self.plan.extend(actions)
             self.plan.append('Climb')
 
+        # unvisited = squares the agent has never been located in (for all t' <= t)
+        unvisited = list()
         if len(self.plan) == 0:
-            # unvisited = squares the agent has never been located in (for all t' <= t)
-            unvisited = list()
             for i in range(1, self.dimrow + 1):
                 for j in range(1, self.dimrow + 1):
                     if not any(self.kb.ask_if_true(location(i, j, k)) for k in range(self.t + 1)):
@@ -1714,12 +1788,13 @@ class HybridWumpusAgent(Agent):
             self.plan.extend(temp)
 
         if len(self.plan) == 0:
+            # unvisited squares that are not provably unsafe (the current square, always
+            # in this set otherwise, would give an empty plan)
             not_unsafe = list()
-            for i in range(1, self.dimrow + 1):
-                for j in range(1, self.dimrow + 1):
-                    if not self.kb.ask_if_true(~ok_to_move(i, j, self.t)):
-                        not_unsafe.append([i, j])
-            temp = self.plan_route(self.current_position, not_unsafe, safe_points)
+            for i, j in unvisited:
+                if not self.kb.ask_if_true(~ok_to_move(i, j, self.t)):
+                    not_unsafe.append([i, j])
+            temp = self.plan_route(self.current_position, not_unsafe, safe_points + not_unsafe)
             self.plan.extend(temp)
 
         if len(self.plan) == 0:
@@ -1786,7 +1861,7 @@ def wumpus_neighbours(square, dimrow):
 def wumpus_models(dimrow, literals):
     """The models of a conjunction of literals over P(x, y), W(x, y), B(x, y) and S(x, y)
     together with the atemporal wumpus physics (B(x, y) iff a pit is next to [x, y],
-    S(x, y) iff the wumpus is next to it, exactly one wumpus), by model checking on the
+    S(x, y) iff the wumpus is in [x, y] or next to it, exactly one wumpus), by model checking on the
     symbols that the literals constrain. ``literals`` maps each symbol to its value.
     Return (pits, pit_models, wumpus_squares): pit_models lists the consistent truth
     values of the pits in the squares listed in pits (the unknown pits next to a breeze),
@@ -1814,7 +1889,7 @@ def wumpus_models(dimrow, literals):
     for s in squares:
         if stench(*s) in literals:
             wumpus_squares = [w for w in wumpus_squares
-                              if (w in wumpus_neighbours(s, dimrow)) == literals[stench(*s)]]
+                              if (w == s or w in wumpus_neighbours(s, dimrow)) == literals[stench(*s)]]
     if not pit_models or not wumpus_squares:
         raise ValueError('inconsistent literals')
     return pits, pit_models, wumpus_squares
@@ -1857,7 +1932,7 @@ class OneCNFWumpusAgent(Agent):
     otherwise climbs out of the cave; it never shoots. It records what it perceived in
     each square in observations, and the squares it took risks on in risks."""
 
-    headings = [(1, 0), (0, 1), (-1, 0), (0, -1)]  # right, down, left, up, as in the XYEnvironment
+    headings = [(1, 0), (0, -1), (-1, 0), (0, 1)]  # right, down, left, up, as in the WumpusEnvironment
 
     def __init__(self, dimrow=4, extra_symbols=False):
         super().__init__(self.execute)
@@ -1888,12 +1963,7 @@ class OneCNFWumpusAgent(Agent):
         literals = dict(self.belief)
         literals.update({breeze(*self.location): b, stench(*self.location): s,
                          pit(*self.location): False, wumpus(*self.location): False})
-        try:
-            self.belief = wumpus_entailed_literals(self.dimrow, literals)
-        except ValueError:
-            # alive here, the agent assumed no pit and no wumpus here; but the
-            # WumpusEnvironment kills it only at its next action, so it may be wrong
-            return False
+        self.belief = wumpus_entailed_literals(self.dimrow, literals)
         self.observations[self.location] = (b, s)
         if self.extra_symbols:
             self.belief.update({k: v for k, v in literals.items() if k.op in ('B', 'S')})
