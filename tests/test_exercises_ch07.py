@@ -515,7 +515,8 @@ def test_ch07_ex28():
     # as in the community answer
     assert exactly(2, ['X0', 'X1', 'X2']).count('(') == 4
     names = ['X%d' % i for i in range(8)]
-    assert max(exactly(k, names).count('(') for k in range(9)) == exactly(4, names).count('(') == 112
+    counts = [exactly(k, names).count('(') for k in range(9)]
+    assert max(counts) == counts[4] == 112
     # a row of five squares: X1 and X3 were probed and both show 1
     kb = '~X1 & ~X3 & (%s) & (%s)' % (exactly(1, ['X2']), exactly(1, ['X2', 'X4']))
     assert not satisfiable('%s & X4' % kb)  # X4 is safe

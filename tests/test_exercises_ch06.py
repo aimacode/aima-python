@@ -171,7 +171,8 @@ def test_ch06_ex5():
     four = 1000 * s['F'] + 100 * s['O'] + 10 * s['U'] + s['R']
     assert two + two == four
     # the puzzle has 7 solutions, among them 734 + 734 = 1468, as in the community answer
-    solutions = sorted(100 * t + 10 * w + o for t, w, o, f, u, r in itertools.permutations(range(10), 6)
+    solutions = sorted(100 * t + 10 * w + o
+                       for t, w, o, f, u, r in itertools.permutations(range(10), 6)
                        if t and f and 2 * (100 * t + 10 * w + o) == 1000 * f + 100 * o + 10 * u + r)
     assert solutions == [734, 765, 836, 846, 867, 928, 938] and two in solutions
 

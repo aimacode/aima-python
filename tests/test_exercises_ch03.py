@@ -576,8 +576,8 @@ def test_ch03_ex20():
         in_place = ids_in_place(state)
         assert len(copied.solution()) == len(in_place)
     # the three start states of the community answer have optimal solutions of 9, 12, 17 moves
-    assert [optimal_8puzzle_cost(s) for s in [(1, 3, 6, 5, 2, 8, 4, 0, 7), (5, 1, 3, 4, 0, 2, 7, 8, 6),
-                                              (4, 1, 2, 0, 8, 7, 6, 3, 5)]] == [9, 12, 17]
+    starts = [(1, 3, 6, 5, 2, 8, 4, 0, 7), (5, 1, 3, 4, 0, 2, 7, 8, 6), (4, 1, 2, 0, 8, 7, 6, 3, 5)]
+    assert [optimal_8puzzle_cost(s) for s in starts] == [9, 12, 17]
 
 
 # ex_21 _______________________________________________________________________
@@ -843,7 +843,8 @@ def test_ch03_ex33():
                 cost[p] = cost[s] + 1
                 frontier.append(p)
     assert len(predecessors) == len(cost) == 504
-    h_i = {s: [abs(x - gx) + abs(y - gy) for (x, y), (gx, gy) in zip(s, problem.goal)] for s in cost}
+    h_i = {s: [abs(x - gx) + abs(y - gy) for (x, y), (gx, gy) in zip(s, problem.goal)]
+           for s in cost}
     assert sum(max(h_i[s]) > cost[s] for s in cost) == 130
     assert not any(min(h_i[s]) > cost[s] for s in cost)
 
