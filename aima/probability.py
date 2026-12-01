@@ -254,33 +254,96 @@ class BayesNet:
 
 
 class DecisionNetwork(BayesNet):
-    """An abstract class for a decision network as a wrapper for a BayesNet.
-    Represents an agent's current state, its possible actions, reachable states
-    and utilities of those states."""
+    """[Section 16.5] A decision network: a Bayesian network of chance nodes, extended
+    with a decision node, whose value is the action chosen by the agent, and a utility
+    node, whose utility depends on the action and on the values of its chance parents.
 
-    def __init__(self, action, infer):
-        """action: a single action node
-        infer: the preferred method to carry out inference on the given BayesNet"""
+    ``action`` is the name of the decision node and ``actions`` its values; the chance
+    nodes, given as ``node_specs`` or added later with ``add``, may have the decision
+    node among their parents, and those whose parents take other values than True and
+    False (a decision node with other actions, for one) are given as the
+    ``(name, parents, values, cpt)`` specs of :class:`DiscreteBayesNode`. The utility
+    is ``utility(action, state)``, where ``state`` maps each of ``utility_parents`` to
+    its value; a subclass may override ``get_utility`` instead. ``infer(X, e, net)``
+    is the exact or approximate inference algorithm (e.g., :func:`enumeration_ask`)
+    that gives the posterior distribution of the chance variable X given the evidence
+    e, the decision node included in e."""
+
+    def __init__(self, action, infer, actions=(True, False), utility=None, utility_parents=(),
+                 node_specs=None):
         super(DecisionNetwork, self).__init__()
         self.action = action
+        self.actions = list(actions)
         self.infer = infer
+        self.utility = utility
+        self.utility_parents = list(utility_parents)
+        for node_spec in node_specs or []:
+            self.add(node_spec)
 
-    def best_action(self):
-        """Return the best action in the network"""
-        return self.action
+    def add(self, node_spec):
+        """Add a chance node, given as a :class:`BayesNode` spec or as a 4-tuple spec
+        (or an instance) of :class:`DiscreteBayesNode`; its parents must be the
+        decision node or chance nodes already in the net."""
+        if isinstance(node_spec, DiscreteBayesNode):
+            node = node_spec
+        elif len(node_spec) == 4:
+            node = DiscreteBayesNode(*node_spec)
+        else:
+            node = BayesNode(*node_spec)
+        assert node.variable not in self.variables and node.variable != self.action
+        assert all(parent == self.action or parent in self.variables for parent in node.parents)
+        self.nodes.append(node)
+        self.variables.append(node.variable)
+        for parent in node.parents:
+            if parent != self.action:
+                self.variable_node(parent).children.append(node)
+
+    def variable_values(self, var):
+        """Return the domain of var: the actions for the decision node, the values of
+        a discrete node, True and False for a boolean one."""
+        if var == self.action:
+            return self.actions
+        return getattr(self.variable_node(var), 'values', [True, False])
 
     def get_utility(self, action, state):
-        """Return the utility for a particular action and state in the network"""
-        raise NotImplementedError
+        """Return the utility of the action when the parents of the utility node take
+        the values in state."""
+        if self.utility is None:
+            raise NotImplementedError
+        return self.utility(action, state)
 
-    def get_expected_utility(self, action, evidence):
-        """Compute the expected utility given an action and evidence"""
-        u = 0.0
-        prob_dist = self.infer(action, evidence, self).prob
-        for item, _ in prob_dist.items():
-            u += prob_dist[item] * self.get_utility(action, item)
+    def posterior(self, variables, evidence):
+        """Yield each assignment of values to variables with its posterior probability
+        given evidence, computed by the chain rule P(x1, ..., xk | e) =
+        P(x1 | e) P(x2 | e, x1) ... P(xk | e, x1, ..., x(k-1)), each factor by infer."""
+        if not variables:
+            yield {}, 1.0
+            return
+        X, rest = variables[0], variables[1:]
+        if X in evidence:
+            dist = {evidence[X]: 1.0}
+        else:
+            dist = self.infer(X, evidence, self).prob
+        for x, p in dist.items():
+            if p > 0:
+                for state, q in self.posterior(rest, extend(evidence, X, x)):
+                    yield extend(state, X, x), p * q
 
-        return u
+    def get_expected_utility(self, action, evidence=None):
+        """Return the expected utility EU(a | e) of [Section 16.5.2]: the decision node
+        is set to the action, as evidence, the posterior distribution of the parents of
+        the utility node is computed by inference, and the utility is averaged over it."""
+        e = extend(evidence or {}, self.action, action)
+        return sum(p * self.get_utility(action, state) for state, p in self.posterior(self.utility_parents, e))
+
+    def best_action(self, evidence=None):
+        """Return the action of maximum expected utility given the evidence (the first
+        one, in the order of actions, in a tie)."""
+        return max(self.actions, key=lambda a: self.get_expected_utility(a, evidence))
+
+    def meu(self, evidence=None):
+        """Return the maximum expected utility MEU(e) of the actions given the evidence."""
+        return max(self.get_expected_utility(a, evidence) for a in self.actions)
 
 
 class InformationGatheringAgent(Agent):
@@ -293,14 +356,15 @@ class InformationGatheringAgent(Agent):
     def __init__(self, decnet, infer, initial_evidence=None):
         """decnet: a decision network
         infer: the preferred method to carry out inference on the given decision network
-        initial_evidence: initial evidence"""
+        initial_evidence: initial evidence, a dict from variables to their values"""
         self.decnet = decnet
         self.infer = infer
-        self.observation = initial_evidence or []
+        self.observation = dict(initial_evidence or {})
         self.variables = self.decnet.nodes
 
     def integrate_percept(self, percept):
-        """Integrate the given percept into the decision network"""
+        """Integrate the given percept into the evidence, and return the new evidence
+        (a dict from variables to their values)"""
         raise NotImplementedError
 
     def execute(self, percept):
@@ -308,7 +372,7 @@ class InformationGatheringAgent(Agent):
         there is no request to make, and the agent takes the best action."""
         self.observation = self.integrate_percept(percept)
         if not self.variables:
-            return self.decnet.best_action()
+            return self.decnet.best_action(self.observation)
         vpis = self.vpi_cost_ratio(self.variables)
         j = max(range(len(vpis)), key=vpis.__getitem__)
         variable = self.variables[j]
@@ -316,7 +380,7 @@ class InformationGatheringAgent(Agent):
         if self.vpi(variable) > self.cost(variable):
             return self.request(variable)
 
-        return self.decnet.best_action()
+        return self.decnet.best_action(self.observation)
 
     def request(self, variable):
         """Return the value of the given random variable as the next percept"""
@@ -334,18 +398,18 @@ class InformationGatheringAgent(Agent):
         return v_by_c
 
     def vpi(self, variable):
-        """Return VPI for a given variable"""
-        vpi = 0.0
-        prob_dist = self.infer(variable, self.observation, self.decnet).prob
-        for item, _ in prob_dist.items():
-            post_prob = prob_dist[item]
-            new_observation = list(self.observation)
-            new_observation.append(item)
-            expected_utility = self.decnet.get_expected_utility(variable, new_observation)
-            vpi += post_prob * expected_utility
+        """Return the value of perfect information of the node variable given the
+        current evidence e, as in [Section 16.6.2]::
 
-        vpi -= self.decnet.get_expected_utility(variable, self.observation)
-        return vpi
+            VPI_e(E) = sum_k P(E = e_k | e) MEU(e, E = e_k) - MEU(e);
+
+        it is 0 if the variable has been observed already."""
+        name = variable.variable
+        if name in self.observation:
+            return 0.0
+        prob_dist = self.infer(name, self.observation, self.decnet).prob
+        value = sum(p * self.decnet.meu(extend(self.observation, name, x)) for x, p in prob_dist.items() if p > 0)
+        return value - self.decnet.meu(self.observation)
 
 
 class ProbabilisticWumpusAgent(OneCNFWumpusAgent):

@@ -1231,13 +1231,13 @@ psource(DTAgentProgram)
 psource(DecisionNetwork)
 
 # %% [markdown]
-# The `DecisionNetwork` class inherits from `BayesNet` and has a few extra helper methods.
+# The `DecisionNetwork` class inherits from `BayesNet`: its chance nodes may have the decision node among their parents, and the decision is entered as evidence when the network is evaluated.
 # <br>
-# `best_action` returns the best action in the network.
+# `best_action` returns the action of maximum expected utility given the evidence, and `meu` that utility.
 # <br>
-# `get_utility` is an abstract method which is supposed to return the utility of a particular action and state in the network.
+# `get_utility` returns the utility of an action when the parents of the utility node take given values (through the `utility` function given to the constructor, or overridden by a subclass).
 # <br>
-# `get_expected_utility` computes the expected utility, given an action and evidence.
+# `get_expected_utility` computes the expected utility of an action given the evidence, from the posterior distribution of the parents of the utility node.
 # <br>
 
 # %% [markdown]
