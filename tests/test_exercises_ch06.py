@@ -372,8 +372,10 @@ def test_ch06_ex14():
             results.append((consistent, {v: sorted(c.curr_domains[v]) for v in c.variables}
                             if consistent else None))
         assert results[0] == results[1] == results[2]
-    # as in the community answer: consistency checks of AC-3, AC-3b and AC-4
-    assert checks == [2616, 1467, 7026]
+    # consistency checks of AC-3, AC-3b and AC-4, with the arcs queued in the order of
+    # the variables and of their neighbors (the community answer, 2616, 1467 and 7026,
+    # was computed when the queue was a set, popped in the order of the hash of the arcs)
+    assert checks == [2612, 1450, 7036]
 
 
 def root_to_leaf_tree_solver(csp):

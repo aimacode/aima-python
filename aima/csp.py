@@ -186,6 +186,25 @@ class CSP(search.Problem):
 # Constraint Propagation with AC3
 
 
+class ArcQueue(dict):
+    """An insertion-ordered set of arcs, the queue of AC3, AC3b and AC4 when no
+    heuristic orders it: pop returns the arc added last. Unlike a set, its order
+    does not depend on the hash of the variables, so the checks counted and the
+    order of the prunings are the same in every run (whatever PYTHONHASHSEED)."""
+
+    def __init__(self, arcs=()):
+        super().__init__((arc, None) for arc in arcs)
+
+    def add(self, arc):
+        self[arc] = None
+
+    def pop(self):
+        return self.popitem()[0]
+
+    def discard(self, arc):
+        super().pop(arc, None)
+
+
 def no_arc_heuristic(csp, queue):
     """Return the arc queue unchanged (no ordering heuristic for AC3)."""
     return queue
@@ -193,14 +212,19 @@ def no_arc_heuristic(csp, queue):
 
 def dom_j_up(csp, queue):
     """Order the arc queue so arcs whose second variable has the smallest current
-    domain are popped first (a SortedSet keyed by the negated domain size)."""
-    return SortedSet(queue, key=lambda t: neg(len(csp.curr_domains[t[1]])))
+    domain are popped first (a SortedSet keyed by the negated domain size). The arcs
+    are added one at a time, since SortedSet(queue) would go through a set: arcs with
+    domains of the same size then keep the order of queue, not that of their hash."""
+    sorted_queue = SortedSet(key=lambda t: neg(len(csp.curr_domains[t[1]])))
+    for arc in queue:
+        sorted_queue.add(arc)
+    return sorted_queue
 
 
 def AC3(csp, queue=None, removals=None, arc_heuristic=dom_j_up):
     """[Figure 6.3]"""
-    if queue is None:
-        queue = {(Xi, Xk) for Xi in csp.variables for Xk in csp.neighbors[Xi]}
+    queue = ArcQueue((Xi, Xk) for Xi in csp.variables for Xk in csp.neighbors[Xi]) if queue is None \
+        else ArcQueue(queue)
     csp.support_pruning()
     queue = arc_heuristic(csp, queue)
     checks = 0
@@ -243,8 +267,8 @@ def AC3b(csp, queue=None, removals=None, arc_heuristic=dom_j_up):
     between an arc (Xi, Xj) and its reverse (Xj, Xi). Returns a tuple
     (is_consistent, checks): False if a domain is wiped out, True if the CSP is
     made arc-consistent, where checks counts the consistency checks performed."""
-    if queue is None:
-        queue = {(Xi, Xk) for Xi in csp.variables for Xk in csp.neighbors[Xi]}
+    queue = ArcQueue((Xi, Xk) for Xi in csp.variables for Xk in csp.neighbors[Xi]) if queue is None \
+        else ArcQueue(queue)
     csp.support_pruning()
     queue = arc_heuristic(csp, queue)
     checks = 0
@@ -265,7 +289,7 @@ def AC3b(csp, queue=None, removals=None, arc_heuristic=dom_j_up):
                 if Xk != Xj:
                     queue.add((Xk, Xi))
         if (Xj, Xi) in queue:
-            if isinstance(queue, set):
+            if isinstance(queue, (set, ArcQueue)):
                 queue.discard((Xj, Xi))
             else:
                 # the sort keys of a SortedSet may be stale (domains shrink after
@@ -336,8 +360,8 @@ def AC4(csp, queue=None, removals=None, arc_heuristic=dom_j_up):
     that pruning a value only triggers re-checks of the values it supported. Returns
     a tuple (is_consistent, checks): False if a domain is wiped out, True if the CSP
     is made arc-consistent, where checks counts the consistency checks performed."""
-    if queue is None:
-        queue = {(Xi, Xk) for Xi in csp.variables for Xk in csp.neighbors[Xi]}
+    queue = ArcQueue((Xi, Xk) for Xi in csp.variables for Xk in csp.neighbors[Xi]) if queue is None \
+        else ArcQueue(queue)
     csp.support_pruning()
     queue = arc_heuristic(csp, queue)
     support_counter = Counter()
@@ -441,7 +465,7 @@ def forward_checking(csp, var, value, assignment, removals):
 
 def mac(csp, var, value, assignment, removals, constraint_propagation=AC3b):
     """Maintain arc consistency: False if propagating var=value wipes out a domain."""
-    consistent, _ = constraint_propagation(csp, {(X, var) for X in csp.neighbors[var]}, removals)
+    consistent, _ = constraint_propagation(csp, [(X, var) for X in csp.neighbors[var]], removals)
     return consistent
 
 
