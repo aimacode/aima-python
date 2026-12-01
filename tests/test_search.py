@@ -637,3 +637,76 @@ def test_recording_problem():
 
 if __name__ == '__main__':
     pytest.main()
+
+
+# Edge cases
+
+unreachable_map = UndirectedGraph(dict(A=dict(B=1), C=dict(D=1)))
+
+
+def test_searches_on_already_solved_start():
+    problem = GraphProblem('Arad', 'Arad', romania_map)
+    for search in (breadth_first_tree_search, breadth_first_graph_search, depth_first_tree_search,
+                   depth_first_graph_search, uniform_cost_search, astar_search,
+                   iterative_deepening_search, recursive_best_first_search,
+                   bidirectional_breadth_first_search):
+        node = search(problem)
+        assert node.state == 'Arad' and node.solution() == [] and node.path_cost == 0
+    assert depth_limited_search(problem, 0).state == 'Arad'
+    assert iterative_deepening_astar_search(problem).solution() == []
+    assert EightPuzzle((1, 2, 3, 4, 5, 6, 7, 8, 0)).goal_test(
+        astar_search(EightPuzzle((1, 2, 3, 4, 5, 6, 7, 8, 0))).state)
+    assert breadth_first_graph_search(PourProblem((1, 1, 1), {1}, (2, 4, 3))).solution() == []
+
+
+def test_searches_without_solution():
+    problem = GraphProblem('A', 'D', unreachable_map)
+    for search in (breadth_first_graph_search, depth_first_graph_search, uniform_cost_search,
+                   iterative_deepening_astar_search, bidirectional_breadth_first_search):
+        assert search(problem) is None
+    assert astar_search(problem, lambda n: 0) is None
+    assert recursive_best_first_search(GraphProblem('A', 'D', Graph(dict(A=dict(B=1)))),
+                                       lambda n: 0) is None
+    assert bidirectional_search(GraphProblem('A', 'D', unreachable_map)) == np.inf
+
+
+def test_depth_limited_search_limits():
+    problem = GraphProblem('Arad', 'Sibiu', romania_map)
+    assert depth_limited_search(problem, 0) == 'cutoff'
+    assert depth_limited_search(problem, 1).state == 'Sibiu'
+    # a finite space exhausted within the limit fails instead of cutting off
+    assert depth_limited_search(GraphProblem('A', 'D', Graph(dict(A=dict(B=1)))), 5) is None
+    assert iterative_deepening_search(GraphProblem('A', 'D', Graph(dict(A=dict(B=1))))) is None
+
+
+def test_uniform_cost_search_tie():
+    graph = Graph(dict(S=dict(A=1, B=1), A=dict(G=1), B=dict(G=1)))
+    node = uniform_cost_search(GraphProblem('S', 'G', graph))
+    assert node.path_cost == 2 and node.path_states()[1] in ('A', 'B')
+
+
+def test_single_queen():
+    assert depth_first_tree_search(NQueensProblem(1)).state == (0,)
+    assert breadth_first_tree_search(NQueensProblem(3)) is None
+
+
+def test_hill_climbing_at_peak():
+    problem = PeakFindingProblem((1, 1), [[0, 0, 0], [0, 5, 0], [0, 0, 0]], directions4)
+    assert hill_climbing(problem) == (1, 1)
+    assert simulated_annealing(problem, exp_schedule(limit=0)) == (1, 1)
+
+
+def test_and_or_graph_search_goal_start():
+    assert and_or_graph_search(GraphProblemStochastic('State_7', ['State_7', 'State_8'],
+                                                      vacuum_world)) == []
+
+
+def test_genetic_algorithm_single_gene():
+    population = init_population(4, [1], 3)
+    assert all(individual == [1, 1, 1] for individual in population)
+    assert genetic_algorithm(population, sum, gene_pool=[1], f_thres=3, ngen=1) == [1, 1, 1]
+
+
+def test_lrta_agent_at_goal():
+    agent = LRTAStarAgent(OnlineSearchProblem('State_5', 'State_5', one_dim_state_space))
+    assert agent('State_5') is None
