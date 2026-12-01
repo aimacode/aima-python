@@ -280,6 +280,10 @@ One row per algorithm, in the order of the book, with the same rows in every [ai
 
 See [CONTRIBUTING.md](CONTRIBUTING.md): the code follows the pseudocode of the 4th edition, every change comes with its tests and `pytest` must pass, and each pull request makes one change. Many thanks to all the [contributors](https://github.com/aimacode/aima-python/graphs/contributors), in particular to Darius Bacon, Phil Ruggera, Peng Shao, Amit Patil, Ted Nienstedt, Jim Martin, Ben Catanzariti, [@antmarakis](https://github.com/antmarakis), [@dmeoli](https://github.com/dmeoli), [@SnShine](https://github.com/SnShine), [@reachtarunhere](https://github.com/reachtarunhere), [@Chipe1](https://github.com/Chipe1), [@ad71](https://github.com/ad71) and [@MariannaSpyrakou](https://github.com/MariannaSpyrakou).
 
+## Authors
+
+In order of the lines they wrote in the current files: Donato Meoli, Aman Deep Singh, Peter Norvig, Tianqi Yang, Anthony Marakis, C.G. Vedant, Apurv Bajaj, Darius Bacon, Lucas Moura, MircoT, Marianna Spyrakou; see also [all the contributors](https://github.com/aimacode/aima-python/graphs/contributors).
+
 ## Other aimacode projects
 
 [`aima-java`](https://github.com/aimacode/aima-java) · [`aima-csharp`](https://github.com/aimacode/aima-csharp) · [`aima-scala`](https://github.com/aimacode/aima-scala) · [`aima-julia`](https://github.com/aimacode/aima-julia) · [`aima-lisp`](https://github.com/aimacode/aima-lisp) · [`aima-javascript`](https://github.com/aimacode/aima-javascript) · [`aima-pseudocode`](https://github.com/aimacode/aima-pseudocode) · [`aima-exercises`](https://github.com/aimacode/aima-exercises) · [`aima-data`](https://github.com/aimacode/aima-data) · [`aima-glossary`](https://github.com/aimacode/aima-glossary)

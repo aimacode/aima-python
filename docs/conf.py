@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.abspath(".."))
 
 project = "aima-python"
 copyright = "aima-python contributors"
-author = "aima-python contributors"
+author = "Donato Meoli, Aman Deep Singh, Peter Norvig, Tianqi Yang, Anthony Marakis, C.G. Vedant, Apurv Bajaj, Darius Bacon, Lucas Moura, MircoT, Marianna Spyrakou"
 
 # -- General configuration ---------------------------------------------------
 
