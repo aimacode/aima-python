@@ -374,3 +374,27 @@ def test_ch23_ex21():
     assert math.isclose(best, expected) and math.isclose(expected, 1.33358e-5, rel_tol=1e-5)
     # viterbi gives the probability of the best path divided by P(C1) = 0.5
     assert math.isclose(probabilities[-1] * 0.5, expected)
+
+
+def test_ch23_ex19():
+    # 23-Natural-Language-For-Communication/ex_19
+    def distortions(spans):
+        """d_i = START(f_i) - END(f_{i-1}) - 1, for the French spans (start, end) of the
+        phrases f_1..f_n listed in the order of the English phrases."""
+        ends = [0] + [end for _, end in spans]
+        return [start - ends[i] - 1 for i, (start, _) in enumerate(spans)]
+
+    # Figure 23.13: Il y a un (1-4), malodorant (6), wumpus (5), qui dort (7-8), à 2 2 (9-11)
+    figure = [(1, 4), (6, 6), (5, 5), (7, 8), (9, 11)]
+    assert distortions(figure) == [0, 1, -2, 1, 0] and sum(distortions(figure)) == 0
+    # "the red car" -> "la voiture rouge": la (1), rouge (3), voiture (2)
+    red_car = [(1, 1), (3, 3), (2, 2)]
+    assert distortions(red_car) == [0, 1, -2] and sum(distortions(red_car)) == -1  # as in the community answer
+    # in general the sum is END(f_n) - N
+    for perm in itertools.permutations(range(4)):
+        lengths = [1, 2, 1, 3]
+        starts, pos = {}, 1
+        for k in perm:  # French order
+            starts[k], pos = pos, pos + lengths[k]
+        spans = [(starts[k], starts[k] + lengths[k] - 1) for k in range(4)]
+        assert sum(distortions(spans)) == spans[-1][1] - sum(lengths)  # as in the community answer

@@ -5,6 +5,7 @@ import math
 import random
 
 import numpy as np
+from scipy.integrate import quad
 
 from aima.learning import DataSet, LinearLearner, WeightedLearner, ada_boost, naive_bayes_em, restaurant
 from aima.probabilistic_learning import CountingProbDist, NaiveBayesLearner
@@ -155,3 +156,19 @@ def test_ch20_ex3():
     for n in (17, 20, 40):
         assert abs(value(n) - (2.6 * n - 1.63)) < 0.01  # as in the community answer: unwrap until the first lime
     assert round(value(20), 2) == 50.37  # as in the community answer
+
+
+def test_ch20_ex8():
+    # 20-Learning-Probabilistic-Models/ex_8
+    for a, b in [(1, 1), (2, 3), (0.5, 0.7), (4.5, 2), (7, 7)]:
+        B = quad(lambda t: t ** (a - 1) * (1 - t) ** (b - 1), 0, 1, limit=200)[0]
+        assert math.isclose(B, math.gamma(a) * math.gamma(b) / math.gamma(a + b), rel_tol=1e-6)  # part (a)
+        mean = quad(lambda t: t ** a * (1 - t) ** (b - 1), 0, 1, limit=200)[0] / B
+        assert math.isclose(mean, a / (a + b), rel_tol=1e-6)  # part (b)
+    for a, b in [(2, 3), (4.5, 2), (7, 7)]:  # part (c): interior mode (a - 1) / (a + b - 2)
+        grid = np.linspace(1e-6, 1 - 1e-6, 100001)
+        density = grid ** (a - 1) * (1 - grid) ** (b - 1)
+        assert abs(grid[density.argmax()] - (a - 1) / (a + b - 2)) < 1e-4  # as in the community answer
+    eps = 1e-3  # part (d)
+    assert math.isclose(math.gamma(2 * eps) / math.gamma(eps) ** 2, eps / 2, rel_tol=0.01)  # as in the community answer
+    assert (1 + eps) / (1 + 2 * eps) > 0.99  # posterior mean after one head

@@ -399,3 +399,80 @@ def test_ch18_ex15():
     for n, (exact, approx) in table.items():
         assert examples_to_contradiction(n) == exact  # as in the community answer
         assert round(math.sqrt(2 ** (n + 2) * math.log(2)), 1) == approx  # as in the community answer
+
+
+def tree_leaves(node):
+    return 1 if isinstance(node, DecisionLeaf) else sum(tree_leaves(b) for b in node.branches.values())
+
+
+def test_ch18_ex5():
+    # 18-Learning-From-Examples/ex_5
+    examples = [[a, b, c, int(a and b or (not a) and c)] for a, b, c in itertools.product((0, 1), repeat=3)] * 4
+    data = DataSet(examples=examples, attr_names=['A', 'B', 'C', 'F'], target='F')
+    tree = DecisionTreeLearner(data)
+    assert data.attr_names[tree.attr] in ('B', 'C')  # as in the community answer: A has gain 0
+    assert tree_leaves(tree) == 6  # as in the community answer, against 4 for the tree rooted at A
+    assert all(tree(e) == e[3] for e in examples)
+
+
+def test_ch18_ex6():
+    # 18-Learning-From-Examples/ex_6
+    for p, n in [(3, 1), (1, 4), (2, 2), (7, 3)]:
+        grid = np.linspace(0, 1, 10001)
+        abs_err = p * (1 - grid) + n * grid
+        sq_err = p * (1 - grid) ** 2 + n * grid ** 2
+        assert math.isclose(abs_err.min(), min(p, n))  # as in the community answer
+        assert abs(grid[sq_err.argmin()] - p / (p + n)) < 1e-4  # as in the community answer
+        assert math.isclose(sq_err.min(), p * n / (p + n), rel_tol=1e-6)  # as in the community answer
+
+
+def test_ch18_ex17():
+    # 18-Learning-From-Examples/ex_17
+    examples = [[a, b, int(a or b)] for a, b in itertools.product((0, 1), repeat=2)]
+    tree = DecisionTreeLearner(DataSet(examples=examples, attr_names=['A', 'B', 'F'], target='F'))
+    assert tree_leaves(tree) == 3  # as in the community answer
+    decision_list = [(lambda x: not x[0] and not x[1], 0), (lambda x: True, 1)]
+    first_match = lambda x: next(out for test, out in decision_list if test(x))
+    assert len(decision_list) == 2 and all(first_match(e) == e[2] for e in examples)  # as in the community answer
+
+
+def test_ch18_ex19():
+    # 18-Learning-From-Examples/ex_19
+    ys = np.array([7, 6, 8, 4, 7, 11, 100])
+    grid = np.linspace(0, 120, 120001)
+    l1 = np.abs(ys[None, :] - grid[:, None]).sum(axis=1)
+    assert np.median(ys) == 7 and grid[l1.argmin()] == 7 and l1.min() == 102  # as in the community answer
+    assert ys.sum() == 143 and round(ys.mean(), 2) == 20.43  # as in the community answer
+
+
+def test_ch18_ex20():
+    # 18-Learning-From-Examples/ex_20
+    ys = np.array([4, 2, 8, 4, 9, 11, 100])
+    grid = np.linspace(0, 120, 120001)
+    l1 = np.abs(ys[None, :] - grid[:, None]).sum(axis=1)
+    assert np.median(ys) == 8 and grid[l1.argmin()] == 8 and l1.min() == 110  # as in the community answer
+    assert ys.sum() == 138 and round(ys.mean(), 2) == 19.71  # as in the community answer
+
+
+def test_ch18_ex26():
+    # 18-Learning-From-Examples/ex_26
+    def threshold_functions(n):
+        inputs = [[1] + list(x) for x in itertools.product((0, 1), repeat=n)]
+        return sum(linearly_separable(inputs, list(f)) for f in itertools.product((0, 1), repeat=2 ** n))
+
+    assert [threshold_functions(n) for n in (1, 2, 3)] == [4, 14, 104]  # as in the community answer
+
+
+def test_ch18_ex28():
+    # 18-Learning-From-Examples/ex_28
+    rng = np.random.default_rng(28)
+    for _ in range(20):
+        w, x = rng.normal(size=4), np.concatenate([[1.0], rng.normal(size=3)])
+        p = lambda w: sigmoid(w @ x)
+        h = 1e-6
+        for i in range(4):
+            e = np.eye(4)[i] * h
+            d_log_p = (np.log(p(w + e)) - np.log(p(w - e))) / (2 * h)
+            d_log_1mp = (np.log(1 - p(w + e)) - np.log(1 - p(w - e))) / (2 * h)
+            assert math.isclose(d_log_p, (1 - p(w)) * x[i], rel_tol=1e-5, abs_tol=1e-8)  # as in the community answer
+            assert math.isclose(d_log_1mp, -p(w) * x[i], rel_tol=1e-5, abs_tol=1e-8)  # as in the community answer
