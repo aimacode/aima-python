@@ -60,8 +60,12 @@ class DataSet:
             self.examples = examples
 
         # attrs are the indices of examples, unless otherwise stated.
+        # (with no example, from the attribute names, if they are given)
         if self.examples is not None and attrs is None:
-            attrs = list(range(len(self.examples[0])))
+            if self.examples:
+                attrs = list(range(len(self.examples[0])))
+            elif attr_names:
+                attrs = list(range(len(attr_names.split() if isinstance(attr_names, str) else attr_names)))
 
         self.attrs = attrs
 
@@ -161,14 +165,17 @@ class DataSet:
                         mapping each input attribute to its mean for the class.
             deviations: a dictionary for each class/target. Holds a dictionary
                         mapping each input attribute to its sample standard
-                        deviation for the class.
+                        deviation for the class, or None when the class has
+                        fewer than two examples and the deviation cannot be
+                        estimated.
         """
         means, deviations = {}, {}
         for t in self.values[self.target]:
             # the examples of class t
             examples = [e for e in self.examples if e[self.target] == t]
             means[t] = {a: mean(e[a] for e in examples) for a in self.inputs}
-            deviations[t] = {a: stdev(e[a] for e in examples) for a in self.inputs}
+            deviations[t] = {a: stdev(e[a] for e in examples) if len(examples) > 1 else None
+                             for a in self.inputs}
 
         return means, deviations
 
@@ -417,7 +424,11 @@ def DecisionTreeLearner(dataset):
         """
         Return the most popular target value for this set of examples.
         (If target is binary, this is the majority; otherwise plurality).
+        With no example at all (an empty data set, whose root has no parent
+        examples either) there is no class to predict, and the leaf holds None.
         """
+        if not examples:
+            return DecisionLeaf(None)
         popular = argmax_random_tie(values[target], key=lambda v: count(target, v, examples))
         return DecisionLeaf(popular)
 
@@ -875,6 +886,11 @@ class SVC:
         if self.kernel == linear_kernel:
             self.w = np.dot(self.alphas * self.sv_y, self.sv)
 
+        if not len(self.alphas):
+            # no support vector (e.g., the examples are all of one class, as a single
+            # example is): w = 0, and the intercept predicts the class of most examples
+            self.b = float(np.mean(y))
+            return self
         for n in range(len(self.alphas)):
             self.b += self.sv_y[n]
             self.b -= np.sum(self.alphas * self.sv_y * self.K[self.sv_idx[n], sv])
@@ -952,6 +968,11 @@ class SVR:
         # a support vector lies on the border of the epsilon-tube: above it
         # (y - f(x) = epsilon) when alpha_p > alpha_n, below it otherwise
         self.b = 0.0
+        if not len(self.alphas_p):
+            # no support vector: f = b fits every example within the epsilon-tube (as a
+            # single example is), and b is taken in the middle of the values of y
+            self.b = float(np.max(y) + np.min(y)) / 2
+            return self
         for n in range(len(self.alphas_p)):
             self.b += sv_y[n]
             self.b -= np.sum((self.alphas_p - self.alphas_n) * self.K[self.sv_idx[n], sv])
@@ -1336,7 +1357,9 @@ def gaussian_mixture_em(dataset, k, epsilon=1e-4, max_iterations=100):
     # covariances at the sample covariance of the whole data set
     weights = np.full(k, 1 / k)
     means = X[np.random.choice(n, k, replace=False)]
-    covariances = np.array([np.cov(X, rowvar=False) for _ in range(k)])
+    # (a single point has no spread to estimate, and starts from the identity)
+    spread = np.atleast_2d(np.cov(X, rowvar=False)) if n > 1 else np.eye(d)
+    covariances = np.array([spread for _ in range(k)])
 
     log_likelihood = -np.inf
     responsibilities = np.zeros((n, k))

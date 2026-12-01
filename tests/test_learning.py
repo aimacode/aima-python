@@ -396,10 +396,14 @@ def test_decision_tree_without_attributes_returns_plurality():
 
 
 def test_decision_tree_ties_and_unknown_values():
-    data = DataSet(examples=[[0, 'a'], [1, 'b']], attr_names=['x', 'c'])
+    # x = 0 leaves a and b tied, with no attribute left: the plurality is one of
+    # them (chosen at random), never c
+    data = DataSet(examples=[[0, 'a'], [0, 'b'], [1, 'c']], attr_names=['x', 'c'])
     tree = DecisionTreeLearner(data)
-    assert tree([0]) == 'a' and tree([1]) == 'b'
-    assert tree([7]) in ('a', 'b')  # an unseen value falls back to the plurality
+    assert tree([0]) in ('a', 'b') and tree([1]) == 'c'
+    # an unseen value falls back to the plurality of the examples at the fork
+    tree = DecisionTreeLearner(DataSet(examples=[[0, 'a'], [2, 'a'], [1, 'b']], attr_names=['x', 'c']))
+    assert tree([7]) == 'a'
 
 
 def test_information_content_extremes():
@@ -421,3 +425,133 @@ def test_decision_list_contradictory_examples():
     data = DataSet(examples=[[1, 'yes'], [1, 'no']], attr_names=['a', 'c'])
     # no test selects examples of a single outcome: DECISION-LIST-LEARNING fails
     assert DecisionListLearner(data) is None
+
+
+def test_data_set_without_examples_and_with_one():
+    empty = DataSet(examples=[], attr_names=['a', 'c'])
+    assert empty.attrs == [0, 1] and empty.inputs == [0] and empty.target == 1
+    one = DataSet(examples=[[1, 'y']], attr_names=['a', 'c'])
+    assert one.values == [[1], ['y']] and one.inputs == [0]
+
+
+def test_learners_without_examples():
+    # no example at all: there is no class to predict (DecisionTreeLearner raised IndexError)
+    empty = DataSet(examples=[], attr_names=['a', 'c'], values=[[0, 1], ['n', 'y']])
+    assert DecisionTreeLearner(empty)([1]) is None
+    # DECISION-LIST-LEARNING returns the trivial list, whose outcome is None
+    learner = DecisionListLearner(empty)
+    assert learner.decision_list == [((), None)] and learner([1]) is None
+
+
+def test_model_selection_with_one_example_and_ties():
+    sizes = []
+
+    def learner(dataset, size):
+        sizes.append(size)
+        return PluralityLearner(dataset)
+
+    # every size has the same errors: the training error converges at size 2, and the
+    # tie of validation errors goes to the smallest size
+    one = DataSet(examples=[[1, 'y']], attr_names=['a', 'c'])
+    assert cross_validation_wrapper(learner, one)([1]) == 'y'
+    assert sizes[-1] == 1
+    data = DataSet(examples=[[1, 'y'], [2, 'y'], [3, 'n']], attr_names=['a', 'c'])
+    assert cross_validation_wrapper(learner, data, k=3)([1]) == 'y' and sizes[-1] == 1
+
+
+def test_ada_boost_with_one_example_and_a_perfect_hypothesis():
+    one = DataSet(examples=[[1, 'y']], attr_names=['a', 'c'])
+    assert ada_boost(one, WeightedLearner(PluralityLearner), 1)([1]) == 'y'
+    # a tree classifies the data perfectly: the error 0 is clipped to eps = 1 / 2N and K
+    # hypotheses are still made, all of them right
+    data = DataSet(examples=[[0, 'a'], [2, 'b']], attr_names=['x', 'c'])
+    predict = ada_boost(data, WeightedLearner(DecisionTreeLearner), 3)
+    assert predict([0]) == 'a' and predict([2]) == 'b'
+
+
+def test_current_best_and_version_space_learning_without_a_consistent_hypothesis():
+    from aima.knowledge import current_best_learning, version_space_learning, minimal_consistent_det
+    contradictory = [{'A': '1', 'GOAL': True}, {'A': '1', 'GOAL': False}]
+    assert current_best_learning(contradictory, [{'A': '1'}]) == 'FAIL'
+    assert version_space_learning(contradictory) == []
+    # no example: no attribute to build a hypothesis on, and the empty determination
+    assert version_space_learning([]) == []
+    assert minimal_consistent_det([], {'A', 'B'}) == set()
+
+
+def test_foil_with_no_positive_example():
+    from aima.knowledge import FOILContainer
+    kb = FOILContainer([expr('Father(Tom, Ann)')])
+    # nothing to cover: the empty set of clauses
+    assert kb.foil([[], [{expr('x'): expr('Ann'), expr('y'): expr('Tom')}]], expr('Parent(x, y)')) == []
+
+
+def test_linear_and_logistic_regression_with_one_example_and_no_epochs():
+    one = DataSet(examples=[[2.0, 3.0]], attr_names=['x', 'y'])
+    # with no epoch the weights stay at their random start
+    random.seed(0)
+    w = random_weights(min_value=-0.5, max_value=0.5, num_weights=2)
+    random.seed(0)
+    assert LinearLearner(one, epochs=0)([2.0]) == pytest.approx(w[0] + 2 * w[1])
+    random.seed(0)
+    assert LogisticLinearLearner(one, epochs=0)([2.0]) == pytest.approx(sigmoid(w[0] + 2 * w[1]))
+    # a single example is fitted exactly
+    assert LinearLearner(one, learning_rate=0.1, epochs=500)([2.0]) == pytest.approx(3.0)
+    positive = DataSet(examples=[[1.0, 1]], attr_names=['x', 'y'])
+    assert LogisticLinearLearner(positive, learning_rate=1, epochs=500)([1.0]) > 0.9
+
+
+def test_perceptron_and_back_propagation_with_one_example_and_no_epochs():
+    one = DataSet(examples=[[1.0, 1]], attr_names=['x', 'y'])
+    # one class, one output unit: the prediction is its index, 0
+    for epochs in (0, 10):
+        assert PerceptronLearner(one, epochs=epochs)([1.0]) == 0
+        assert NeuralNetLearner(one, [2], epochs=epochs)([1.0]) == 0
+
+
+def test_nearest_neighbors_with_one_example_and_ties():
+    one = DataSet(examples=[[1, 'y']], attr_names=['a', 'c'])
+    assert NearestNeighborLearner(one, k=1)([5]) == 'y'
+    # 1 is as far from 0 as from 2: the first example in the data wins
+    tie = DataSet(examples=[[0, 'a'], [2, 'b']], attr_names=['x', 'c'])
+    assert NearestNeighborLearner(tie, k=1)([1]) == 'a'
+    assert NearestNeighborLearner(tie, k=2)([1]) == 'a'
+
+
+def test_support_vector_machines_with_one_example_and_inside_the_tube():
+    # one example: no support vector, and the prediction is its value (it raised ZeroDivisionError)
+    assert SVC().fit(np.array([[1.0, 2.0]]), np.array([1.0])).predict(np.array([[0.0, 0.0]])) == [1.0]
+    assert SVR().fit(np.array([[1.0]]), np.array([2.0])).predict(np.array([[1.0]])) == pytest.approx([2.0])
+    # every example already within the epsilon-tube of a constant: no support vector
+    svr = SVR(epsilon=1).fit(np.array([[1.0], [2.0]]), np.array([0.5, 0.6]))
+    assert svr.predict(np.array([[1.0], [2.0]])) == pytest.approx([0.55, 0.55])
+
+
+def test_ensembles_with_one_member_and_ties():
+    one = DataSet(examples=[[1, 'y']], attr_names=['a', 'c'])
+    assert EnsembleLearner([PluralityLearner])(one)([1]) == 'y'
+    assert RandomForest(one, n=1)([1]) == 'y' and RandomForest(one, n=3)([1]) == 'y'
+    # one vote each: the first value seen wins
+    assert EnsembleLearner([lambda d: (lambda e: 'a'), lambda d: (lambda e: 'b')])(one)([1]) == 'a'
+    assert weighted_majority([lambda e: 'a', lambda e: 'b'], [1, 1])([0]) == 'a'
+    assert weighted_majority([lambda e: 'a'], [1])([0]) == 'a'
+
+
+def test_weighted_replicate_without_selections_and_with_one_element():
+    assert weighted_replicate('ab', [1, 1], 0) == []
+    assert weighted_replicate('a', [1], 3) == ['a', 'a', 'a']
+
+
+def test_em_with_one_point_and_no_iterations():
+    np.random.seed(0)
+    # one point: the mixture is that point (the initial covariance was NaN)
+    fit = gaussian_mixture_em([[1.0, 2.0]], 1)
+    assert np.allclose(fit['weights'], [1.0]) and np.allclose(fit['means'], [[1.0, 2.0]])
+    # no iteration: the initial uniform weights and means at data points
+    fit = gaussian_mixture_em([[1.0], [2.0], [3.0]], 2, max_iterations=0)
+    assert np.allclose(fit['weights'], [0.5, 0.5]) and {m[0] for m in fit['means']} <= {1.0, 2.0, 3.0}
+    fit = naive_bayes_em([[1, 0, 1]], 1)
+    assert np.allclose(fit['weights'], [1.0]) and np.allclose(fit['probabilities'], [[1, 0, 1]], atol=1e-6)
+    fit = naive_bayes_em([[1, 0], [0, 1]], 2, max_iterations=0)
+    assert np.allclose(fit['weights'], [0.5, 0.5])
+    assert np.all((0.25 <= fit['probabilities']) & (fit['probabilities'] <= 0.75))

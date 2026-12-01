@@ -49,9 +49,10 @@ class CountingProbDist:
             self.sampler = None
 
     def __getitem__(self, item):
-        """Return an estimate of the probability of item."""
+        """Return an estimate of the probability of item: 0 while nothing has been
+        observed (and there is no smoothing), since there is no count to divide by."""
         self.smooth_for(item)
-        return self.dictionary[item] / self.n_obs
+        return self.dictionary[item] / self.n_obs if self.n_obs else 0
 
     # (top() and sample() are not used in this module, but elsewhere.)
 
@@ -152,7 +153,10 @@ def NaiveBayesContinuous(dataset):
         def class_probability(target_val):
             prob = target_dist[target_val]
             for attr in dataset.inputs:
-                prob *= gaussian(means[target_val][attr], deviations[target_val][attr], example[attr])
+                # an attribute whose deviation cannot be estimated (a class with a
+                # single example), or is 0, gives no density, and is left out
+                if deviations[target_val][attr]:
+                    prob *= gaussian(means[target_val][attr], deviations[target_val][attr], example[attr])
             return prob
 
         return max(target_vals, key=class_probability)
