@@ -67,16 +67,16 @@ class CountingProbDist:
         return self.sampler()
 
 
-def NaiveBayesLearner(dataset, continuous=True, simple=False):
+def NaiveBayesLearner(dataset, continuous=True, simple=False, smoothing=0):
     """Return a naive Bayes classifier for ``dataset``, dispatching to the simple,
     continuous (Gaussian), or discrete variant according to ``simple`` and
-    ``continuous``."""
+    ``continuous``; ``smoothing`` is passed to the discrete variant."""
     if simple:
         return NaiveBayesSimple(dataset)
     if continuous:
         return NaiveBayesContinuous(dataset)
     else:
-        return NaiveBayesDiscrete(dataset)
+        return NaiveBayesDiscrete(dataset, smoothing)
 
 
 def NaiveBayesSimple(distribution):
@@ -103,16 +103,25 @@ def NaiveBayesSimple(distribution):
     return predict
 
 
-def NaiveBayesDiscrete(dataset):
+def NaiveBayesDiscrete(dataset, smoothing=0):
     """
-    Just count how many times each value of each input attribute
-    occurs, conditional on the target value. Count the different
-    target values too.
+    [Section 20.2.2] Naive Bayes model learned by counting: the prior of each target
+    value and the probability of each value of each input attribute given the target
+    value are their maximum-likelihood estimates, i.e., the observed frequencies (so
+    that a value never observed with a class has probability 0 for it). A positive
+    ``smoothing`` k adds k pseudocounts to every value (Laplace, or add-one,
+    smoothing for k = 1), which keeps those probabilities away from 0.
     """
 
+    def counter(values):
+        dist = CountingProbDist(default=smoothing)
+        for v in values:
+            dist.smooth_for(v)
+        return dist
+
     target_vals = dataset.values[dataset.target]
-    target_dist = CountingProbDist(target_vals)
-    attr_dists = {(gv, attr): CountingProbDist(dataset.values[attr]) for gv in target_vals for attr in dataset.inputs}
+    target_dist = counter(target_vals)
+    attr_dists = {(gv, attr): counter(dataset.values[attr]) for gv in target_vals for attr in dataset.inputs}
     for example in dataset.examples:
         target_val = example[dataset.target]
         target_dist.add(target_val)

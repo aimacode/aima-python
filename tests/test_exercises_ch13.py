@@ -199,8 +199,10 @@ def test_ch13_ex28():
     documents = [('ball goal team', 'sport'), ('goal team', 'sport'), ('ball team', 'sport'),
                  ('vote party', 'politics'), ('party law', 'politics'), ('vote law party', 'politics')]
     examples = [[int(w in text.split()) for w in vocabulary] + [label] for text, label in documents]
+    # the add-one smoothing of the community answer: with the maximum-likelihood estimates,
+    # "ball goal" (without "team", which occurs in every sport document) has probability 0
     learner = NaiveBayesLearner(DataSet(examples=examples, attr_names=vocabulary + ['Category']),
-                                continuous=False)
+                                continuous=False, smoothing=1)
     assert learner([1, 1, 0, 0, 0, 0]) == 'sport'  # "ball goal", as in the community answer
     assert learner([0, 0, 0, 1, 0, 1]) == 'politics'  # "vote law"
 
