@@ -266,10 +266,11 @@ def AC3b(csp, queue=None, removals=None, arc_heuristic=dom_j_up):
                     queue.add((Xk, Xi))
         if (Xj, Xi) in queue:
             if isinstance(queue, set):
-                # or queue -= {(Xj, Xi)} or queue.remove((Xj, Xi))
-                queue.difference_update({(Xj, Xi)})
+                queue.discard((Xj, Xi))
             else:
-                queue.difference_update((Xj, Xi))
+                # the sort keys of a SortedSet may be stale (domains shrink after
+                # insertion), so remove the arc by its position, not by its key
+                del queue[list(queue).index((Xj, Xi))]
             # the elements in D_j which are supported by Xi are given by the union of Sj_p with the set of those
             # elements of Sj_u which further processing will show to be supported by some vi_p in Si_p
             for vj_p in Sj_u:
@@ -564,7 +565,7 @@ def tree_csp_solver(csp):
     assignment[root] = csp.curr_domains[root][0]
     for Xi in X[1:]:
         assignment[Xi] = assign_value(parent[Xi], Xi, csp, assignment)
-        if not assignment[Xi]:
+        if assignment[Xi] is None:
             return None
     return assignment
 
@@ -611,10 +612,10 @@ def build_topological(node, parent, neighbors, visited, stack, parents):
 def make_arc_consistent(Xj, Xk, csp):
     """Make arc between parent (Xj) and child (Xk) consistent under the csp's constraints,
     by removing the possible values of Xj that cause inconsistencies."""
-    # csp.curr_domains[Xj] = []
-    for val1 in csp.domains[Xj]:
+    # check against the current (already reduced) domain of the child
+    for val1 in list(csp.curr_domains[Xj]):
         keep = False  # Keep or remove val1
-        for val2 in csp.domains[Xk]:
+        for val2 in csp.curr_domains[Xk]:
             if csp.constraints(Xj, val1, Xk, val2):
                 # Found a consistent assignment for val1, keep it
                 keep = True
@@ -1059,7 +1060,7 @@ class Constraint:
 
 def all_diff_constraint(*values):
     """Returns True if all values are different, False otherwise"""
-    return len(values) is len(set(values))
+    return len(values) == len(set(values))
 
 
 def is_word_constraint(words):
@@ -1090,7 +1091,7 @@ def sum_constraint(n):
     """Returns a function that is True when the the sum of all values is n, False otherwise"""
 
     def sumv(*values):
-        return sum(values) is n
+        return sum(values) == n
 
     sumv.__name__ = str(n) + "==sum"
     return sumv

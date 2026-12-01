@@ -282,6 +282,23 @@ def test_AC3b():
     assert AC3b(csp, removals=removals)[0]
 
 
+def test_AC3b_removes_reverse_arc():
+    # after revising (Xi, Xj) together with its reverse arc, (Xj, Xi) is taken
+    # out of the queue, so with two variables only one arc is ever popped
+    from sortedcontainers import SortedSet
+    popped = []
+
+    class RecordingQueue(SortedSet):
+        def pop(self, index=-1):
+            arc = super().pop(index)
+            popped.append(arc)
+            return arc
+
+    csp = CSP(None, {'A': [1, 2], 'B': [1, 2]}, parse_neighbors('A: B'), different_values_constraint)
+    assert AC3b(csp, arc_heuristic=lambda csp, queue: RecordingQueue(queue))[0]
+    assert len(popped) == 1
+
+
 def test_AC4():
     neighbors = parse_neighbors('A: B; B: ')
     domains = {'A': [0, 1, 2, 3, 4], 'B': [0, 1, 2, 3, 4]}
@@ -521,6 +538,18 @@ def test_tree_csp_solver():
     tcs = tree_csp_solver(australia_small)
     assert (tcs['NT'] == 'R' and tcs['WA'] == 'B' and tcs['Q'] == 'B' and tcs['NSW'] == 'R' and tcs['V'] == 'B') or \
            (tcs['NT'] == 'B' and tcs['WA'] == 'R' and tcs['Q'] == 'R' and tcs['NSW'] == 'B' and tcs['V'] == 'R')
+
+
+def test_tree_csp_solver_uses_reduced_domains():
+    # the parent is checked against the domain of the child already reduced by
+    # its own children: B cannot be 1 (because of C), so A must not be 2
+    neighbors = parse_neighbors('A: B; B: C')
+    domains = {'A': [2, 1], 'B': [1, 2], 'C': [1]}
+    csp = CSP(['A', 'B', 'C'], domains, neighbors, different_values_constraint)
+    assert tree_csp_solver(csp) == {'A': 1, 'B': 2, 'C': 1}
+    # a falsy value is a valid assignment
+    csp = CSP(['A', 'B'], {'A': [1], 'B': [0]}, parse_neighbors('A: B'), different_values_constraint)
+    assert tree_csp_solver(csp) == {'A': 1, 'B': 0}
 
 
 def test_ac_solver():
@@ -793,6 +822,12 @@ def test_isolated_region():
     assert 'T' in australia_csp.variables and australia_csp.neighbors['T'] == []
     csp = MapColoringCSP(list('RGB'), 'SA: WA NT Q NSW V; NT: WA Q; NSW: Q V; T: ')
     assert set(backtracking_search(csp)) == {'SA', 'WA', 'NT', 'Q', 'NSW', 'V', 'T'}
+
+
+def test_constraints_compare_ints_by_value():
+    assert all_diff_constraint(*range(1000))
+    assert sum_constraint(1000)(500, 500)
+
 
 if __name__ == "__main__":
     pytest.main()
