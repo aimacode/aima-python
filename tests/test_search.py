@@ -74,6 +74,11 @@ def test_bidirectional_search():
     assert bidirectional_search(romania_problem) == 418
     assert bidirectional_search(eight_puzzle) == 12
     assert bidirectional_search(EightPuzzle((1, 2, 3, 4, 5, 6, 0, 7, 8))) == 2
+    # the backward search uses the distance to the initial state, so the cost is
+    # optimal from any city, not only towards Bucharest
+    assert bidirectional_search(GraphProblem('Bucharest', 'Arad', romania_map)) == 418
+    assert bidirectional_search(GraphProblem('Oradea', 'Neamt', romania_map)) == \
+        astar_search(GraphProblem('Oradea', 'Neamt', romania_map)).path_cost
 
 
 def test_bidirectional_breadth_first_search():
@@ -154,6 +159,11 @@ def test_iterative_deepening_astar_search():
     assert iterative_deepening_astar_search(EightPuzzle((1, 2, 3, 4, 5, 6, 0, 7, 8))).solution() == ['RIGHT', 'RIGHT']
 
 
+def test_vacuum_world_left():
+    # Figure 4.9: moving left from state 2 (agent right, both dirty) reaches state 1
+    assert vacuum_world.result('State_2', 'Left') == ['State_1']
+
+
 def test_traveling_salesman():
     cities = {0: (0, 0), 1: (0, 1), 2: (1, 1), 3: (1, 0), 4: (0.5, 2)}
     tsp = TravelingSalesman(cities, initial=(0,))
@@ -163,6 +173,9 @@ def test_traveling_salesman():
     assert set(solution) == set(cities)
     # the MST heuristic is admissible, so A* finds the optimal tour cost
     assert tsp.value(solution) == pytest.approx(3 + 5 ** 0.5)
+    # the tour closes at the start city even when that is not city 0
+    tour = astar_search(TravelingSalesman(cities, initial=(2,))).state
+    assert tour[0] == tour[-1] == 2 and set(tour) == set(cities)
 
 
 def test_pour_problem():

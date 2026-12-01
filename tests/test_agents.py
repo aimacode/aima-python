@@ -208,6 +208,26 @@ def test_ModelBasedReflexAgentProgram():
     assert environment.status == {(1, 0): 'Clean', (0, 0): 'Clean'}
 
 
+
+def test_ModelBasedReflexAgentProgram_remembers_its_action():
+    # Figure 2.12: UPDATE-STATE receives the most recent action of the agent
+    class Rule:
+        def __init__(self, state, action):
+            self.state, self.action = state, action
+
+        def matches(self, state):
+            return self.state == state
+
+    seen = []
+
+    def update_state(state, action, percept, model):
+        seen.append(action)
+        return percept
+
+    program = ModelBasedReflexAgentProgram([Rule('A', 'Right'), Rule('B', 'Left')], update_state, None)
+    assert [program('A'), program('B'), program('A')] == ['Right', 'Left', 'Right']
+    assert seen == [None, 'Right', 'Left']
+
 def test_ModelBasedVacuumAgent():
     # create an object of the ModelBasedVacuumAgent
     agent = ModelBasedVacuumAgent()
