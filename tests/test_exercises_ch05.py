@@ -69,7 +69,8 @@ def test_ch05_ex3():
     assert minmax_decision(game.initial, game) == alpha_beta_search(game.initial, game) == 'c'
     assert minimax_value(game, ('E', 'c', 'd', 1), 'P') == -4
     assert game.utility(('P', 'c', 'c', 2), 'P') == -2
-    assert minimax_value(game, ('E', 'd', 'e', 3), 'P') == minimax_value(game, ('E', 'd', 'f', 3), 'P') == -4
+    assert minimax_value(game, ('E', 'd', 'e', 3), 'P') == -4
+    assert minimax_value(game, ('E', 'd', 'f', 3), 'P') == -4
 
 
 # ex_7 ________________________________________________________________________
