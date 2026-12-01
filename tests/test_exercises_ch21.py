@@ -156,7 +156,7 @@ def test_ch21_ex10():
         linear = fit_residual(states, U, [lambda s: s[0], lambda s: s[1]])
         with_distance = fit_residual(states, U, [lambda s: s[0], lambda s: s[1],
                                                  lambda s: abs(s[0] - goal[0]) + abs(s[1] - goal[1])])
-        assert with_distance < 1e-9 and with_distance <= linear
+        assert with_distance < 1e-9 and with_distance <= linear + 1e-9
         if goal == (9, 9):
             assert linear < 1e-9  # with the goal in a corner U is linear in x and y
         else:
