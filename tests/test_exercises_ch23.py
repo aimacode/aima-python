@@ -222,8 +222,23 @@ def test_ch23_ex10():
             assert (CYK_parse(list(s), as_pcfg)['S', 0, n] > 0) == accepted
             sentences += accepted
     assert sentences > 100
-    random.seed(10)
-    longer = [s for s in (E0.generate_random().split() for _ in range(200)) if 5 <= len(s) <= 8][:10]
+    rng = random.Random(10)
+
+    def generate(symbol, depth):
+        """A random sentence of E0 from symbol, or None if it gets deeper than depth."""
+        if symbol in E0.lexicon and (symbol not in E0.rules or rng.random() < 0.5):
+            return [rng.choice(E0.lexicon[symbol])]
+        if depth == 0:
+            return None
+        out = []
+        for s in rng.choice(E0.rules[symbol]):
+            part = generate(s, depth - 1)
+            if part is None:
+                return None
+            out += part
+        return out
+
+    longer = [s for s in (generate('S', 6) for _ in range(500)) if s and 5 <= len(s) <= 8][:10]
     assert len(longer) == 10
     for s in longer:
         assert converted.parses(s) and CYK_parse(s, as_pcfg)['S', 0, len(s)] > 0
