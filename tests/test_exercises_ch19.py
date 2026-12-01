@@ -81,3 +81,12 @@ def test_ch19_ex8():
         assert expr('Ancestor')(e[x], e[y]) in closure
     for e in negative:
         assert expr('Ancestor')(e[x], e[y]) not in closure
+    # the tie of the second clause is broken in the order in which new_literals generates the
+    # candidates, which does not depend on the hash seed: the clause is
+    # Ancestor(x, y) <= Ancestor(x, z) & Ancestor(z, w) & Ancestor(u, y)
+    names = {x: x, y: y}
+    for a in [a for l in clauses[1][1] for a in l.args if a not in names]:
+        names.setdefault(a, expr('zwu'[len(names) - 2]))
+    body = [Expr(l.op, *[names[a] for a in l.args]) for l in clauses[1][1]]
+    assert clauses[0] == [expr('Ancestor(x, y)'), [expr('Parent(x, y)')]]
+    assert body == [expr('Ancestor(x, z)'), expr('Ancestor(z, w)'), expr('Ancestor(u, y)')]
