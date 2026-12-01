@@ -1,6 +1,7 @@
 """Tests for the exercises of chapter 9 (Inference in First-Order Logic)."""
 import itertools
 import math
+import re
 
 import pytest
 
@@ -30,6 +31,11 @@ def test_ch09_ex4():
     check_unifiers([('P(A, B, B)', 'P(x, y, z)', True), ('Q(y, G(A, B))', 'Q(G(x, x), y)', False),
                     ('Older(Father(y), y)', 'Older(Father(x), John)', True),
                     ('Knows(Father(y), y)', 'Knows(x, x)', False)])
+    # as in the community answer
+    assert unify(expr('P(A, B, B)'), expr('P(x, y, z)'), {}) == {expr('x'): expr('A'), expr('y'): expr('B'),
+                                                                expr('z'): expr('B')}
+    theta = unify(expr('Older(Father(y), y)'), expr('Older(Father(x), John)'), {})
+    assert {v: full_subst(theta, v) for v in theta} == {expr('x'): expr('John'), expr('y'): expr('John')}
 
 
 def test_ch09_ex5():
@@ -37,6 +43,11 @@ def test_ch09_ex5():
     check_unifiers([('P(A, A, B)', 'P(x, y, z)', True), ('Q(y, G(A, B))', 'Q(G(x, x), y)', False),
                     ('Older(Father(y), y)', 'Older(Father(x), Jerry)', True),
                     ('Knows(Father(y), y)', 'Knows(x, x)', False)])
+    # as in the community answer: the most general unifiers
+    for a, b, mgu in [('P(A, A, B)', 'P(x, y, z)', {'x': 'A', 'y': 'A', 'z': 'B'}),
+                      ('Older(Father(y), y)', 'Older(Father(x), Jerry)', {'x': 'Jerry', 'y': 'Jerry'})]:
+        theta = unify(expr(a), expr(b), {})
+        assert {str(v): str(full_subst(theta, t)) for v, t in theta.items()} == mgu
 
 
 def generalizations(term, fresh):
@@ -65,6 +76,14 @@ def test_ch09_ex6():
             assert unify(parent, child, {}) is not None
     top = [n for n in lattice if all(subsumes(n, m) for m in lattice)]
     assert len(top) == 1 and all(not a.args for a in top[0].args)
+    # as in the community answer: the lattice of Employs(IBM, y) has four nodes, and the
+    # query Employs(x, Father(x)) unifies only with the second sentence
+    ibm = [expr(s) for s in ['Employs(x, y)', 'Employs(IBM, y)', 'Employs(x, x)', 'Employs(IBM, IBM)']]
+    assert all(unify(node, expr('Employs(IBM, y)'), {}) is not None for node in ibm)
+    query = expr('Employs(x, Father(x))')
+    assert unify(query, base, {}) is None
+    theta = unify(query, expr('Employs(IBM, y)'), {})
+    assert {str(v): str(full_subst(theta, t)) for v, t in theta.items()} == {'x': 'IBM', 'y': 'Father(IBM)'}
 
 
 HORSES = ['Horse(Bluebeard)', 'Parent(Bluebeard, Charlie)',
@@ -99,6 +118,8 @@ def test_ch09_ex9():
     assert next(fol_fc_ask(forward, expr('P(B)'))) == {}
     assert list(fol_fc_ask(forward, expr('Q(A)'))) == []
     assert expr('Q(A)') not in forward.clauses
+    # as in the community answer: FC stops with these facts
+    assert {c for c in forward.clauses if c.op != '==>'} == set(map(expr, ['P(A)', 'Q(B)', 'P(F(B))', 'P(B)']))
     # depth-first backward chaining keeps rewriting P(B) into P(F(B)), P(F(F(B))), ...
     class Bounded(FolKB):
         goals = []
@@ -129,6 +150,20 @@ def test_ch09_ex11():
 def test_ch09_ex12():
     # 9-Inference-In-First-Order-Logic/ex_12
     assert fol_resolution(leq_axioms('N0', 'N4', 'N5', 'N9'), expr('Leq(N5, Plus(N4, N9))'), max_clauses=20000)
+    # as in the community answer: the three forward-chaining steps
+    steps = [('(Leq(w, y) & Leq(x, z)) ==> Leq(Plus(w, x), Plus(y, z))',
+              ['Leq(N0, N4)', 'Leq(N5, N9)'], 'Leq(Plus(N0, N5), Plus(N4, N9))'),
+             ('(Leq(x, y) & Leq(y, z)) ==> Leq(x, z)',
+              ['Leq(N5, Plus(N5, N0))', 'Leq(Plus(N5, N0), Plus(N0, N5))'], 'Leq(N5, Plus(N0, N5))'),
+             ('(Leq(x, y) & Leq(y, z)) ==> Leq(x, z)',
+              ['Leq(N5, Plus(N0, N5))', 'Leq(Plus(N0, N5), Plus(N4, N9))'], 'Leq(N5, Plus(N4, N9))')]
+    for rule, premises, conclusion in steps:
+        rule = expr(rule)
+        theta = unify(rule.args[0], associate('&', [expr(p) for p in premises]), {})
+        assert full_subst(theta, rule.args[1]) == expr(conclusion)
+    # the premises of the second step are instances of axioms 4 and 6
+    assert unify(expr('Leq(x, Plus(x, N0))'), expr('Leq(N5, Plus(N5, N0))'), {}) is not None
+    assert unify(expr('Leq(Plus(x, y), Plus(y, x))'), expr('Leq(Plus(N5, N0), Plus(N0, N5))'), {}) is not None
 
 
 def test_ch09_ex13():
@@ -149,6 +184,8 @@ def test_ch09_ex16():
     assert found == [expr('Bluebeard'), expr('Charlie')]
     for horse in found:
         assert next(fol_fc_ask(FolKB([expr(s) for s in HORSES]), expr('Horse')(horse))) == {}
+    # as in the community answer: forward chaining finds exactly these two
+    assert [full_subst(t, expr('h')) for t in fol_fc_ask(FolKB([expr(s) for s in HORSES]), expr('Horse(h)'))] == found
 
 
 def test_ch09_ex17():
@@ -157,6 +194,24 @@ def test_ch09_ex17():
     assert full_subst(theta, expr('x')) == expr('West')
     kb = FolKB(list(crime_kb.clauses))
     assert {full_subst(t, expr('x')) for t in fol_fc_ask(kb, expr('Criminal(x)'))} == {expr('West')}
+    # as in the community answer: the nonempty values of goals, in order
+    import aima.logic as logic
+    log, original = [], logic.fol_bc_and
+
+    def recorded(kb, goals, theta):
+        if theta is not None and goals:
+            log.append([re.sub(r'v_\d+', '_', str(full_subst(theta, g))) for g in goals])
+        yield from original(kb, goals, theta)
+
+    logic.fol_bc_and = recorded
+    try:
+        next(fol_bc_ask(crime_kb, expr('Criminal(x)')))
+    finally:
+        logic.fol_bc_and = original
+    assert log == [['American(x)', 'Weapon(_)', 'Sells(x, _, _)', 'Hostile(_)'],
+                   ['Weapon(_)', 'Sells(West, _, _)', 'Hostile(_)'], ['Missile(_)'],
+                   ['Sells(West, M1, _)', 'Hostile(_)'], ['Missile(M1)', 'Owns(Nono, M1)'],
+                   ['Owns(Nono, M1)'], ['Hostile(Nono)'], ['Enemy(Nono, America)']]
 
 
 MEMBER = ['P(x, Cons(x, y))', 'P(x, z) ==> P(x, Cons(y, z))']
@@ -177,12 +232,16 @@ def member_answers(element, items):
 
 def test_ch09_ex18():
     # 9-Inference-In-First-Order-Logic/ex_18
+    # as in the community answer: the solutions in order, and none for the empty list
+    assert member_answers(expr('a'), []) == []
     assert member_answers(expr('a'), [2, 1, 3]) == [2, 1, 3]
     assert member_answers(2, [1, expr('a'), 3]) == [2]
 
 
 def test_ch09_ex19():
     # 9-Inference-In-First-Order-Logic/ex_19
+    # as in the community answer: the solutions in order, and none for the empty list
+    assert member_answers(expr('a'), []) == []
     assert member_answers(expr('a'), [1, 2, 3]) == [1, 2, 3]
     assert member_answers(2, [1, expr('a'), 3]) == [2]
 
@@ -218,6 +277,11 @@ def evaluate(e, x):
 def test_ch09_ex21():
     # 9-Inference-In-First-Order-Logic/ex_21
     x = expr('x')
+    # as in the community answer
+    assert d(x * x - x, x) == 2 * x - 1
+    assert d(x ** 3 + 2 * x, x) == 3 * x ** 2 + 2
+    assert d(x ** x, x) == x * x ** (x - 1) + x ** x * Expr('log')(x)
+    assert d(Expr('log')(x * x), x) == (2 * x) / x ** 2
     for f in [x * x - x, x ** 3 + 2 * x, (x + 1) / (x * x), Expr('log')(x * x), x ** x,
               x - (-x), (x * 2) / (-(x * 2)), x ** 2 / x]:
         derivative = d(f, x)
@@ -243,6 +307,7 @@ def test_ch09_ex22():
         path = path.args[1]
     assert states[0] == 'S' and states[-1] == 'G'
     assert all(step in edges for step in zip(states, states[1:]))
+    assert states == ['S', 'A', 'C', 'G']  # as in the community answer
 
 
 def bounded_forward_chaining(query, iterations):
@@ -274,6 +339,14 @@ def test_ch09_ex23():
     theta = bounded_forward_chaining(expr('Ancestor(Mother(y), John)'), 3)
     assert full_subst(theta, expr('y')) == expr('John')
     assert bounded_forward_chaining(expr('Ancestor(Mother(John), Mother(Mother(John)))'), 3) is None
+    # as in the community answer: (1) at once, (2) and (3) after one iteration, (3) with y unbound
+    assert bounded_forward_chaining(expr('Ancestor(Mother(y), John)'), 0) is not None
+    query = expr('Ancestor(Mother(Mother(y)), John)')
+    assert bounded_forward_chaining(query, 0) is None
+    assert full_subst(bounded_forward_chaining(query, 1), expr('y')) == expr('John')
+    query = expr('Ancestor(Mother(Mother(Mother(y))), Mother(y))')
+    assert bounded_forward_chaining(query, 0) is None
+    assert full_subst(bounded_forward_chaining(query, 1), expr('y')) == expr('y')
 
 
 def refute(clauses):
@@ -288,6 +361,11 @@ def test_ch09_ex24():
     # 9-Inference-In-First-Order-Logic/ex_24
     clauses = conjuncts(fol_to_cnf('Exists(p, ForAll(q, S(p, q) <=> ~S(q, q)))'))
     assert len(clauses) == 2
+    # as in the community answer: S(P, q) | S(q, q) and ~S(P, q) | ~S(q, q), with P the Skolem constant
+    skolem = clauses[0].args[0].args[0]
+    assert {canonical_clause(c) for c in clauses} == {
+        canonical_clause(expr('S')(skolem, expr('q')) | expr('S(q, q)')),
+        canonical_clause(~expr('S')(skolem, expr('q')) | expr('~S(q, q)'))}
     assert refute(clauses)
 
 
@@ -295,6 +373,10 @@ def test_ch09_ex26():
     # 9-Inference-In-First-Order-Logic/ex_26
     resolvents = fol_resolvents(expr('P(x) | Q(x)'), expr('~P(A) | ~Q(B)'))
     assert len({canonical_clause(r) for r in resolvents}) == 2
+    # as in the community answer
+    resolvents = fol_resolvents(expr('P(x) | Q(x)'), expr('~P(A) | ~P(B)'))
+    assert {canonical_clause(r) for r in resolvents} == {canonical_clause(expr('Q(A) | ~P(B)')),
+                                                         canonical_clause(expr('Q(B) | ~P(A)'))}
 
 
 def head_inference(kind):
@@ -306,14 +388,28 @@ def head_inference(kind):
     return refute(clauses)
 
 
+def head_clauses(kind):
+    premise = fol_to_cnf('ForAll(x, %s(x) ==> Animal(x))' % kind)
+    negated = fol_to_cnf('~ForAll(h, Exists(x, %s(x) & HeadOf(h, x)) ==> '
+                         'Exists(y, Animal(y) & HeadOf(h, y)))' % kind)
+    rename = lambda c: re.sub(r'Sk\d+', 'Sk', re.sub(r'v_\d+', 'v', str(c)))
+    return sorted(rename(c) for c in conjuncts(premise) + conjuncts(negated))
+
+
 def test_ch09_ex27():
     # 9-Inference-In-First-Order-Logic/ex_27
     assert head_inference('Horse')
+    # as in the community answer: one clause for the premise, three for the negated conclusion
+    assert head_clauses('Horse') == ['(Animal(v) | ~Horse(v))', '(~Animal(v) | ~HeadOf(Sk, v))',
+                                     'HeadOf(Sk, Sk)', 'Horse(Sk)']
 
 
 def test_ch09_ex28():
     # 9-Inference-In-First-Order-Logic/ex_28
     assert head_inference('Sheep')
+    # as in the community answer
+    assert head_clauses('Sheep') == ['(Animal(v) | ~Sheep(v))', '(~Animal(v) | ~HeadOf(Sk, v))',
+                                     'HeadOf(Sk, Sk)', 'Sheep(Sk)']
 
 
 def test_ch09_ex29():
@@ -321,6 +417,9 @@ def test_ch09_ex29():
     a, b = 'ForAll(x, Exists(y, Geq(x, y)))', 'Exists(y, ForAll(x, Geq(x, y)))'
     assert refute(conjuncts(fol_to_cnf(b)) + conjuncts(fol_to_cnf('~' + a)))
     assert not refute(conjuncts(fol_to_cnf(a)) + conjuncts(fol_to_cnf('~' + b)))
+    # as in the community answer: one step with {x/X, y/Y} in (f), the occurs check in (g)
+    assert unify(expr('Geq(x, Y)'), expr('Geq(X, y)'), {}) == {expr('x'): expr('X'), expr('y'): expr('Y')}
+    assert unify(expr('Geq(x, F(x))'), expr('Geq(G(y), y)'), {}) is None
 
 
 def sat_clause(clauses, n):

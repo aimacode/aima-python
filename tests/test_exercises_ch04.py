@@ -4,7 +4,7 @@ import math
 import random
 from collections import deque
 
-from aima.search import (Graph, PolygonNavigationAgentProgram, PolygonNavigationProblem, GraphProblemStochastic, LRTAStarAgent, Node, OnlineDFSAgent,
+from aima.search import (Graph, InstrumentedProblem, PolygonNavigationAgentProgram, PolygonNavigationProblem, GraphProblemStochastic, LRTAStarAgent, Node, OnlineDFSAgent,
                          OnlineSearchProblem, PeakFindingProblem, Problem, and_or_graph_search,
                          astar_search, directions4, hill_climbing, local_beam_search,
                          random_restart_hill_climbing, simulated_annealing_full, vacuum_world)
@@ -98,12 +98,18 @@ def test_ch04_ex3():
     # 4-Beyond-Classical-Search/ex_3
     rng = random.Random(3)
     random.seed(3)
+    optima = []
     for _ in range(3):
         cities = {i: (rng.random(), rng.random()) for i in range(7)}
         optimum = min(tour_cost(cities, (0,) + p) for p in itertools.permutations(range(1, 7)))
+        optima.append(round(optimum, 4))
         for tour in (hill_climbing(TSPLocalProblem(cities)), permutation_ga(cities, rng)):
             assert sorted(tour) == list(range(7))
             assert tour_cost(cities, tour) >= optimum - 1e-12
+            # as in the community answer: both find the optimal tour
+            assert math.isclose(tour_cost(cities, tour), optimum)
+    # as in the community answer
+    assert optima == [2.7012, 2.6456, 2.7664]
 
 
 # ex_4 ________________________________________________________________________
@@ -327,6 +333,17 @@ def test_ch04_ex7():
             assert h(Node(problem.initial)) <= optimal
     problem = SensorlessProblem(states, goals, graph)
     assert astar_search(problem, h).path_cost == bfs_cost(problem)
+    # as in the community answer
+    assert sorted(h_star.values()) == [0, 0, 1, 1, 2, 2, 3, 3]
+    assert h(Node(problem.initial)) == 3 and bfs_cost(problem) == 4
+    assert sum(h(Node(frozenset(b))) == bfs_cost(SensorlessProblem(b, goals, graph))
+               for r in range(1, len(states) + 1) for b in itertools.combinations(states, r)) == 95
+    expanded = []
+    for heuristic in (h, lambda node: 0):
+        instrumented = InstrumentedProblem(problem)
+        astar_search(instrumented, heuristic)
+        expanded.append(instrumented.succs)
+    assert expanded == [10, 10]
 
 
 def reachable_beliefs(problem):
@@ -347,6 +364,12 @@ def test_ch04_ex10():
                                 vacuum_world)
     assert bfs_cost(problem) is None
     assert not any(problem.goal_test(b) for b in reachable_beliefs(problem))
+    # as in the community answer: only three belief states are reachable
+    left = frozenset('State_%d' % i for i in (1, 3, 5, 7))
+    right = frozenset('State_%d' % i for i in (2, 4, 6, 8))
+    assert reachable_beliefs(problem) == {problem.initial, left, right}
+    assert problem.result(problem.initial, 'Suck') == problem.initial
+    assert problem.result(left, 'Suck') == left and problem.result(right, 'Suck') == right
 
 
 def test_ch04_ex11():
@@ -420,9 +443,9 @@ def test_ch04_ex12():
         best = astar_search(PolygonNavigationProblem(start, GOAL, world.obstacles())).path_cost
         assert math.isclose(travelled, best, abs_tol=1e-6) and travelled >= distance(start, GOAL) - 1e-9
     # with motion errors every recovery scheme still reaches the goal every time
-    totals = {}
+    totals, errors = {}, {}
     for recovery in ('back', 'route', 'replan'):
-        totals[recovery], runs_with_two_errors = 0.0, 0
+        totals[recovery], runs_with_two_errors, errors[recovery] = 0.0, 0, 0
         for seed in range(10):
             world, agent, program, runs = navigate(0.3, recovery, seed)
             assert world.goals_reached == 20
@@ -430,9 +453,19 @@ def test_ch04_ex12():
             totals[recovery] += world.distance
             episodes = ' '.join(program.log).split('at the goal')
             runs_with_two_errors += sum(e.count('motion error') >= 2 for e in episodes)
+            errors[recovery] += ' '.join(program.log).count('motion error')
         assert runs_with_two_errors > 0  # the agent overcomes two motion errors in a run
+        if recovery == 'back':
+            assert runs_with_two_errors == 38  # as in the community answer
     # going back to where the error happened costs more than replanning from where one is
     assert totals['replan'] < totals['back']
+    # as in the community answer: distance per episode, over 200 episodes
+    assert {r: round(t / 200, 2) for r, t in totals.items()} == {'back': 11.63, 'route': 7.29, 'replan': 6.61}
+    assert errors == {'back': 209, 'route': 124, 'replan': 101}
+    world, agent, program, runs = navigate(0.0, 'replan', 12, episodes=100)
+    assert world.goals_reached == 100
+    assert round(world.distance, 1) == 501.9 and round(agent.performance, 1) == 99498.1
+    assert (round(min(t for _, t in runs), 2), round(max(t for _, t in runs), 2)) == (0.56, 10.88)
 
 
 def free(cell):

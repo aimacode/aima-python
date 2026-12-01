@@ -17,13 +17,18 @@ def same(d1, d2, values):
     return all(math.isclose(d1[v], d2[v], abs_tol=1e-12) for v in values)
 
 
-def coins(biases):
+def coin_posterior(biases):
     net = DiscreteBayesNet([('Coin', '', 'abc', {(): [1 / 3] * 3})] +
                            [('X%d' % i, 'Coin', [T, F], {c: [p, 1 - p] for c, p in zip('abc', biases)})
                             for i in (1, 2, 3)])
     evidence = {'X1': T, 'X2': T, 'X3': F}
     posterior = enumeration_ask('Coin', evidence, net)
     assert same(posterior, elimination_ask('Coin', evidence, net), 'abc')
+    return posterior
+
+
+def coins(biases):
+    posterior = coin_posterior(biases)
     likelihood = {c: p * p * (1 - p) for c, p in zip('abc', biases)}
     assert max('abc', key=lambda c: posterior[c]) == max(likelihood, key=likelihood.get)
     for c in 'abc':
@@ -34,11 +39,17 @@ def coins(biases):
 def test_ch14_ex1():
     # 14-Probabilistic-Reasoning/ex_1
     assert coins([0.2, 0.6, 0.8]) == 'b'
+    # as in the community answer
+    posterior = coin_posterior([0.2, 0.6, 0.8])
+    assert [round(posterior[c], 3) for c in 'abc'] == [0.105, 0.474, 0.421]
 
 
 def test_ch14_ex2():
     # 14-Probabilistic-Reasoning/ex_2
     assert coins([0.3, 0.6, 0.75]) == 'b'
+    # as in the community answer
+    posterior = coin_posterior([0.3, 0.6, 0.75])
+    assert [round(posterior[c], 3) for c in 'abc'] == [0.181, 0.414, 0.405]
 
 
 def test_ch14_ex3():
@@ -84,6 +95,7 @@ def test_ch14_ex4():
         def parameters(net):
             return sum(len(n.cpt) for n in net.nodes)
         assert parameters(reversed_net) >= parameters(original)
+        assert (parameters(original), parameters(reversed_net)) == (15, 27)  # as in the community answer
 
 
 def test_ch14_ex5():
@@ -92,6 +104,11 @@ def test_ch14_ex5():
     alarm = enumeration_ask('Burglary', {'Alarm': T}, burglary)[T]
     both = enumeration_ask('Burglary', {'Alarm': T, 'Earthquake': T}, burglary)[T]
     assert not math.isclose(alarm, both) and both < alarm
+    # as in the community answer
+    quake = enumeration_ask('Earthquake', {'Alarm': T}, burglary)[T]
+    assert (round(alarm, 4), round(quake, 4), round(both, 4)) == (0.3736, 0.2310, 0.0033)
+    assert round(joint(burglary, {'Alarm': T, 'Burglary': T, 'Earthquake': T}) / joint(burglary, {'Alarm': T}), 5) == \
+        0.00076
 
 
 def test_ch14_ex6():
@@ -111,6 +128,7 @@ def test_ch14_ex7():
         net = BayesNet([('Gf', '', q), ('Gm', '', q),
                         ('Gc', 'Gf Gm', {(T, T): 1 - m, (F, F): m, (T, F): 0.5, (F, T): 0.5})])
         assert math.isclose(enumeration_ask('Gc', {}, net)[T], q + m - 2 * m * q)
+        assert round(enumeration_ask('Gc', {}, net)[T], 2) == {0.1: 0.14, 0.5: 0.5, 0.8: 0.77}[q]  # as in the community answer
     # the equilibrium q is the fixed point of q -> q + m - 2 m q
     assert math.isclose(0.5 + m - 2 * m * 0.5, 0.5)
 
@@ -137,6 +155,16 @@ def test_ch14_ex10():
                     if joint(compact, e) == 0:
                         continue
                     assert same(enumeration_ask(X, e, compact), enumeration_ask(X, e, deterministic), (T, F))
+    # as in the community answer: inhibitor roots I_C and deterministic E_C = C & ~I_C
+    inhibited = BayesNet([(c, '', prior[c]) for c in causes] + [('I' + c, '', q[c]) for c in causes] +
+                         [('E' + c, c + ' I' + c, {(T, T): 0.0, (T, F): 1.0, (F, T): 0.0, (F, F): 0.0})
+                          for c in causes] +
+                         [('Fever', 'ECold EFlu EMalaria',
+                           {vs: float(any(vs)) for vs in itertools.product((T, F), repeat=3)})])
+    for values in itertools.product((T, F), repeat=3):
+        e = dict(zip(causes, values))
+        assert math.isclose(enumeration_ask('Fever', e, inhibited)[T], enumeration_ask('Fever', e, compact)[T])
+    assert math.isclose(enumeration_ask('Fever', {'Cold': T, 'Flu': T, 'Malaria': F}, inhibited)[T], 0.88)
 
 
 def test_ch14_ex11():
@@ -150,6 +178,7 @@ def test_ch14_ex11():
     empirical = np.cov(np.array(samples).T)
     analytic = np.array([[s1 ** 2, a * s1 ** 2], [a * s1 ** 2, a * a * s1 ** 2 + s2 ** 2]])
     assert np.allclose(empirical, analytic, atol=0.15)
+    assert np.array_equal(analytic, [[4, 2], [2, 2]])  # as in the community answer
 
 
 def test_ch14_ex13():
@@ -165,6 +194,12 @@ def test_ch14_ex13():
     # with alarm and gauge working, the alarm says the gauge reads high
     expected = 0.05 * 0.7 * x / (0.05 * 0.7 * x + 0.95 * 0.99 * (1 - x))
     assert math.isclose(posterior[T], expected)
+    # as in the community answer: y does not appear in the posterior
+    other = BayesNet([('High', '', 0.05), ('FaultyGauge', 'High', {T: 0.3, F: 0.01}),
+                      ('GaugeHigh', 'High FaultyGauge', {(T, F): x, (T, T): 0.9, (F, F): 1 - x, (F, T): 0.1}),
+                      ('FaultyAlarm', '', 0.02),
+                      ('Alarm', 'GaugeHigh FaultyAlarm', {(T, F): 1.0, (T, T): 0.0, (F, F): 0.0, (F, T): 0.0})])
+    assert math.isclose(enumeration_ask('High', e, other)[T], expected)
 
 
 def measurement_cpt(e, f_true):
@@ -196,6 +231,20 @@ def test_ch14_ex14():
     likelihood = {n: sum(joint(net, {'N': n, 'F1': f1, 'F2': f2, 'M1': 1, 'M2': 3})
                          for f1 in (T, F) for f2 in (T, F)) for n in (1, 2, 3)}
     assert likelihood[1] == likelihood[3] == 0 and likelihood[2] > 0
+    # as in the community answer: the table of P(M1 | N), with e/2 for each direction of error
+    e, f = 0.1, 0.05
+    table = {1: [f + e / 2 * (1 - f), (1 - e) * (1 - f), e / 2 * (1 - f), 0, 0],
+             2: [f, e / 2 * (1 - f), (1 - e) * (1 - f), e / 2 * (1 - f), 0],
+             3: [f, 0, e / 2 * (1 - f), (1 - e) * (1 - f), e / 2 * (1 - f)]}
+    for n, row in table.items():
+        for m, value in enumerate(row):
+            assert math.isclose(sum(joint(net, {'N': n, 'F1': f1, 'M1': m}) for f1 in (T, F)) * 3, value,
+                                abs_tol=1e-12)
+
+    # as in the community answer: the numbers of stars compatible with M1 = 1 and M2 = 3
+    def possible(n, m):
+        return abs(m - n) <= 1 or (m == 0 if n <= 3 else m <= n - 3)
+    assert [n for n in range(11) if possible(n, 1) and possible(n, 3)] == [2, 4, 6, 7, 8, 9, 10]
 
 
 def test_ch14_ex15():
@@ -205,6 +254,9 @@ def test_ch14_ex15():
     posterior = enumeration_ask('N', e, net)
     assert same(posterior, elimination_ask('N', e, net), (1, 2, 3))
     assert max((1, 2, 3), key=lambda n: posterior[n]) == 2
+    # as in the community answer: <(e/2)^2, (1 - e)^2, (e/2)^2> normalized, with e = 0.1
+    assert math.isclose(posterior[2], 0.81 / (0.81 + 2 * 0.0025))
+    assert [round(posterior[n], 4) for n in (1, 2, 3)] == [0.0031, 0.9939, 0.0031]
 
 
 def politics():
@@ -227,11 +279,26 @@ def check_politics(event, cpt_product):
 def test_ch14_ex16():
     # 14-Probabilistic-Reasoning/ex_16
     check_politics({'B': T, 'I': T, 'M': F, 'G': T, 'J': T}, 0.9 * 0.9 * 0.5 * 0.8 * 0.9)
+    # as in the community answer
+    net = politics()
+    assert math.isclose(joint(net, {'B': T, 'I': T, 'M': F, 'G': T, 'J': T}), 0.2916)
+    assert math.isclose(enumeration_ask('J', {'B': T, 'I': T, 'M': T}, net)[T], 0.81)
+    # (a)(ii) holds, (a)(i) does not, and G is independent of B and M given not I
+    for g, i in [(T, T), (F, T), (F, F)]:  # g with not i has probability 0
+        assert math.isclose(enumeration_ask('J', {'G': g}, net)[T], enumeration_ask('J', {'G': g, 'I': i}, net)[T])
+    assert not math.isclose(joint(net, {'B': T, 'I': T, 'M': T}), 0.9 * enumeration_ask('I', {}, net)[T] * 0.1)
+    for b, m in itertools.product((T, F), repeat=2):
+        assert enumeration_ask('G', {'B': b, 'I': F, 'M': m}, net)[T] == 0
 
 
 def test_ch14_ex17():
     # 14-Probabilistic-Reasoning/ex_17
     check_politics({'B': T, 'I': T, 'M': T, 'G': F, 'J': T}, 0.9 * 0.1 * 0.9 * 0.1 * 0.0)
+    # as in the community answer: 0 and 0.81, and G independent of B and M given ~I
+    net = politics()
+    assert joint(net, {'B': T, 'I': T, 'M': T, 'G': F, 'J': T}) == 0
+    assert math.isclose(enumeration_ask('J', {'B': T, 'I': T, 'M': T}, net)[T], 0.81)
+    assert all(enumeration_ask('G', {'B': b, 'I': F, 'M': m}, net)[T] == 0 for b in (T, F) for m in (T, F))
 
 
 def chain(n):
@@ -263,6 +330,12 @@ def test_ch14_ex18():
     assert all(b >= 1.9 * a for a, b in zip(enumeration, enumeration[1:]))
     steps = [b - a for a, b in zip(elimination, elimination[1:])]
     assert len(set(steps)) == 1
+    # as in the community answer: CPT lookups, and P(B | j, m)
+    assert round(elimination_ask('Burglary', e, burglary)[T], 3) == 0.284
+    assert (count_calls(burglary, enumeration_ask, 'Burglary', e),
+            count_calls(burglary, elimination_ask, 'Burglary', e)) == (30, 16)
+    assert enumeration == [3 * 2 ** (n - 1) - 2 for n in sizes] == [22, 46, 94, 190, 382, 766]
+    assert elimination == [4 * n - 4 for n in sizes]
 
 
 def sat_network(n, clauses):
@@ -294,6 +367,8 @@ def test_ch14_ex19():
         sentence = ' & '.join('(%s)' % ' | '.join(('X%d' if l > 0 else '~X%d') % abs(l) for l in c)
                               for c in clauses)
         assert (p > 0) == bool(dpll_satisfiable(expr(sentence)))
+    # as in the community answer: (X1 | X2 | ~X3) & (~X1 | X2 | X3) has 12 models over X0..X3
+    assert math.isclose(joint(sat_network(4, [[1, 2, -3], [-1, 2, 3]]), {'All': T}), 12 / 16)
 
 
 def alias_table(p):
@@ -324,6 +399,8 @@ def test_ch14_ex20():
         by_alias[i if rng.random() < prob[i] else alias[i]] += 1
     for counts in (by_cdf, by_alias):
         assert all(abs(c / n - q) < 0.01 for c, q in zip(counts, p))
+    # as in the community answer
+    assert all(math.isclose(a, b) for a, b in zip(prob, [0.4, 1.0, 0.8, 0.4])) and alias == [3, 1, 3, 1]
 
 
 def test_ch14_ex21():
@@ -351,6 +428,11 @@ def test_ch14_ex21():
     stationary = np.linalg.matrix_power(Q, 200)[0]
     rain = sum(stationary[i] for i, (c, r) in enumerate(states) if r)
     assert math.isclose(rain, enumeration_ask('Rain', e, sprinkler)[T])
+    # as in the community answer
+    assert np.allclose(Q, [[0.6296, 0.0926, 0.2778, 0], [0.4074, 0.1164, 0, 0.4762],
+                           [0.2222, 0, 0.3856, 0.3922], [0, 0.0238, 0.1078, 0.8683]], atol=1e-4)
+    assert np.allclose(stationary, [0.1424, 0.0324, 0.1780, 0.6472], atol=1e-4)
+    assert round(rain, 4) == 0.3204
 
 
 def test_ch14_ex24():
@@ -372,6 +454,15 @@ def test_ch14_ex24():
     random.seed(24)
     approx = gibbs_ask('BC', e, net, N=3000)
     assert all(abs(approx[v] - exact[v]) < 0.05 for v in ('win', 'draw', 'loss'))
+    # as in the community answer: its table of P(win | d), with P(loss | d) = P(win | -d)
+    win = {-3: 0.05, -2: 0.1, -1: 0.2, 0: 0.35, 1: 0.5, 2: 0.7, 3: 0.85}
+    match_cpt = {(a, b): [win[a - b], 1 - win[a - b] - win[b - a], win[b - a]] for a in qualities for b in qualities}
+    net = DiscreteBayesNet([(t, '', qualities, {(): [0.25] * 4}) for t in 'ABC'] +
+                           [(m, ' '.join(m), ['win', 'draw', 'loss'], match_cpt) for m in ('AB', 'AC', 'BC')])
+    exact = enumeration_ask('BC', e, net)
+    assert [round(exact[v], 3) for v in ('win', 'draw', 'loss')] == [0.290, 0.251, 0.460]
+    means = [sum(q * enumeration_ask(t, e, net)[q] for q in qualities) for t in 'ABC']
+    assert [round(m, 2) for m in means] == [1.94, 1.02, 1.61]
 
 
 def test_ch14_ex9():
