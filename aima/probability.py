@@ -932,8 +932,8 @@ def backward(HMM, b, ev):
     sensor_dist = HMM.sensor_dist(ev)
     prediction = element_wise_product(sensor_dist, b)
 
-    return normalize(vector_add(scalar_vector_product(prediction[0], HMM.transition_model[0]),
-                                scalar_vector_product(prediction[1], HMM.transition_model[1])))
+    # b_k(i) = sum_j P(x_j | x_i) P(e | x_j) b(j): row i of the transition model
+    return normalize([dot_product(row, prediction) for row in HMM.transition_model])
 
 
 def forward_backward(HMM, ev):
@@ -976,12 +976,12 @@ def viterbi(HMM, ev):
     # keep track of maximizing predecessors
     backtracking_graph = []
 
+    # the probability of reaching state j from state i is transition_model[i][j]
+    n = len(HMM.transition_model)
     for i in range(1, t):
-        m[i] = element_wise_product(HMM.sensor_dist(ev[i + 1]),
-                                    [max(element_wise_product(HMM.transition_model[0], m[i - 1])),
-                                     max(element_wise_product(HMM.transition_model[1], m[i - 1]))])
-        backtracking_graph.append([np.argmax(element_wise_product(HMM.transition_model[0], m[i - 1])),
-                                   np.argmax(element_wise_product(HMM.transition_model[1], m[i - 1]))])
+        reach = [[HMM.transition_model[k][j] * m[i - 1][k] for k in range(n)] for j in range(n)]
+        m[i] = element_wise_product(HMM.sensor_dist(ev[i + 1]), [max(r) for r in reach])
+        backtracking_graph.append([np.argmax(r) for r in reach])
 
     # computed probabilities
     ml_probabilities = [0.0] * (len(ev) - 1)
