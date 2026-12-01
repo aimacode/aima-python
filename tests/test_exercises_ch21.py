@@ -5,7 +5,7 @@ import random
 import numpy as np
 
 from aima.games import TicTacToe
-from aima.mdp import MDP, GridMDP, policy_evaluation, value_iteration
+from aima.mdp import MDP, GridMDP, best_policy, policy_evaluation, value_iteration
 from aima.reinforcement_learning import (LinearDUEAgent, PassiveADPAgent, PassiveDUEAgent, PassiveTDAgent,
                                          QLearningAgent, linear_evaluation_player, pegasus, policy_rollout,
                                          reinforce, run_single_trial, td_self_play, tic_tac_toe_features)
@@ -103,7 +103,9 @@ class VacuumMDP(MDP):
     def __init__(self, init):
         states = [(loc, a, b) for loc in 'AB' for a in (True, False) for b in (True, False)]
         terminals = [s for s in states if not s[1] and not s[2]]
-        transitions = {s: {act: [(1.0, self.move(s, act))] for act in ('Left', 'Right', 'Suck')} for s in states}
+        # a terminal state has the only action None (see MDP.actions), which leads nowhere
+        transitions = {s: {None: []} if s in terminals else
+                       {act: [(1.0, self.move(s, act))] for act in ('Left', 'Right', 'Suck')} for s in states}
         reward = {s: (1.0 if s in terminals else -0.1 * (s[1] + s[2]) - 0.05) for s in states}
         super().__init__(init, ['Left', 'Right', 'Suck'], terminals, transitions, reward, states, gamma=0.9)
 
@@ -128,6 +130,18 @@ def test_ch21_ex6():
             if s in mdp.terminals:
                 break
             s = mdp.move(s, max(mdp.actlist, key=lambda a: agent.Q[s, a]))
+        assert s in mdp.terminals
+    # value iteration on the same model: the greedy policy also cleans both squares
+    mdp = VacuumMDP(None)
+    U = value_iteration(mdp, 1e-6)
+    pi = best_policy(mdp, U)
+    assert all(pi[s] is None for s in mdp.terminals)
+    for start in starts:
+        s = start
+        for _ in range(4):
+            if s in mdp.terminals:
+                break
+            s = mdp.move(s, pi[s])
         assert s in mdp.terminals
 
 
