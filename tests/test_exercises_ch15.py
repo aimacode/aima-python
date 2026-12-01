@@ -7,7 +7,9 @@ import numpy as np
 
 from aima.probability import (DynamicBayesNet, HiddenMarkovModel, KalmanFilter, backward,
                               elimination_ask, enumerate_all, enumeration_ask, forward,
-                              forward_backward, make_factor, pointwise_product, sum_out)
+                              forward_backward, hmm_mixture, hmm_sample, make_factor,
+                              pointwise_product, sum_out, viterbi)
+from aima.probability import maze_hmm as vacuum_maze_hmm
 
 T, F = True, False
 UMBRELLA = HiddenMarkovModel([[0.7, 0.3], [0.3, 0.7]], [[0.9, 0.2], [0.1, 0.8]])
@@ -174,6 +176,93 @@ def test_ch15_ex6():
         _, A, B, _ = maze_hmm(epsilon)
         noisy = filtering(A, B, prior, observations)[-1]
         assert noisy.argmax() == exact.argmax()
+
+
+# A maze for exercises 7-9, of the kind of Figure 15.7.
+ROOM = ["##################",
+        "#....#.....##....#",
+        "#.##...#.#....#..#",
+        "#..#.#...#.##...##",
+        "#....#.#......#..#",
+        "##################"]
+
+
+def location(state):
+    """The square of a state of maze_hmm, with or without a heading or a mixture index."""
+    while not isinstance(state[0], int) or isinstance(state[1], tuple):
+        state = state[1] if isinstance(state[0], int) else state[0]
+    return state
+
+
+def path_error(path, true):
+    """Mean Manhattan distance between the squares of two state sequences."""
+    return np.mean([abs(location(a)[0] - location(b)[0]) + abs(location(a)[1] - location(b)[1])
+                    for a, b in zip(path, true)])
+
+
+def localisation_errors(model, true, evidence):
+    """Errors of the most likely square of the filtered distribution, step by step."""
+    f, errors = model.prior, []
+    for x, e in zip(true, evidence):
+        f = forward(model, f, e)
+        errors.append(path_error([model.states[int(np.argmax(f))]], [x]))
+    return errors
+
+
+def excess_localisation_error(bias, seeds, epsilon=0.2, steps=30):
+    """Mean localisation error of the fixed HMM (uniform prior, random walk) minus that of
+    the true model, for a robot that starts in the northwest quadrant and moves southeast
+    with the given bias."""
+    fixed = vacuum_maze_hmm(ROOM, epsilon)
+    robot = vacuum_maze_hmm(ROOM, epsilon, 'southeast', bias)
+    northwest = [1.0 if r <= 2 and c <= 8 else 0.0 for r, c in robot.states]
+    true_model = HiddenMarkovModel(robot.transition_model, robot.sensor_model,
+                                   [p / sum(northwest) for p in northwest], robot.states)
+    excess = []
+    for seed in seeds:
+        true, evidence = hmm_sample(robot, steps, random.Random(seed), prior=northwest)
+        excess.append(np.mean(localisation_errors(fixed, true, evidence)) -
+                      np.mean(localisation_errors(true_model, true, evidence)))
+    return np.mean(excess)
+
+
+def test_ch15_ex7(seeds=range(150)):
+    # 15-Probabilistic-Reasoning-Over-Time/ex_7
+    assert excess_localisation_error(0.9, seeds) > excess_localisation_error(0.0, seeds)
+
+
+def test_ch15_ex8(seeds=range(20)):
+    # 15-Probabilistic-Reasoning-Over-Time/ex_8
+    bump, random_walk = vacuum_maze_hmm(ROOM, 0.2, 'bump'), vacuum_maze_hmm(ROOM, 0.2)
+    with_heading, without = [], []
+    for seed in seeds:
+        true, evidence = hmm_sample(bump, 30, random.Random(seed))
+        with_heading.append(path_error(viterbi(bump, evidence)[0], true))
+        without.append(path_error(viterbi(random_walk, evidence)[0], true))
+    assert np.mean(with_heading) < 0.5 * np.mean(without)
+
+
+def test_ch15_ex9(seeds=range(20)):
+    # 15-Probabilistic-Reasoning-Over-Time/ex_9
+    policies = [vacuum_maze_hmm(ROOM, 0.2), vacuum_maze_hmm(ROOM, 0.2, 'southeast', 0.9), vacuum_maze_hmm(ROOM, 0.2, 'bump')]
+    observer = hmm_mixture(policies)
+    known, guessed = [], []
+    for k, robot in enumerate(policies):
+        identified = 0
+        for seed in seeds:
+            true, evidence = hmm_sample(robot, 40, random.Random(seed))
+            # the filtered distribution of the mixture, summed over each policy, is its posterior
+            f = observer.prior
+            for e in evidence:
+                f = forward(observer, f, e)
+            posterior = [sum(p for p, s in zip(f, observer.states) if s[0] == j) for j in range(3)]
+            best = int(np.argmax(posterior))
+            identified += best == k
+            known.append(path_error(viterbi(robot, evidence)[0], true))
+            guessed.append(path_error(viterbi(policies[best], evidence)[0], true))
+        assert identified >= 0.8 * len(seeds)
+    # tracking with the policy the observer picks costs little more than knowing it
+    assert np.mean(guessed) <= np.mean(known) + 0.5
 
 
 def grid_heading_hmm(n, m, keep):

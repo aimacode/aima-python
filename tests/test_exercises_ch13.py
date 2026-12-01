@@ -1,11 +1,14 @@
 """Tests for the exercises of chapter 13 (Quantifying Uncertainty)."""
+import contextlib
+import io
 import itertools
 import math
 import random
 
+from aima.agents import Explorer, WumpusEnvironment
 from aima.learning import DataSet
 from aima.probabilistic_learning import NaiveBayesLearner
-from aima.probability import (BayesNet, JointProbDist, ProbDist, enumerate_all, enumerate_joint,
+from aima.probability import (BayesNet, ProbabilisticWumpusAgent, JointProbDist, ProbDist, enumerate_all, enumerate_joint,
                               enumerate_joint_ask, enumeration_ask)
 
 T, F = True, False
@@ -204,3 +207,51 @@ def test_ch13_ex30():
     for var, value in zip(['P13', 'P22', 'P31'], expected):
         assert math.isclose(enumerate_joint_ask(var, evidence, P)[T], value)
     assert expected[1] > 0.99 and expected[0] < 0.02
+
+
+def neighbours(square):
+    x, y = square
+    return [(a, b) for a, b in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)) if 1 <= a <= 4 and 1 <= b <= 4]
+
+
+def danger_by_enumeration(observations, candidates):
+    """P(pit or wumpus) of each candidate square, from the full joint distribution of the
+    pits of the frontier (Section 13.6) and by counting the wumpus squares."""
+    frontier = sorted({n for s in observations for n in neighbours(s) if n not in observations})
+    names = ['P%d%d' % s for s in frontier]
+    P = JointProbDist(names)
+    for pits in itertools.product((T, F), repeat=len(frontier)):
+        holes = {s for s, p in zip(frontier, pits) if p}
+        agrees = all(b == any(n in holes for n in neighbours(s)) for s, (b, _) in observations.items())
+        P[pits] = math.prod(0.2 if p else 0.8 for p in pits) if agrees else 0.0
+    wumpus = [w for w in itertools.product(range(1, 5), repeat=2) if w != (1, 1) and w not in observations and
+              all(st == (w in neighbours(s)) for s, (_, st) in observations.items())]
+    result = {}
+    for square in candidates:
+        p_pit = enumerate_joint_ask('P%d%d' % square, {}, P)[T] if square in frontier else 0.2
+        result[square] = 1 - (1 - p_pit) * (1 - (square in wumpus) / len(wumpus))
+    return result
+
+
+def test_ch13_ex31():
+    # 13-Quantifying-Uncertainity/ex_31
+    risks = 0
+    for seed in range(30):
+        random.seed(seed)
+        env = WumpusEnvironment(lambda percept: None)
+        agent = ProbabilisticWumpusAgent(4)
+        explorer = next(a for a in env.agents if isinstance(a, Explorer))
+        explorer.program = agent.program
+        with contextlib.redirect_stdout(io.StringIO()):
+            for _ in range(200):
+                if env.is_done():
+                    break
+                taken = len(agent.risks)
+                env.step()
+                if len(agent.risks) > taken:  # no unvisited square was provably safe
+                    risks += 1
+                    target, candidates = agent.risks[-1]
+                    assert not any(agent.safe(s) for s in agent.squares() if s not in agent.visited)
+                    danger = danger_by_enumeration(agent.observations, candidates)
+                    assert math.isclose(danger[target], min(danger.values()))
+    assert risks > 10

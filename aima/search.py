@@ -7,6 +7,7 @@ functions.
 """
 
 import itertools
+import math
 import sys
 from collections import deque
 
@@ -1309,6 +1310,151 @@ class PeakFindingProblem(Problem):
         assert 0 <= x < self.n
         assert 0 <= y < self.m
         return self.grid[x][y]
+
+
+class SlidingManipulatorsProblem(Problem):
+    """[Exercises 25.3 and 25.4] The configuration space of two square blocks of side 2: A
+    slides along the x-axis and B along the y-axis, both between -10 and 10, and a
+    configuration (x, y) gives the centres of A, at (x, 0), and of B, at (0, y). The blocks
+    may touch but not overlap. The space is discretised with the given step, and hill
+    climbing descends the potential, which by default is that of exercise 25.4:
+    D(A, Goal)^2 + D(B, Goal)^2 + 1 / D(A, B)^2."""
+
+    def __init__(self, initial, goal, step=0.5, potential=None, limit=10):
+        super().__init__(tuple(initial), tuple(goal))
+        self.step = step
+        self.limit = limit
+        self.potential = potential or self.default_potential
+
+    def free(self, state):
+        """The blocks do not overlap (touching is allowed)."""
+        x, y = state
+        return abs(x) >= 2 or abs(y) >= 2
+
+    @staticmethod
+    def blocks_distance(state):
+        """The distance between the closest points of A and B."""
+        x, y = state
+        return math.hypot(max(0, abs(x) - 2), max(0, abs(y) - 2))
+
+    def default_potential(self, state):
+        """D(A, Goal)^2 + D(B, Goal)^2 + 1 / D(A, B)^2, infinite when the blocks touch."""
+        d = self.blocks_distance(state)
+        return ((state[0] - self.goal[0]) ** 2 + (state[1] - self.goal[1]) ** 2 +
+                (1 / d ** 2 if d > 0 else math.inf))
+
+    def actions(self, state):
+        """Move A or B by one step, staying on the rods and in free space."""
+        moves = [(self.step, 0), (-self.step, 0), (0, self.step), (0, -self.step)]
+        return [m for m in moves if all(abs(c) <= self.limit for c in vector_add(state, m)) and
+                self.free(vector_add(state, m))]
+
+    def result(self, state, action):
+        return vector_add(state, action)
+
+    def value(self, state):
+        """Hill climbing maximises, so the value is minus the potential."""
+        return -self.potential(state)
+
+
+class PolygonNavigationProblem(Problem):
+    """[Exercise 3.9] The shortest path between two points of a plane with convex polygonal
+    obstacles: the states are the start, the goal and the vertices of the obstacles, and
+    an action goes straight to a state that is visible from the current one. The
+    obstacles are PolygonObstacles (anything with coordinates and entry(p, q))."""
+
+    def __init__(self, initial, goal, obstacles):
+        super().__init__(tuple(initial), tuple(goal))
+        self.obstacles = obstacles
+        self.points = [self.goal] + [v for obstacle in obstacles for v in obstacle.coordinates]
+
+    def visible(self, p, q):
+        """Can one go from p to q without entering an obstacle?"""
+        return all(obstacle.entry(p, q) is None for obstacle in self.obstacles)
+
+    def actions(self, state):
+        return [q for q in self.points if q != state and self.visible(state, q)]
+
+    def result(self, state, action):
+        return action
+
+    def path_cost(self, c, state1, action, state2):
+        return c + distance(state1, state2)
+
+    def h(self, node):
+        return distance(node.state, self.goal)
+
+
+class PolygonNavigationAgentProgram(SimpleProblemSolvingAgentProgram):
+    """[Exercise 4.12] A problem-solving agent for the PolygonWorld. It knows the obstacles
+    and the goal but not its own position, which it finds by matching the percept (the
+    visible vertices, relative to itself) with the map; it then follows the shortest path
+    to the goal, and at the goal returns the zero vector. When it finds itself where it
+    did not plan to be (a motion error), it recovers by one of three schemes: 'back' goes
+    back to where the failed move started and resumes the old plan, 'route' heads for the
+    closest point of the old route and resumes from there, and 'replan' plans a new route
+    to the goal. The agent writes its commentary in self.log."""
+
+    def __init__(self, obstacles, goal, recovery='replan', tolerance=1e-6):
+        super().__init__()
+        self.obstacles = obstacles
+        self.goal = tuple(goal)
+        self.recovery = recovery
+        self.tolerance = tolerance
+        self.vertices = [v for obstacle in obstacles for v in obstacle.coordinates]
+        self.route = []  # the points still to visit
+        self.expected = None  # where the last move should have taken the agent
+        self.previous = None  # where the last move started
+        self.log = []
+
+    def update_state(self, state, percept):
+        """Localise: the position p such that the vertices visible from p, relative to p,
+        are exactly the percept (each location is assumed to have a different view)."""
+        if not percept:
+            return state
+        seen = sorted(percept)
+        for v in self.vertices:
+            p = (v[0] - seen[0][0], v[1] - seen[0][1])
+            view = sorted((w[0] - p[0], w[1] - p[1]) for w in self.vertices
+                          if all(obstacle.entry(p, w) is None for obstacle in self.obstacles))
+            if len(view) == len(seen) and all(distance(a, b) < self.tolerance for a, b in zip(view, seen)):
+                return p
+        return state
+
+    def path(self, start, goal):
+        """The points after start on the shortest path from start to goal."""
+        node = astar_search(PolygonNavigationProblem(start, goal, self.obstacles))
+        return node.path_states()[1:] if node else []
+
+    def at(self, p, q):
+        return q is not None and distance(p, q) < self.tolerance
+
+    def recover(self, position):
+        """Rebuild the route after a motion error, by the chosen scheme."""
+        old = [self.expected] + self.route
+        if self.recovery == 'back':
+            self.route = self.path(position, self.previous) + old
+        elif self.recovery == 'route':
+            closest = min(range(len(old)), key=lambda i: distance(position, old[i]))
+            self.route = self.path(position, old[closest]) + old[closest + 1:]
+        else:
+            self.route = self.path(position, self.goal)
+        self.log.append('motion error: at {} instead of {}, {}'.format(position, self.expected, self.recovery))
+
+    def __call__(self, percept):
+        self.state = self.update_state(self.state, percept)
+        position = self.state
+        if self.at(position, self.goal):
+            self.log.append('at the goal')
+            self.route, self.expected = [], None
+            return 0, 0
+        if self.expected is not None and not self.at(position, self.expected):
+            self.recover(position)
+        if not self.route:
+            self.log.append('localised at {}, planning'.format(position))
+            self.route = self.path(position, self.goal)
+        self.previous, self.expected = position, self.route.pop(0)
+        return self.expected[0] - position[0], self.expected[1] - position[1]
 
 
 class GridProblem(Problem):

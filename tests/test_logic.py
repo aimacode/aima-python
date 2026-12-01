@@ -708,3 +708,52 @@ def test_to_cnf_of_literals():
     assert to_cnf(expr('A')) == expr('A')
     assert to_cnf(expr('~~A')) == expr('A')
     assert to_cnf(expr('~(A | B)')) == expr('~A & ~B')
+
+
+def test_cdcl_with_symbols_that_have_arguments():
+    # a unit clause P(1, 1) has two arguments but one literal
+    model = cdcl_satisfiable(expr('P(1, 1) & ~Q(1, 2) & (P(1, 1) ==> R(2, 3))'))
+    assert model == {expr('P(1, 1)'): True, expr('Q(1, 2)'): False, expr('R(2, 3)'): True}
+    assert cdcl_satisfiable(expr('P(1, 1) & ~P(1, 1)')) is False
+
+
+def test_wumpus_entailed_literals_agrees_with_sat():
+    # the atemporal physics of a 3 x 3 cave, for the check by a SAT solver
+    n = 3
+    squares = [(x, y) for x in range(1, n + 1) for y in range(1, n + 1)]
+    axioms = [new_disjunction([wumpus(*s) for s in squares])]
+    axioms += [~wumpus(*a) | ~wumpus(*b) for a in squares for b in squares if a < b]
+    for s in squares:
+        axioms.append(equiv(breeze(*s), new_disjunction([pit(*m) for m in wumpus_neighbours(s, n)])))
+        axioms.append(equiv(stench(*s), new_disjunction([wumpus(*m) for m in wumpus_neighbours(s, n)])))
+    rng = random.Random(7)
+    for _ in range(2):
+        pits = {s for s in squares[1:] if rng.random() < 0.3}
+        w = rng.choice(squares[1:])
+        literals = {pit(1, 1): False, wumpus(1, 1): False}
+        for s in rng.sample(squares, 3):
+            literals[breeze(*s)] = any(m in pits for m in wumpus_neighbours(s, n))
+            literals[stench(*s)] = w in wumpus_neighbours(s, n)
+        clauses = conjuncts(to_cnf(associate('&', axioms + [l if v else ~l for l, v in literals.items()])))
+        entailed = wumpus_entailed_literals(n, literals)
+        for s in squares:
+            for q in (pit(*s), wumpus(*s)):
+                if not cdcl_satisfiable(associate('&', clauses + [~q])):
+                    assert entailed.get(q) is True
+                elif not cdcl_satisfiable(associate('&', clauses + [q])):
+                    assert entailed.get(q) is False
+                else:
+                    assert q not in entailed
+
+
+def test_one_cnf_wumpus_agent_first_moves():
+    from aima.agents import Breeze
+    agent = OneCNFWumpusAgent(4)
+    assert agent.program([[], [], [], [], [None]]) == 'Forward'  # nothing here: [2,1] is safe
+    assert agent.location == (2, 1) and agent.safe((1, 2))
+    agent.program([[], [], [], [], [Breeze()]])  # breeze in [2,1]: P(3,1) | P(2,2), lost in 1-CNF
+    assert pit(3, 1) not in agent.belief and pit(2, 2) not in agent.belief
+    agent = OneCNFWumpusAgent(4, extra_symbols=True)
+    agent.program([[], [], [], [], [None]])
+    agent.program([[], [], [], [], [Breeze()]])
+    assert agent.belief[breeze(2, 1)] is True

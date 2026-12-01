@@ -5,7 +5,7 @@ import random
 from collections import Counter, deque
 
 from aima.probability import MCLmap, monte_carlo_localization
-from aima.search import OnlineDFSAgent, Problem
+from aima.search import OnlineDFSAgent, Problem, SlidingManipulatorsProblem, hill_climbing
 from aima.utils import vector_add
 
 SENSOR = [0.8, 0.4, 0.1, 0.1]  # P(z | x_i)
@@ -76,6 +76,25 @@ def test_ch25_ex2():
         particles = monte_carlo_localization(a, z, 1000, motion, sensor, m, particles)
     near = sum(abs(p[0] - pose[0]) + abs(p[1] - pose[1]) <= 1 for p in particles)
     assert near > 600
+
+
+def test_ch25_ex4():
+    # 25-Robotics/ex_4
+    start, goal = (-0.5, 7), (-0.5, -7)
+    plain = SlidingManipulatorsProblem(start, goal)
+
+    def out_of_the_way(state):
+        # rewards A for leaving B's path (|x| >= 2.5) while B has not gone past A
+        x, y = state
+        return plain.default_potential(state) + (10 * max(0, 2.5 - abs(x)) if y > -2 else 0)
+
+    helped = SlidingManipulatorsProblem(start, goal, potential=out_of_the_way)
+    for seed in range(20):  # hill_climbing breaks ties at random
+        random.seed(seed)
+        stuck = hill_climbing(plain)
+        assert stuck != goal and stuck[1] > 2  # B stops above A
+        assert all(plain.value(plain.result(stuck, a)) < plain.value(stuck) for a in plain.actions(stuck))
+        assert hill_climbing(helped) == goal
 
 
 def components(grid):

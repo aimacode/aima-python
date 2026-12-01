@@ -4,10 +4,11 @@ import math
 import random
 from collections import deque
 
-from aima.search import (Graph, GraphProblemStochastic, LRTAStarAgent, Node, OnlineDFSAgent,
+from aima.search import (Graph, PolygonNavigationAgentProgram, PolygonNavigationProblem, GraphProblemStochastic, LRTAStarAgent, Node, OnlineDFSAgent,
                          OnlineSearchProblem, PeakFindingProblem, Problem, and_or_graph_search,
                          astar_search, directions4, hill_climbing, local_beam_search,
                          random_restart_hill_climbing, simulated_annealing_full, vacuum_world)
+from aima.agents import Agent, PolygonWorld
 from aima.utils import distance
 
 
@@ -356,6 +357,54 @@ def test_ch04_ex11():
 # a U-shaped (nonconvex) obstacle opening away from the goal
 WALL = {(4, y) for y in range(2, 9)} | {(x, 2) for x in range(1, 5)} | {(x, 8) for x in range(1, 5)}
 GOAL15, START15 = (9, 5), (2, 5)
+
+
+# The world of exercise 3.9, with the goal in the top right corner.
+POLYGONS = [[(2, 1), (4, 1), (4, 4), (2, 4)], [(5, 2), (7, 3), (6, 6)], [(1, 5), (3, 5), (3, 7), (1, 7)]]
+GOAL = (8, 7)
+
+
+def navigate(error, recovery, seed, episodes=20, max_steps=1000):
+    """Run the agent until it has reached the goal `episodes` times; return the world,
+    the agent, its program and, per episode, the start and the distance travelled."""
+    world = PolygonWorld(POLYGONS, GOAL, error=error, rng=random.Random(seed))
+    program = PolygonNavigationAgentProgram(world.obstacles(), GOAL, recovery)
+    agent = Agent(program)
+    world.add_thing(agent)
+    runs, start, travelled = [], agent.location, 0.0
+    for _ in range(max_steps):
+        if world.goals_reached == episodes:
+            break
+        goals = world.goals_reached
+        world.step()
+        if world.goals_reached > goals:
+            runs.append((start, world.distance - travelled))
+            start, travelled = agent.location, world.distance
+    return world, agent, program, runs
+
+
+def test_ch04_ex12():
+    # 4-Beyond-Classical-Search/ex_12
+    world, agent, program, runs = navigate(0.0, 'replan', 12)
+    assert world.goals_reached == 20 and len(runs) == 20
+    assert math.isclose(agent.performance, 1000 * 20 - world.distance)
+    for start, travelled in runs:  # each run is a shortest path from where the agent landed
+        best = astar_search(PolygonNavigationProblem(start, GOAL, world.obstacles())).path_cost
+        assert math.isclose(travelled, best, abs_tol=1e-6) and travelled >= distance(start, GOAL) - 1e-9
+    # with motion errors every recovery scheme still reaches the goal every time
+    totals = {}
+    for recovery in ('back', 'route', 'replan'):
+        totals[recovery], runs_with_two_errors = 0.0, 0
+        for seed in range(10):
+            world, agent, program, runs = navigate(0.3, recovery, seed)
+            assert world.goals_reached == 20
+            assert math.isclose(agent.performance, 1000 * 20 - world.distance)
+            totals[recovery] += world.distance
+            episodes = ' '.join(program.log).split('at the goal')
+            runs_with_two_errors += sum(e.count('motion error') >= 2 for e in episodes)
+        assert runs_with_two_errors > 0  # the agent overcomes two motion errors in a run
+    # going back to where the error happened costs more than replanning from where one is
+    assert totals['replan'] < totals['back']
 
 
 def free(cell):

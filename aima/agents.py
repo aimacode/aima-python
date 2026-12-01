@@ -740,12 +740,121 @@ class ContinuousWorld(Environment):
 
 class PolygonObstacle(Obstacle):
     """An Obstacle in a ContinuousWorld whose shape is a polygon described by a
-    list of vertex coordinates."""
+    list of vertex coordinates. The geometric tests assume a convex polygon."""
 
     def __init__(self, coordinates):
         """Coordinates is a list of tuples."""
         super().__init__()
         self.coordinates = coordinates
+
+    def edges(self):
+        """The sides of the polygon, as pairs of consecutive vertices."""
+        return zip(self.coordinates, self.coordinates[1:] + self.coordinates[:1])
+
+    def orientation(self):
+        """1 if the vertices go counterclockwise, -1 otherwise."""
+        area = sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2)
+                   in self.edges())
+        return 1 if area > 0 else -1
+
+    def entry(self, p, q, eps=1e-9):
+        """The fraction t of the segment p -> q at which it first enters the interior of the
+        polygon, or None if it never does (touching a side or a vertex is not entering)."""
+        # p + t (q - p) is inside iff a + t b > 0 for every side (Cyrus-Beck clipping)
+        orientation = self.orientation()
+        d = (q[0] - p[0], q[1] - p[1])
+        lo, hi = 0.0, 1.0
+        for (x1, y1), (x2, y2) in self.edges():
+            ex, ey = x2 - x1, y2 - y1
+            a = orientation * (ex * (p[1] - y1) - ey * (p[0] - x1))
+            b = orientation * (ex * d[1] - ey * d[0])
+            if abs(b) < 1e-12:
+                if a <= eps:
+                    return None
+            elif b > 0:
+                lo = max(lo, (eps - a) / b)
+            else:
+                hi = min(hi, (eps - a) / b)
+        return lo if lo < hi - 1e-9 else None
+
+    def contains(self, point):
+        """Is the point strictly inside the polygon?"""
+        orientation = self.orientation()
+        return all(orientation * ((x2 - x1) * (point[1] - y1) - (y2 - y1) * (point[0] - x1)) > 1e-9
+                   for (x1, y1), (x2, y2) in self.edges())
+
+
+class PolygonWorld(ContinuousWorld):
+    """[Exercise 4.12] The navigation problem of exercise 3.9 as an environment: convex
+    polygonal obstacles and a fixed goal. The percept is the list of the positions,
+    relative to the agent, of the visible vertices, and an action is a vector: the agent
+    moves along it until it first meets an obstacle. With probability error the agent
+    ends instead at another visible vertex chosen at random (or does not move, if there
+    is none). An agent at the goal that returns the zero vector gains 1000 and is
+    teleported to a random point outside the obstacles; every unit of distance costs 1.
+    The environment counts the goals reached and the distance travelled."""
+
+    def __init__(self, polygons, goal, width=10, height=10, error=0.0, rng=random):
+        super().__init__(width, height)
+        for polygon in polygons:
+            self.add_obstacle(polygon)
+        self.goal = goal
+        self.error = error
+        self.rng = rng
+        self.goals_reached = 0
+        self.distance = 0.0
+
+    def obstacles(self):
+        """The PolygonObstacles of the world."""
+        return [thing for thing in self.things if isinstance(thing, PolygonObstacle)]
+
+    def vertices(self):
+        """All the vertices of the obstacles."""
+        return [v for obstacle in self.obstacles() for v in obstacle.coordinates]
+
+    def visible(self, p, q):
+        """Can one go from p to q in a straight line without entering an obstacle?"""
+        return all(obstacle.entry(p, q) is None for obstacle in self.obstacles())
+
+    def visible_vertices(self, p):
+        """The vertices that can be seen from p."""
+        return [v for v in self.vertices() if self.visible(p, v)]
+
+    def random_location(self):
+        """A random point of the world that is not inside an obstacle."""
+        while True:
+            point = (self.rng.uniform(0, self.width), self.rng.uniform(0, self.height))
+            if not any(obstacle.contains(point) for obstacle in self.obstacles()):
+                return point
+
+    def default_location(self, thing):
+        return self.random_location()
+
+    def percept(self, agent):
+        """The visible vertices, relative to the agent."""
+        x, y = agent.location
+        return [(vx - x, vy - y) for vx, vy in self.visible_vertices(agent.location)]
+
+    def execute_action(self, agent, action):
+        if action is None:
+            return
+        p = agent.location
+        if action == (0, 0):
+            if distance_squared(p, self.goal) < 1e-12:
+                agent.performance += 1000
+                self.goals_reached += 1
+                agent.location = self.random_location()
+            return
+        q = (p[0] + action[0], p[1] + action[1])
+        if self.rng.random() < self.error:
+            others = [v for v in self.visible_vertices(p) if distance_squared(v, q) > 1e-12 and v != p]
+            q = self.rng.choice(others) if others else p
+        t = min([1.0] + [e for e in (obstacle.entry(p, q) for obstacle in self.obstacles()) if e is not None])
+        destination = (p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1]))
+        travelled = distance_squared(p, destination) ** 0.5
+        agent.performance -= travelled
+        self.distance += travelled
+        agent.location = destination
 
 
 # ______________________________________________________________________________
@@ -926,7 +1035,7 @@ class WumpusEnvironment(XYEnvironment):
         "PITS"
         for x in range(self.x_start, self.x_end):
             for y in range(self.y_start, self.y_end):
-                if random.random() < self.pit_probability:
+                if (x, y) != (1, 1) and random.random() < self.pit_probability:  # never in the start square
                     self.add_thing(Pit(), (x, y), True)
                     self.add_thing(Breeze(), (x - 1, y), True)
                     self.add_thing(Breeze(), (x, y - 1), True)
@@ -934,7 +1043,7 @@ class WumpusEnvironment(XYEnvironment):
                     self.add_thing(Breeze(), (x, y + 1), True)
 
         "WUMPUS"
-        w_x, w_y = self.random_location_inbounds(exclude=(1, 1))
+        w_x, w_y = self.random_room(exclude=(1, 1))
         self.add_thing(Wumpus(lambda x: ""), (w_x, w_y), True)
         self.add_thing(Stench(), (w_x - 1, w_y), True)
         self.add_thing(Stench(), (w_x + 1, w_y), True)
@@ -942,10 +1051,18 @@ class WumpusEnvironment(XYEnvironment):
         self.add_thing(Stench(), (w_x, w_y + 1), True)
 
         "GOLD"
-        self.add_thing(Gold(), self.random_location_inbounds(exclude=(1, 1)), True)
+        self.add_thing(Gold(), self.random_room(exclude=(1, 1)), True)
 
         "AGENT"
         self.add_thing(Explorer(program), (1, 1), True)
+
+    def random_room(self, exclude=None):
+        """A random square of the cave, inside the walls (random_location_inbounds can
+        return a square of the wall)."""
+        while True:
+            location = (random.randint(self.x_start, self.x_end - 1), random.randint(self.y_start, self.y_end - 1))
+            if location != exclude:
+                return location
 
     def get_world(self, show_walls=True):
         """Return the items in the world"""

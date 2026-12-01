@@ -4,9 +4,11 @@ import random
 
 import numpy as np
 
+from aima.games import TicTacToe
 from aima.mdp import MDP, GridMDP, policy_evaluation, value_iteration
 from aima.reinforcement_learning import (LinearDUEAgent, PassiveADPAgent, PassiveDUEAgent, PassiveTDAgent,
-                                         QLearningAgent, pegasus, policy_rollout, reinforce, run_single_trial)
+                                         QLearningAgent, linear_evaluation_player, pegasus, policy_rollout,
+                                         reinforce, run_single_trial, td_self_play, tic_tac_toe_features)
 
 north, south, west, east = (0, 1), (0, -1), (-1, 0), (1, 0)
 OPTIMAL = {(0, 2): east, (1, 2): east, (2, 2): east, (3, 2): None, (0, 1): north, (2, 1): north,
@@ -158,6 +160,35 @@ def test_ch21_ex7():
         mean_gap[goal] = np.mean([abs(linear.utility(s) - tabular.U[s]) for s in seen])
     # U is about linear in x and y when the goal is in a corner, not when it is in the middle
     assert mean_gap[(9, 9)] < mean_gap[(4, 4)] / 2
+
+
+def play_tic_tac_toe(game, x, o):
+    state = game.initial
+    while not game.terminal_test(state):
+        state = game.result(state, (x if state.to_move == 'X' else o)(game, state))
+    return state.utility
+
+
+def test_ch21_ex9(seed=9):
+    # 21-Reinforcement-Learning/ex_9
+    game = TicTacToe()
+    weights = td_self_play(game, tic_tac_toe_features, episodes=1500, alpha=0.02, rng=random.Random(seed))
+    assert weights[2] > 0 > weights[3]  # the centre is worth having
+    assert weights[7] < 0 < weights[4]  # a pair of the player to move wins
+    learned = linear_evaluation_player(weights, tic_tac_toe_features, depth=2)
+    untrained = linear_evaluation_player([0.0] * len(weights), tic_tac_toe_features, depth=2)
+    rng = random.Random(seed)
+
+    def random_player(game, state):
+        return rng.choice(game.actions(state))
+
+    def losses(player, games=100):
+        as_x = sum(play_tic_tac_toe(game, player, random_player) < 0 for _ in range(games))
+        return as_x, sum(play_tic_tac_toe(game, random_player, player) > 0 for _ in range(games))
+
+    learned_x, learned_o = losses(learned)
+    untrained_x, untrained_o = losses(untrained)
+    assert learned_x == 0 and learned_x + learned_o < untrained_x + untrained_o
 
 
 def test_ch21_ex11():

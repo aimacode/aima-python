@@ -726,3 +726,26 @@ def test_online_dfs_agent_does_not_bounce_after_backtracking():
             break
         state = (state[0] + action[0], state[1] + action[1])
     assert state == (2, 2)
+
+
+def test_sliding_manipulators_problem():
+    problem = SlidingManipulatorsProblem((-0.5, 7), (-0.5, -7))
+    assert problem.free((0, 2)) and not problem.free((1.5, -1.5))
+    assert problem.blocks_distance((-0.5, 7)) == 5 and problem.blocks_distance((5, 6)) == 5
+    assert problem.default_potential((0, 2)) == math.inf
+    assert problem.value((-0.5, -7)) == -1 / 25
+    assert sorted(problem.actions((-0.5, 2))) == [(-0.5, 0), (0, 0.5), (0.5, 0)]  # B cannot go down
+    assert problem.actions((10, 10)) == [(-0.5, 0), (0, -0.5)]
+
+
+def test_polygon_navigation():
+    from aima.agents import PolygonObstacle
+    square = PolygonObstacle([(1, 1), (3, 1), (3, 3), (1, 3)])
+    problem = PolygonNavigationProblem((0, 2), (4, 2), [square])
+    assert (4, 2) not in problem.actions((0, 2)) and (1, 1) in problem.actions((0, 2))
+    node = astar_search(problem)
+    assert math.isclose(node.path_cost, 2 * math.sqrt(2) + 2)
+    program = PolygonNavigationAgentProgram([square], (4, 2))
+    # from (0, 2) the agent sees the two near vertices; it localises and heads for one
+    action = program([(1, -1), (1, 1)])
+    assert program.state == (0, 2) and action in [(1, -1), (1, 1)]

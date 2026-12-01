@@ -148,3 +148,18 @@ def test_passive_agents_on_one_step_chain():
     due = PassiveDUEAgent({(0, 0): east, (1, 0): None}, mdp)
     run_single_trial(due, mdp)
     assert due.estimate_U()[(0, 0)] == pytest.approx(0.96)
+
+
+def test_td_self_play():
+    from aima.games import TicTacToe
+    game = TicTacToe()
+    state = game.result(game.result(game.result(game.initial, (2, 2)), (1, 1)), (3, 3))
+    # X in the centre and in a corner, O in the opposite corner: no pairs yet
+    assert tic_tac_toe_features(state) == [5.0, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    state = game.result(game.result(game.result(game.initial, (2, 2)), (1, 1)), (3, 2))
+    assert tic_tac_toe_features(state)[6] == 1.0  # a pair of X, with O to move
+    weights = td_self_play(game, tic_tac_toe_features, episodes=20, rng=random.Random(0))
+    assert len(weights) == 8
+    player = linear_evaluation_player(weights, tic_tac_toe_features)
+    assert player(game, state) in game.actions(state)
+    assert linear_evaluation(game, weights, tic_tac_toe_features, game.result(game.initial, (1, 1))) is not None
