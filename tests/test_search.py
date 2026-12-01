@@ -664,8 +664,12 @@ def test_searches_on_already_solved_start():
         assert node.state == 'Arad' and node.solution() == [] and node.path_cost == 0
     assert depth_limited_search(problem, 0).state == 'Arad'
     assert iterative_deepening_astar_search(problem).solution() == []
-    assert EightPuzzle((1, 2, 3, 4, 5, 6, 7, 8, 0)).goal_test(
-        astar_search(EightPuzzle((1, 2, 3, 4, 5, 6, 7, 8, 0))).state)
+    node = astar_search(EightPuzzle((1, 2, 3, 4, 5, 6, 7, 8, 0)))
+    assert node.state == (1, 2, 3, 4, 5, 6, 7, 8, 0) and node.solution() == [] and node.path_cost == 0
+    assert greedy_best_first_graph_search(problem, lambda n: 0).solution() == []
+    assert sma_star_search(problem, 10).solution() == []
+    node = astar_search(GridProblem((0, 0), (0, 0), 3, 3))
+    assert node.solution() == [] and node.path_cost == 0
     assert breadth_first_graph_search(PourProblem((1, 1, 1), {1}, (2, 4, 3))).solution() == []
 
 
@@ -678,6 +682,11 @@ def test_searches_without_solution():
     assert recursive_best_first_search(GraphProblem('A', 'D', Graph(dict(A=dict(B=1)))),
                                        lambda n: 0) is None
     assert bidirectional_search(GraphProblem('A', 'D', unreachable_map)) is None
+    assert greedy_best_first_graph_search(problem, lambda n: 0) is None
+    assert sma_star_search(problem, 10) is None
+    # with jugs of 2 and 4 every level is even, so 3 cannot be measured
+    assert breadth_first_graph_search(PourProblem((0, 0), {3}, (2, 4))) is None
+    assert astar_search(GridProblem((0, 0), (2, 2), 3, 3, obstacles=[(1, 2), (2, 1)])) is None
 
 
 def test_depth_limited_search_limits():
@@ -759,3 +768,98 @@ def test_polygon_navigation():
     # from (0, 2) the agent sees the two near vertices; it localises and heads for one
     action = program([(1, -1), (1, 1)])
     assert program.state == (0, 2) and action in [(1, -1), (1, 1)]
+
+
+def test_simple_problem_solving_agent_on_a_solved_and_an_unsolvable_problem():
+    # SEARCH returns the empty plan, or failure: in both cases there is no action
+    class Agent(SimpleProblemSolvingAgentProgram):
+        def update_state(self, state, percept):
+            return percept
+
+        def formulate_goal(self, state):
+            return 'Bucharest'
+
+        def formulate_problem(self, state, goal):
+            return GraphProblem(state, goal, romania_map if state != 'Moon' else unreachable_map)
+
+        def search(self, problem):
+            node = breadth_first_graph_search(problem)
+            return node.solution() if node else None
+
+    assert Agent()('Bucharest') is None
+    assert Agent()('Moon') is None
+    assert Agent()('Arad') == 'Sibiu'
+
+
+def test_traveling_salesman_with_one_city():
+    tsp = TravelingSalesman({0: (0, 0)}, initial=(0,))
+    node = astar_search(tsp)
+    assert node.state == (0, 0) and node.path_cost == 0 and tsp.value(node.state) == 0
+
+
+def test_local_search_at_a_peak_on_a_plateau_and_without_neighbors():
+    # a plateau: no neighbor is better, so the start state is returned
+    plateau = [[1, 1], [1, 1]]
+    for search in (hill_climbing, stochastic_hill_climbing, first_choice_hill_climbing, local_beam_search):
+        assert search(PeakFindingProblem((0, 0), plateau)) == (0, 0)
+    # a single cell has no neighbor at all
+    for search in (hill_climbing, simulated_annealing, stochastic_hill_climbing, first_choice_hill_climbing,
+                   local_beam_search):
+        assert search(PeakFindingProblem((0, 0), [[5]])) == (0, 0)
+    # the start is already the peak
+    peak = [[0, 0, 0], [0, 5, 0], [0, 0, 0]]
+    for search in (stochastic_hill_climbing, first_choice_hill_climbing, local_beam_search):
+        assert search(PeakFindingProblem((1, 1), peak)) == (1, 1)
+    assert random_restart_hill_climbing(PeakFindingProblem((1, 1), peak), lambda: (1, 1), restarts=3) == (1, 1)
+    # no restart, no state
+    assert random_restart_hill_climbing(PeakFindingProblem((1, 1), peak), lambda: (1, 1), restarts=0) is None
+
+
+def test_peak_finding_problem_on_one_cell_ties_and_an_empty_grid():
+    problem = PeakFindingProblem((0, 0), [[7]])
+    assert problem.actions((0, 0)) == [] and problem.value((0, 0)) == 7
+    # two equal neighbors: hill climbing takes neither, as neither is better than the start
+    assert hill_climbing(PeakFindingProblem((0, 1), [[3, 3, 3]])) == (0, 1)
+    assert hill_climbing(PeakFindingProblem((0, 1), [[4, 3, 4]])) in ((0, 0), (0, 2))
+    with pytest.raises(AssertionError):
+        PeakFindingProblem((0, 0), [])
+
+
+def test_genetic_algorithm_without_generations():
+    # no generation is bred, so the fittest individual of the initial population is returned
+    assert genetic_algorithm([[0, 1, 0], [1, 1, 0], [0, 0, 0]], sum, ngen=0) == [1, 1, 0]
+
+
+def test_online_dfs_agent_at_the_goal_and_without_a_reachable_goal():
+    assert OnlineDFSAgent(OnlineSearchProblem('State_5', 'State_5', one_dim_state_space))('State_5') is None
+    # the goal is not in the space: the agent visits every state, backtracks to the start and stops
+    agent = OnlineDFSAgent(OnlineSearchProblem('State_3', 'State_9', one_dim_state_space))
+    graph, state, seen = one_dim_state_space.graph_dict, 'State_3', {'State_3'}
+    action = agent(state)
+    for _ in range(100):
+        if action is None:
+            break
+        state = graph[state][action]
+        seen.add(state)
+        action = agent(state)
+    assert action is None and state == 'State_3' and seen == set(graph)
+
+
+def test_erratic_vacuum_world_suck_on_a_clean_square():
+    # [Figure 4.9] Suck on a clean square may deposit dirt on it
+    assert vacuum_world.result('State_7', 'Suck') == ['State_7', 'State_3']
+    assert vacuum_world.result('State_8', 'Suck') == ['State_8', 'State_6']
+
+
+def test_one_dimensional_state_space_at_its_ends():
+    # [Figure 4.23] the end states have a single move, back inside
+    assert one_dim_state_space.graph_dict['State_1'] == {'Right': 'State_2'}
+    assert one_dim_state_space.graph_dict['State_6'] == {'Left': 'State_5'}
+    assert LRTAStarAgent(OnlineSearchProblem('State_1', 'State_5', one_dim_state_space))('State_1') == 'Right'
+
+
+def test_root_node():
+    node = Node('A')
+    assert node.path() == [node] and node.solution() == [] and node.path_states() == ['A']
+    assert node.depth == 0 and node.path_cost == 0 and node.parent is None
+
