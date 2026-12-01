@@ -1469,10 +1469,10 @@ class WumpusKB(PropKB):
             for j in range(1, dimrow + 1):
                 self.tell(implies(location(i, j, 0), equiv(percept_breeze(0), breeze(i, j))))
                 self.tell(implies(location(i, j, 0), equiv(percept_stench(0), stench(i, j))))
-                # a square is safe to move into at time 0 iff it has no pit, no
-                # (live) wumpus -- without this the agent cannot even prove [1,1]
+                # a square is safe to move into at time 0 iff it has no pit and no
+                # live wumpus -- without this the agent cannot even prove [1,1]
                 # safe on its first move (the rule was only added for time > 0)
-                self.tell(equiv(ok_to_move(i, j, 0), ~pit(i, j) & ~wumpus(i, j) & wumpus_alive(0)))
+                self.tell(equiv(ok_to_move(i, j, 0), ~pit(i, j) & ~(wumpus(i, j) & wumpus_alive(0))))
                 if i != 1 or j != 1:
                     self.tell(~location(i, j, 0))
 
@@ -1488,8 +1488,9 @@ class WumpusKB(PropKB):
         actions = [move_forward(time), shoot(time), turn_left(time), turn_right(time)]
 
         for a in actions:
-            if action is a:
-                self.tell(action)
+            # the agent names its actions by strings ('Forward', 'Shoot', ...)
+            if action == a or action == a.op:
+                self.tell(a)
             else:
                 self.tell(~a)
 
@@ -1529,8 +1530,11 @@ class WumpusKB(PropKB):
             for j in range(1, self.dimrow + 1):
                 self.tell(implies(location(i, j, time), equiv(percept_breeze(time), breeze(i, j))))
                 self.tell(implies(location(i, j, time), equiv(percept_stench(time), stench(i, j))))
+                # successor-state axiom: the agent is in [i,j] at time iff it was
+                # there at t and did not move forward (or bumped into a wall), or it
+                # moved forward into [i,j] from a neighbouring square
                 s = list()
-                s.append(equiv(location(i, j, time), location(i, j, time) & ~move_forward(time) | percept_bump(time)))
+                s.append(location(i, j, t) & (~move_forward(t) | percept_bump(time)))
                 if i != 1:
                     s.append(location(i - 1, j, t) & facing_east(t) & move_forward(t))
                 if i != self.dimrow:
@@ -1541,10 +1545,10 @@ class WumpusKB(PropKB):
                     s.append(location(i, j + 1, t) & facing_south(t) & move_forward(t))
 
                 # add sentence about location i,j
-                self.tell(new_disjunction(s))
+                self.tell(equiv(location(i, j, time), new_disjunction(s)))
 
                 # add sentence about safety of location i,j
-                self.tell(equiv(ok_to_move(i, j, time), ~pit(i, j) & ~wumpus(i, j) & wumpus_alive(time)))
+                self.tell(equiv(ok_to_move(i, j, time), ~pit(i, j) & ~(wumpus(i, j) & wumpus_alive(time))))
 
         # Rules about current orientation
 
