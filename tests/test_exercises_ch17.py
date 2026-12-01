@@ -403,6 +403,14 @@ def test_ch17_ex17():
     # every kept alpha vector is the best one somewhere on the belief line
     for a in alphas:
         assert np.any(np.isclose((1 - beliefs) * a[0] + beliefs * a[1], envelope))
+    # with Stay ('0') and Go ('1') only, the utility is within epsilon of the exact
+    # U(0) = 6.5897 and U(0.5) = 6.4826 of the community answer, and U(1) - U(0) = 1
+    two = POMDP(('0', '1'), t_prob[:2], [sensor] * 2, [[0, 1], [0, 1]], ('0', '1'), gamma=0.9)
+    utility = pomdp_value_iteration(two, epsilon=1)
+    alphas = [np.asarray(v) for plans in utility.values() for v in plans]
+    envelope = np.array([max((1 - b) * a[0] + b * a[1] for a in alphas) for b in beliefs])
+    assert 0 < 6.5897 - envelope[0] < 1 and 0 < 6.4826 - envelope[50] < 1
+    assert math.isclose(envelope[100] - envelope[0], 1, abs_tol=1e-6)
 
 
 def test_ch17_ex18():
