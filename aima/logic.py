@@ -741,7 +741,13 @@ def dpll_satisfiable(s, branching_heuristic=no_branching_heuristic):
 
     >>> dpll_satisfiable(A |'<=>'| B) == {A: True, B: True}
     True
+
+    The empty set of clauses (the sentence True, e.g., the empty conjunction that
+    associate('&', []) returns) is satisfied by the empty model, while False has
+    no model.
     """
+    if s is True or s is False:
+        return {} if s else False
     return dpll(conjuncts(to_cnf(s)), prop_symbols(s), {}, branching_heuristic)
 
 
@@ -921,7 +927,12 @@ def cdcl_satisfiable(s, vsids_decay=0.95, restart_strategy=no_restart):
     """
     >>> cdcl_satisfiable(A |'<=>'| B) == {A: True, B: True}
     True
+
+    As for dpll_satisfiable, the sentence True (no clauses) has the empty model
+    and False has none.
     """
+    if s is True or s is False:
+        return {} if s else False
     clauses = TwoWLClauseDatabase(simplify_clauses(conjuncts(to_cnf(s))))
     symbols = prop_symbols(s)
     scores = Counter()
@@ -2793,14 +2804,15 @@ def fol_to_cnf(s):
 def subsumes(c, d):
     """[Section 9.5.6] Whether clause c subsumes clause d, i.e., some substitution
     for the variables of c maps every literal of c onto a literal of d (d is then
-    more specific than c and can be dropped)."""
-    d_lits = disjuncts(d)
+    more specific than c and can be dropped). The empty clause, False, has no
+    literal to map, so it subsumes every clause, and is subsumed only by itself."""
+    d_lits = [] if d is False else disjuncts(d)
 
     def cover(lits, theta):
         return not lits or any(t is not None and cover(lits[1:], t)
                                for t in (match(lits[0], lit, theta) for lit in d_lits))
 
-    return cover(disjuncts(c), {})
+    return cover([] if c is False else disjuncts(c), {})
 
 
 def fol_resolution(clauses, query, equality=False, max_clauses=5000, subsumption=False):
