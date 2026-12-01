@@ -8,7 +8,8 @@ from scipy.optimize import linprog
 
 from aima.learning import (SVC, BackPropagationLearner, DataSet, DecisionFork, DecisionLeaf,
                            DecisionListLearner, DecisionTreeLearner, NeuralNetLearner, PluralityLearner,
-                           cross_validation, information_content, leave_one_out, network, restaurant)
+                           cross_validation, information_content, leave_one_out, network, restaurant,
+                           waiting_decision_tree)
 from aima.utils import sigmoid
 
 
@@ -42,7 +43,7 @@ def test_ch18_ex8():
     assert [round(g, 3) for g in gains] == [0.171, 0.420, 0.020]
     below = [e for e in examples if e[1] == 1]
     assert [round(gain(below, a), 3) for a in (0, 2)] == [0.918, 0.252]
-    assert repr(tree) == "DecisionFork(1, 'A2', {0: 0, 1: DecisionFork(0, 'A1', {0: 0, 1: 1})})"
+    assert repr(tree) == "DecisionFork(1, 'A2', {0: 0, 1: DecisionFork(0, 'A1', {1: 1, 0: 0})})"
 
 
 def minimal_leaves(examples, attrs, target=-1):
@@ -63,6 +64,15 @@ def test_ch18_ex9():
                                        attr_names=['A1', 'A2', 'A3', 'A4', 'y']))
     assert all(tree(e) == e[-1] for e in examples)
     assert leaves(tree, examples) > minimal_leaves(examples, [0, 1, 2, 3])
+    # as in the community answer: y = A1 xor A2, with A3 agreeing with y on 6 of the 8 examples
+    examples = [[0, 1, 1, 1], [0, 1, 1, 1], [1, 0, 1, 1], [1, 0, 0, 1],
+                [0, 0, 0, 0], [0, 0, 0, 0], [1, 1, 0, 0], [1, 1, 1, 0]]
+    assert [round(gain(examples, a), 4) for a in range(3)] == [0, 0, 0.1887]
+    tree = DecisionTreeLearner(DataSet(examples=[list(e) for e in examples], attr_names=['A1', 'A2', 'A3', 'y']))
+    assert tree.attr == 2 and all(tree.branches[v].attr == 0 for v in (0, 1))
+    assert all(tree(e) == e[-1] for e in examples)
+    assert (leaves(tree, examples), depth(tree)) == (6, 3)
+    assert minimal_leaves(examples, [0, 1, 2]) == 4  # test A1, then A2
 
 
 def test_ch18_ex10():
@@ -72,6 +82,26 @@ def test_ch18_ex10():
     assert all(tree(e) == e[-1] for e in examples)
     assert depth(tree) == 3 and leaves(tree, examples) == 8
 
+    def forks(t):
+        return [] if isinstance(t, DecisionLeaf) else [t] + [f for s in t.branches.values() for f in forks(s)]
+
+    # as in the community answer: 7 tests in the tree, 5 once the equal subtrees are merged into a graph
+    assert len(forks(tree)) == 7 and len({repr(f) for f in forks(tree)}) == 5
+
+
+def chi2_deviation(exs, attr, target=-1):
+    """The total deviation Delta of a split from the class proportions of its parent."""
+    classes = sorted({e[target] for e in exs})
+    total = {c: sum(e[target] == c for e in exs) for c in classes}
+    d = 0.0
+    for v in {e[attr] for e in exs}:
+        part = [e for e in exs if e[attr] == v]
+        for c in classes:
+            expected = total[c] * len(part) / len(exs)
+            if expected:
+                d += (sum(e[target] == c for e in part) - expected) ** 2 / expected
+    return d
+
 
 def chi2_tree(examples, attrs, top_down, critical=3.841, target=-1):
     """Decision tree learning with chi-squared pruning, either refusing a split whose
@@ -80,15 +110,7 @@ def chi2_tree(examples, attrs, top_down, critical=3.841, target=-1):
     classes = sorted({e[target] for e in examples})
 
     def deviation(exs, attr):
-        total = {c: sum(e[target] == c for e in exs) for c in classes}
-        d = 0.0
-        for v in {e[attr] for e in exs}:
-            part = [e for e in exs if e[attr] == v]
-            for c in classes:
-                expected = total[c] * len(part) / len(exs)
-                if expected:
-                    d += (sum(e[target] == c for e in part) - expected) ** 2 / expected
-        return d
+        return chi2_deviation(exs, attr, target)
 
     def majority(exs):
         return DecisionLeaf(max(classes, key=lambda c: sum(e[target] == c for e in exs)))
@@ -117,6 +139,9 @@ def test_ch18_ex11():
     assert isinstance(chi2_tree(examples, [0, 1], top_down=True), DecisionLeaf)
     bottom_up = chi2_tree(examples, [0, 1], top_down=False)
     assert depth(bottom_up) == 2 and all(bottom_up(e) == e[-1] for e in examples)
+    # as in the community answer: Delta = 0 at the root, Delta = 20 at each node below it
+    assert chi2_deviation(examples, 0) == chi2_deviation(examples, 1) == 0
+    assert all(chi2_deviation([e for e in examples if e[0] == a], 1) == 20 for a in (0, 1))
 
 
 def classify_with_missing(tree, example, examples):
@@ -151,6 +176,32 @@ def test_ch18_ex12():
             damaged[i] = None
         weights = classify_with_missing(tree, damaged, examples)
         assert math.isclose(sum(weights.values()), 1)
+    # as in the community answer: X1 with Patrons missing is Yes with weight 4/12 (the Some branch)
+    x1 = list(examples[0])
+    x1[4] = None
+    weights = classify_with_missing(tree, x1, examples)
+    assert math.isclose(weights['Yes'], 1 / 3) and math.isclose(weights['No'], 2 / 3)
+    # as in the community answer: the gain of Patrons with the value of X1 missing
+    damaged = [list(e) for e in examples]
+    damaged[0][4] = None
+    assert math.isclose(gain(examples, 4), 0.5409, abs_tol=1e-4)
+    assert math.isclose(weighted_gain(damaged, 4), 0.3989, abs_tol=1e-4)
+
+
+def weighted_gain(examples, attr, target=-1):
+    """Information gain where an example missing the value of attr counts in every
+    branch, weighted by the frequency of that value among the examples that have it."""
+    known = [e for e in examples if e[attr] is not None]
+    values = sorted({e[attr] for e in known})
+    classes = sorted({e[target] for e in examples})
+    parts = {v: dict.fromkeys(classes, 0.0) for v in values}
+    for e in examples:
+        for v in values:
+            parts[v][e[target]] += (e[attr] == v) if e[attr] is not None else \
+                sum(k[attr] == v for k in known) / len(known)
+    before = information_content([sum(e[target] == c for e in examples) for c in classes])
+    return before - sum(sum(p.values()) / len(examples) * information_content(list(p.values()))
+                        for p in parts.values())
 
 
 def id3(examples, attrs, criterion, target=-1):
@@ -174,6 +225,12 @@ def test_ch18_ex13():
     attrs = [0] + [i + 1 for i in restaurant.inputs]
     assert id3(examples, attrs, gain).attr == 0
     assert id3(examples, attrs, gain_ratio).attr != 0
+    # as in the community answer: the ID has gain 1 but ratio 1/log2(12); Patrons wins on the ratio,
+    # and the ID comes back below it, in the Full branch
+    assert math.isclose(gain_ratio(examples, 0), 1 / math.log2(12))
+    assert math.isclose(gain_ratio(examples, 5), 0.3707, abs_tol=1e-4)
+    tree = id3(examples, attrs, gain_ratio)
+    assert tree.attr == 5 and tree.branches['Full'].attr == 0
 
 
 def test_ch18_ex14():
@@ -183,6 +240,8 @@ def test_ch18_ex14():
     train_error, validation_error = leave_one_out(PluralityLearner, dataset)
     # leaving out one example makes the other class the majority every time
     assert validation_error == 1.0
+    # as in the community answer: on each training set of 199 examples the majority is right 100 times
+    assert math.isclose(train_error, 99 / 199)
 
 
 def test_ch18_ex16():
@@ -191,6 +250,32 @@ def test_ch18_ex16():
                 [1, 1, 0, 1, 1], [0, 1, 0, 1, 0], [0, 0, 1, 1, 1], [0, 0, 1, 0, 0]]
     predict = DecisionListLearner(DataSet(examples=examples, attr_names=['A1', 'A2', 'A3', 'A4', 'y']))
     assert all(predict(e) == e[-1] for e in examples)
+    # as in the community answer: the list built with the tie-breaking rules of the exercise
+    # (DecisionListLearner takes the first consistent test, not the one covering the most examples)
+    assert exercise_decision_list(examples) == [(((0, 1),), 1), (((2, 1), (3, 0)), 0), (((1, 0),), 1),
+                                                (((3, 0),), 1), (((0, 0),), 0)]
+
+
+def exercise_decision_list(examples, target=-1):
+    """Smallest consistent test first; among those, the one covering most examples;
+    then the lower attribute indices (and values)."""
+    attrs = range(len(examples[0]) - 1)
+    rules, rest = [], list(examples)
+    while rest:
+        for size in range(1, len(attrs) + 1):
+            candidates = []
+            for test_attrs in itertools.combinations(attrs, size):
+                for test_values in itertools.product((0, 1), repeat=size):
+                    test = tuple(zip(test_attrs, test_values))
+                    matched = [e for e in rest if all(e[a] == v for a, v in test)]
+                    if matched and len({e[target] for e in matched}) == 1:
+                        candidates.append((-len(matched), test_attrs, test_values, test, matched))
+            if candidates:
+                *_, test, matched = min(candidates, key=lambda c: c[:3])
+                break
+        rules.append((test, matched[0][target]))
+        rest = [e for e in rest if e not in matched]
+    return rules
 
 
 def perceptron(X, y, epochs=1000, w=None, rate=1.0, strict=False):
@@ -218,11 +303,15 @@ def test_ch18_ex21():
     circle = ((x1 - 1) ** 2 + (x2 + 0.5) ** 2 < 2.25)[keep]
     X = np.column_stack([np.ones(keep.sum()), x1[keep], x2[keep], x1[keep] ** 2, x2[keep] ** 2])
     assert perceptron(X, circle, epochs=5000)[1][-1] == 1
+    # as in the community answer: a = 1, b = -0.5, r = 1.5 give w = (a^2 + b^2 - r^2, -2a, -2b, 1, 1)
+    assert np.all((X @ np.array([-1, -2, 1, 1, 1]) < 0) == circle)
     keep = np.abs(0.5 * (x1 - 0.5) ** 2 + 2 * (x2 - 0.2) ** 2 + 0.8 * x1 * x2 - 2) > 0.3
     ellipse = (0.5 * (x1 - 0.5) ** 2 + 2 * (x2 - 0.2) ** 2 + 0.8 * x1 * x2 < 2)[keep]
     X = np.column_stack([np.ones(keep.sum()), x1[keep], x2[keep], x1[keep] ** 2, x2[keep] ** 2,
                          x1[keep] * x2[keep]])
     assert perceptron(X, ellipse, epochs=5000)[1][-1] == 1
+    # as in the community answer: the expanded ellipse, with the x1 x2 weight 0.8
+    assert np.all((X @ np.array([-1.795, -0.5, -0.8, 0.5, 2, 0.8]) < 0) == ellipse)
 
 
 def test_ch18_ex22():
@@ -235,11 +324,14 @@ def test_ch18_ex22():
     margin = 1 / np.linalg.norm(svm.w)
     distances = np.abs(features @ svm.w + svm.b) / np.linalg.norm(svm.w)
     assert math.isclose(margin, distances[svm.sv_idx].min(), rel_tol=1e-3) and math.isclose(margin, 1, rel_tol=1e-3)
+    # as in the community answer: the separator is x1 x2 = 0, all four points are support vectors
+    assert np.allclose(svm.w, [0, -1], atol=1e-3) and abs(svm.b) < 1e-3 and len(svm.sv_idx) == 4
 
 
 def test_ch18_ex23():
     # 18-Learning-From-Examples/ex_23
     rng = np.random.default_rng(23)
+    table = {}
     for K in (5, 10, 20):
         for eps in (0.1, 0.2, 0.4):
             exact = sum(math.comb(K, k) * eps ** k * (1 - eps) ** (K - k) for k in range(K + 1) if 2 * k > K)
@@ -250,6 +342,11 @@ def test_ch18_ex23():
             simulated = np.mean((2 * counts > K) | ((2 * counts == K) & (rng.random(40000) < 0.5)))
             assert abs(simulated - exact) < 0.01
             assert exact < eps
+            table[K, eps] = round(exact, 6)
+    # as in the community answer (for even K a tie is broken by a fair coin)
+    assert table == {(5, 0.1): 0.00856, (5, 0.2): 0.05792, (5, 0.4): 0.31744,
+                     (10, 0.1): 0.000891, (10, 0.2): 0.019581, (10, 0.4): 0.266568,
+                     (20, 0.1): 4e-06, (20, 0.2): 0.001579, (20, 0.4): 0.186092}
 
 
 def forward(net, inputs):
@@ -273,6 +370,8 @@ def test_ch18_ex24():
     net[2][0].weights = [1, -2, -0.5]  # OR and not AND
     for a, b in itertools.product((0, 1), repeat=2):
         assert forward(net, [a, b, 1]) == [float(a ^ b)]
+        # as in the community answer: the hidden units compute OR and AND
+        assert [node.value for node in net[1][:2]] == [float(a | b), float(a & b)]
     random.seed(24)
     xor = DataSet(examples=[[a, b, 1, a ^ b] for a, b in itertools.product((0, 1), repeat=2)],
                   attr_names=['a', 'b', 'bias', 'y'])
@@ -286,6 +385,9 @@ def test_ch18_ex25():
     y = [sum(bits) % 2 for bits in itertools.product((0, 1), repeat=4)]
     w, history = perceptron(X, y, epochs=500, w=[0.1] * 5)
     assert len(history) == 500 and max(history) < 1
+    # as in the community answer: from the second epoch on, 12 of the 16 examples change the weights,
+    # which come back to the same vector at the end of every epoch, right on half of the examples
+    assert np.allclose(w, [0.1, -0.9, 0.1, 0.1, 0.1]) and set(history) == {0.5}
 
 
 EX27 = """1 1 1 1 1 1 1 0 0 0 0 0 0 0
@@ -325,7 +427,7 @@ def test_ch18_ex27():
     # the tree of the answer (under I1 = 0, I3 and I5 tie, and the learner breaks ties at random),
     # and the information gains at the root
     assert tree.attr == 0 and tree.branches[0].attr in (2, 4)
-    assert repr(tree.branches[1]) == "DecisionFork(2, 'I3', {0: DecisionFork(5, 'I6', {0: 0, 1: 1}), 1: 1})"
+    assert repr(tree.branches[1]) == "DecisionFork(2, 'I3', {1: 1, 0: DecisionFork(5, 'I6', {0: 0, 1: 1})})"
     assert [round(gain(examples, a), 3) for a in range(6)] == [0.408, 0.015, 0.061, 0.015, 0.015, 0.015]
 
 
@@ -344,6 +446,11 @@ def test_ch18_ex29():
     for _ in range(5):
         x = rng.normal(size=3)
         assert np.allclose(forward(net, list(x)), collapsed @ x)
+    # as in the community answer: n = 10 inputs and outputs, h = 2 hidden units
+    net = network(10, [2], 10, activation=lambda x: x)
+    assert sum(len(node.weights) for layer in net for node in layer) == 40
+    W1, W2 = rng.normal(size=(2, 10)), rng.normal(size=(10, 2))
+    assert (W2 @ W1).size == 100 and np.linalg.matrix_rank(W2 @ W1) == 2
 
 
 def test_ch18_ex30():
@@ -359,6 +466,11 @@ def test_ch18_ex30():
     for _ in range(5):
         x = rng.normal(size=3)
         assert np.allclose(forward(net, list(x)), s(W2 @ s(W1 @ x)))
+    # as in the community answer
+    net = network(2, [2], 1)
+    net[1][0].weights, net[1][1].weights, net[2][0].weights = [1, 1], [1, -1], [1, -1]
+    assert math.isclose(forward(net, [1, 1])[0], 0.5941, abs_tol=1e-4)
+    assert forward(net, [1, 0]) == [0.5]
 
 
 def test_ch18_ex31():
@@ -369,6 +481,10 @@ def test_ch18_ex31():
     net = BackPropagationLearner(dataset, network(1, [], 2), learning_rate=0.05, epochs=60)
     outputs = forward(net, [1])
     assert abs(outputs[1] - 0.8) < 0.05  # the mean of the targets minimises the squared error
+    # as in the community answer: E(o) = 80 (1 - o)^2 + 20 o^2 has its minimum at o = 0.8
+    grid = np.linspace(0, 1, 1001)
+    assert math.isclose(grid[np.argmin(80 * (1 - grid) ** 2 + 20 * grid ** 2)], 0.8)
+    assert abs(outputs[0] - 0.2) < 0.05
 
 
 def test_ch18_ex32():
@@ -385,6 +501,27 @@ def test_ch18_ex32():
     best = min(errors, key=errors.get)
     assert all(errors[best] <= e for e in errors.values())
     assert all(0 <= e <= 1 for e in errors.values())
+    # as in the community answer: 100 examples labelled by the tree of Figure 18.2 (values in sorted
+    # order, since DataSet.values comes from a set), one input per attribute value, 5-fold
+    vals = [sorted({e[i] for e in restaurant.examples}) for i in range(len(restaurant.attr_names))]
+    random.seed(32)
+    raw = []
+    for _ in range(100):
+        e = [random.choice(v) for v in vals[:-1]] + [None]
+        e[-1] = waiting_decision_tree(e)
+        raw.append(e)
+    examples = [[int(v == u) for i, v in enumerate(e[:-1]) for u in vals[i]] + [vals[-1].index(e[-1])]
+                for e in raw]
+    dataset = DataSet(examples=examples, attr_names=['x%d' % i for i in range(26)] + ['Wait'], target='Wait')
+    random.seed(33)
+
+    def learner(data, size):
+        return NeuralNetLearner(data, [size], learning_rate=0.15, epochs=30)
+
+    errors = {size: cross_validation(learner, dataset, size, k=5)[1] for size in (1, 2, 3, 4)}
+    assert sum(e[-1] for e in examples) == 48
+    assert np.allclose([errors[s] for s in (1, 2, 3, 4)], [0.56, 0.11, 0.08, 0.12])
+    assert min(errors, key=errors.get) == 3
 
 
 def test_ch18_ex33():

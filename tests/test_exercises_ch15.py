@@ -132,6 +132,8 @@ def test_ch15_ex4():
     prior, observations = [1, 0, 0, 0, 0], [0, 0]
     flawed = [int(s.argmax()) for s in smoothing(A, B, prior, observations)]
     assert flawed == [2, 1]  # B then A
+    smoothed = smoothing(A, B, prior, observations)  # as in the community answer
+    assert np.allclose(smoothed[0], [0, 0.4, 0.6, 0, 0]) and np.allclose(smoothed[1], [0, 0.4, 0, 0.3, 0.3])
     assert path_probability(A, B, prior, observations, flawed) == 0
     best = viterbi_path(A, B, prior, observations)
     assert best == [1, 1] and math.isclose(path_probability(A, B, prior, observations, best), 0.4)
@@ -149,6 +151,14 @@ def test_ch15_ex5():
         net = dbn.unroll(len(evidence))
         likelihood = enumerate_all(net.variables, {'Umbrella_%d' % t: e for t, e in enumerate(evidence, 1)}, net)
         assert math.isclose(f.sum(), likelihood)
+    # as in the community answer: L(u1) = 0.55, L(u1, u2) = 0.3515
+    likelihoods = []
+    for evidence in ([T], [T, T]):
+        f = np.array([0.5, 0.5])
+        for e in evidence:
+            f = B[:, int(e)] * (f @ A)
+        likelihoods.append(f.sum())
+    assert np.allclose(likelihoods, [0.55, 0.3515])
 
 
 # A small maze: '#' walls, robots on '.' cells; the sensor reports the four wall bits.
@@ -187,6 +197,10 @@ def test_ch15_ex6():
         _, A, B, _ = maze_hmm(epsilon)
         noisy = filtering(A, B, prior, observations)[-1]
         assert noisy.argmax() == exact.argmax()
+    # as in the community answer: P((2, 3) | e) for epsilon = 0.2, 0.1, 0.01, 0.001
+    noisy = [filtering(*maze_hmm(epsilon)[1:3], prior, observations)[-1][cells.index((2, 3))]
+             for epsilon in (0.2, 0.1, 0.01, 0.001)]
+    assert np.allclose(noisy, [0.7207, 0.8569, 0.9851, 0.9985], atol=1e-4)
 
 
 # A maze for exercises 7-9, of the kind of Figure 15.7.
@@ -240,6 +254,11 @@ def excess_localisation_error(bias, seeds, epsilon=0.2, steps=30):
 def test_ch15_ex7(seeds=range(150)):
     # 15-Probabilistic-Reasoning-Over-Time/ex_7
     assert excess_localisation_error(0.9, seeds) > excess_localisation_error(0.0, seeds)
+    # as in the community answer: the excess error for biases 0, 0.5, 0.9 and epsilon 0.2, 0.05
+    assert np.allclose([excess_localisation_error(b, seeds) for b in (0.0, 0.5, 0.9)],
+                       [1.3227, 1.2307, 2.0118], atol=1e-3)
+    assert np.allclose([excess_localisation_error(b, seeds, epsilon=0.05) for b in (0.0, 0.5, 0.9)],
+                       [0.3184, 0.3260, 0.3420], atol=1e-3)
 
 
 def test_ch15_ex8(seeds=range(20)):
@@ -251,6 +270,13 @@ def test_ch15_ex8(seeds=range(20)):
         with_heading.append(path_error(viterbi(bump, evidence)[0], true))
         without.append(path_error(viterbi(random_walk, evidence)[0], true))
     assert np.mean(with_heading) < 0.5 * np.mean(without)
+    # as in the community answer
+    assert math.isclose(np.mean(with_heading), 0.03) and math.isclose(np.mean(without), 2.0367, abs_tol=1e-3)
+    own = []  # a random-walk robot tracked with its own model
+    for seed in seeds:
+        true, evidence = hmm_sample(random_walk, 30, random.Random(seed))
+        own.append(path_error(viterbi(random_walk, evidence)[0], true))
+    assert math.isclose(np.mean(own), 0.67)
 
 
 def test_ch15_ex9(seeds=range(20)):
@@ -272,8 +298,11 @@ def test_ch15_ex9(seeds=range(20)):
             known.append(path_error(viterbi(robot, evidence)[0], true))
             guessed.append(path_error(viterbi(policies[best], evidence)[0], true))
         assert identified >= 0.8 * len(seeds)
+        assert identified == [19, 20, 20][k]  # as in the community answer
     # tracking with the policy the observer picks costs little more than knowing it
     assert np.mean(guessed) <= np.mean(known) + 0.5
+    # as in the community answer
+    assert math.isclose(np.mean(known), 0.3075) and math.isclose(np.mean(guessed), 0.3192, abs_tol=1e-4)
 
 
 def grid_heading_hmm(n, m, keep):
@@ -342,6 +371,7 @@ def test_ch15_ex11():
     # 15-Probabilistic-Reasoning-Over-Time/ex_11
     error, guess = mean_tracking(6, 6, 0.7, 40)
     assert error <= 2.5 and error < 0.75 * guess
+    assert math.isclose(error, 1.8) and math.isclose(guess, 3.2457, abs_tol=1e-4)  # as in the community answer
 
 
 def test_ch15_ex14():
@@ -393,11 +423,18 @@ def check_sleep(prior, stay, change):
 def test_ch15_ex15():
     # 15-Probabilistic-Reasoning-Over-Time/ex_15
     check_sleep(0.7, 0.8, 0.3)
+    # as in the community answer: symbols (red, class) = TT, TF, FT, FF
+    _, A, B, _ = sleep_models(0.7, 0.8, 0.3)
+    assert np.allclose(A, [[0.8, 0.2], [0.3, 0.7]])
+    assert np.allclose(B, [[0.02, 0.18, 0.08, 0.72], [0.21, 0.49, 0.09, 0.21]])
 
 
 def test_ch15_ex16():
     # 15-Probabilistic-Reasoning-Over-Time/ex_16
     check_sleep(0.6, 0.8, 0.2)
+    _, A, B, _ = sleep_models(0.6, 0.8, 0.2)  # as in the community answer
+    assert np.allclose(A, [[0.8, 0.2], [0.2, 0.8]])
+    assert np.allclose(B, [[0.02, 0.18, 0.08, 0.72], [0.21, 0.49, 0.09, 0.21]])
 
 
 def test_ch15_ex17():
@@ -416,6 +453,9 @@ def test_ch15_ex17():
     smoothed = smoothing(A, B, [0.7, 0.3], observations)
     for t in range(1, 4):
         assert math.isclose(enumeration_ask('Sleep_%d' % t, e, net)[T], smoothed[t - 1][0])
+    # as in the community answer
+    assert np.allclose([f[0] for f in expected_filtered], [0.8643, 0.5010, 0.1045], atol=1e-4)
+    assert np.allclose([s[0] for s in smoothed], [0.7277, 0.2757, 0.1045], atol=1e-4)
 
 
 def test_ch15_ex18():
@@ -457,3 +497,5 @@ def test_ch15_ex20():
     p2, size2 = eliminate('Rain_3', e, net, backward_order)
     assert math.isclose(p1[T], p2[T]) and math.isclose(p1[T], enumeration_ask('Rain_3', e, net)[T])
     assert size1 == size2
+    # as in the community answer: P(r3 | u1, u2, u3) = 0.8945, factors of at most 2 variables
+    assert math.isclose(p1[T], 0.8945, abs_tol=1e-4) and size1 == 2

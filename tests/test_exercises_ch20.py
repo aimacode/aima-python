@@ -36,6 +36,18 @@ def test_ch20_ex1():
         posterior, predict_lime = bayesian_learning(candies(h, 100, rng))[-1]
         assert posterior[h] > 0.99 and math.isclose(sum(posterior[k] for k in range(5)), 1)
         assert abs(predict_lime - LIME[h]) < 0.01
+    # as in the community answer: the all-cherry data of h1 give deterministic curves
+    history = bayesian_learning(['cherry'] * 20)
+    table = {1: ([0.2, 0.3, 0.4, 0.1, 0.0], 0.35),
+             2: ([0.3077, 0.3462, 0.3077, 0.0385, 0.0], 0.2692),
+             3: ([0.4211, 0.3553, 0.2105, 0.0132, 0.0], 0.2039),
+             5: ([0.6244, 0.2963, 0.0780, 0.0012, 0.0], 0.1140),
+             10: ([0.8956, 0.1009, 0.0035, 0.0, 0.0], 0.0270),
+             20: ([0.9937, 0.0063, 0.0, 0.0, 0.0], 0.0016)}
+    for n, (expected, lime) in table.items():
+        posterior, predict_lime = history[n - 1]
+        assert all(abs(posterior[k] - expected[k]) < 1e-4 for k in range(5)) and abs(predict_lime - lime) < 1e-4
+        assert math.isclose(posterior[0], 0.1 / (0.1 + 0.2 * 0.75 ** n + 0.4 * 0.5 ** n + 0.2 * 0.25 ** n))
 
 
 def test_ch20_ex2():
@@ -49,6 +61,13 @@ def test_ch20_ex2():
         h_ml = max(range(5), key=lambda k: likelihood[k])
         assert h_map == h_ml == h
         assert abs(LIME[h_map] - bayes) < 0.01 and LIME[h_ml] == LIME[h_map]
+    # as in the community answer: on the all-cherry data h_ML = h1 from the first candy, while
+    # h_MAP is h3, h2 and then h1, predicting lime with probability 0.5, 0.25, 0, 0
+    data = ['cherry'] * 4
+    h_map = [max(range(5), key=lambda k: posterior[k]) for posterior, _ in bayesian_learning(data)]
+    h_ml = [max(range(5), key=lambda k: (1 - LIME[k]) ** n) for n in range(1, 5)]  # likelihood of n cherries
+    assert h_map == [2, 1, 0, 0] and [LIME[h] for h in h_map] == [0.5, 0.25, 0.0, 0.0]
+    assert h_ml == [0, 0, 0, 0]
 
 
 def test_ch20_ex5():
@@ -61,6 +80,21 @@ def test_ch20_ex5():
     plain = accuracy(NaiveBayesLearner(restaurant, continuous=False))
     boosted = accuracy(ada_boost(restaurant, WeightedLearner(lambda d: NaiveBayesLearner(d, continuous=False)), 5))
     assert 0 <= boosted <= 1 and boosted >= plain
+    # as in the community answer: plain naive Bayes gets 10 of 12 (it misses x4 and x12) and,
+    # with the maximum-likelihood estimates, 7 of 12 in leave-one-out; with K = 10 boosting fits
+    # all 12 training examples
+    learner = NaiveBayesLearner(restaurant, continuous=False)
+    assert [i + 1 for i, e in enumerate(restaurant.examples) if learner(e) != e[restaurant.target]] == [4, 12]
+    assert math.isclose(plain, 10 / 12)
+    held_out = 0
+    for i, e in enumerate(restaurant.examples):
+        rest = DataSet(examples=restaurant.examples[:i] + restaurant.examples[i + 1:],
+                       attr_names=restaurant.attr_names, target=restaurant.target, values=restaurant.values)
+        held_out += NaiveBayesLearner(rest, continuous=False)(e) == e[restaurant.target]
+    assert held_out == 7
+    random.seed(5)
+    weighted = WeightedLearner(lambda d: NaiveBayesLearner(d, continuous=False))
+    assert accuracy(ada_boost(restaurant, weighted, 10)) == 1
 
 
 def test_ch20_ex6():
@@ -100,6 +134,14 @@ def test_ch20_ex10():
         assert math.isclose(scores[1] / (scores[0] + scores[1]), 0.5)
         assert predict(e) in (0, 1)
     assert math.isclose(sum(e[2] for e in examples) / len(examples), 0.5)  # the ML estimate p / (p + n)
+    # as in the community answer: pi = alpha_i = beta_i = 1/2 (maximum likelihood counts), the
+    # posterior is 1/2 on every example and the learner breaks the tie with the first class, 0
+    positives = [e for e in examples if e[2]]
+    negatives = [e for e in examples if not e[2]]
+    for i in (0, 1):
+        assert sum(e[i] for e in positives) / len(positives) == 0.5  # alpha_i = p_i+ / p
+        assert sum(e[i] for e in negatives) / len(negatives) == 0.5  # beta_i = p_i- / n
+    assert [predict(e) for e in examples] == [0, 0, 0, 0]
 
 
 CANDY_COUNTS = {(1, 1, 1): 273, (1, 1, 0): 93, (1, 0, 1): 104, (1, 0, 0): 90,
@@ -129,15 +171,33 @@ def test_ch20_ex11():
     result = naive_bayes_em(X, 2, max_iterations=20, probabilities=np.full((2, 3), 0.5))
     assert np.allclose(result['probabilities'][0], result['probabilities'][1])
     assert np.allclose(result['probabilities'][0], np.mean(X, axis=0))
-    # c. the bags stay identical and the prior stays where it started
+    # as in the community answer
+    # c. the bags stay identical, the prior stays where it started, log likelihood -2063.16
     result = naive_bayes_em(X, 2, max_iterations=20, weights=[0.6, 0.4], probabilities=np.full((2, 3), 0.3))
     assert np.allclose(result['weights'], [0.6, 0.4])
     assert np.allclose(result['probabilities'], [[0.56, 0.545, 0.55]] * 2)
+    assert abs(log_likelihood(X, result) - -2063.16) < 0.01
     # b. the first iteration from the starting point of Equation (20.10), as in the chapter
-    result = naive_bayes_em(X, 2, epsilon=0, max_iterations=1, weights=[0.6, 0.4],
-                            probabilities=[[0.6] * 3, [0.4] * 3])
+    start = {'weights': [0.6, 0.4], 'probabilities': [[0.6] * 3, [0.4] * 3]}
+    result = naive_bayes_em(X, 2, epsilon=0, max_iterations=1, **start)
     assert abs(result['weights'][0] - 0.6124) < 1e-4
     assert np.allclose(result['probabilities'], [[0.6684, 0.6483, 0.6558], [0.3887, 0.3817, 0.3827]], atol=1e-4)
+    responsibilities = sorted({round(r, 4) for r in result['responsibilities'][:, 0]})
+    assert responsibilities == [0.3077, 0.5, 0.6923, 0.8351]
+    result = naive_bayes_em(X, 2, epsilon=0, max_iterations=1000, **start)
+    assert abs(log_likelihood(X, result) - -1979.36) < 0.01
+    # a. with flavor and wrapper only, different starts reach different parameters with the
+    # log likelihood of the empirical distribution, -1344.5451
+    X2 = np.array(X)[:, :2]
+    counts = [sum(1 for x in X2 if tuple(x) == c) for c in itertools.product((0, 1), repeat=2)]
+    empirical = sum(n * math.log(n / len(X2)) for n in counts)
+    assert abs(empirical - -1344.5451) < 1e-4
+    results = []
+    for seed in (1, 3):
+        np.random.seed(seed)
+        results.append(naive_bayes_em(X2, 2, epsilon=1e-12, max_iterations=5000))
+        assert abs(log_likelihood(X2, results[-1]) - empirical) < 1e-6
+    assert np.abs(results[0]['probabilities'] - results[1]['probabilities']).max() > 0.01
 
 
 def test_ch20_ex3():
