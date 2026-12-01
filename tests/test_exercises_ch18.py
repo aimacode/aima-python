@@ -378,3 +378,24 @@ def test_ch18_ex33():
     square = [[1, 0, 0], [1, 0, 1], [1, 1, 0], [1, 1, 1]]
     xor = [0, 1, 1, 0]
     assert max(perceptron(square, xor, epochs=500)[1]) < 1 and not linearly_separable(square, xor)
+
+
+def test_ch18_ex15():
+    # 18-Learning-From-Examples/ex_15
+    def examples_to_contradiction(n):
+        """Smallest m with P(contradiction among m random examples) >= 1/2, tracking the
+        distribution of the number of distinct inputs seen without contradiction."""
+        size, dist, m = 2 ** n, {0: 1.0}, 0
+        while 1 - sum(dist.values()) < 0.5:
+            new = {}
+            for k, p in dist.items():
+                new[k + 1] = new.get(k + 1, 0) + p * (size - k) / size
+                new[k] = new.get(k, 0) + p * k / size / 2
+            dist, m = new, m + 1
+        return m
+
+    table = {4: (8, 6.7), 6: (14, 13.3), 8: (28, 26.6), 10: (54, 53.3),
+             12: (108, 106.6), 16: (427, 426.3), 20: (1706, 1705.1)}
+    for n, (exact, approx) in table.items():
+        assert examples_to_contradiction(n) == exact  # as in the community answer
+        assert round(math.sqrt(2 ** (n + 2) * math.log(2)), 1) == approx  # as in the community answer
