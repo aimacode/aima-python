@@ -375,3 +375,39 @@ def test_to_cnf_grammar():
     with pytest.raises(ValueError):
         nlp.to_cnf_grammar(ProbGrammar('loop', ProbRules(S='A [1]', A='B [0.5] | x [0.5]', B='A [1]'),
                                        ProbLexicon(A='x [1]')))
+
+
+def test_cyk_on_no_words_and_without_a_parse():
+    assert dict(CYK_parse([], nlp.E_Prob_Chomsky)) == {}
+    grammar = ProbGrammar('one', ProbRules(S='A B [1.0]'), ProbLexicon(A='x [1.0]', B='y [1.0]'))
+    # every word is known, but y x is not a sentence
+    assert CYK_parse(['y', 'x'], grammar)['S', 0, 2] == 0
+
+
+def test_sentence_tree_of_one_word_and_of_no_text():
+    t = parse_treebank('(S gold)')
+    assert t.root == 'S' and tree_words(t) == ['gold'] and tree_traces(t) == {}
+    with pytest.raises(ValueError):
+        parse_treebank('')
+
+
+def test_parsing_as_search_on_no_words_and_one_word():
+    # no word cannot be reduced to S
+    assert astar_search_parsing([], nlp.E0) is False and beam_search_parsing([], nlp.E0) is False
+    single = Grammar('single', Rules(S='Noun'), Lexicon(Noun='gold'))
+    assert astar_search_parsing(['gold'], single) == 'S' and beam_search_parsing(['gold'], single) == 'S'
+
+
+def test_empty_grammar():
+    empty = Grammar('empty', Rules(), Lexicon())
+    assert empty.rules == {} and empty.rewrites_for('S') == ()
+    assert empty.generate_random() == 'S'  # S has no rewrite, so it stays as it is
+    assert Chart(empty).parses('a') == []
+
+
+def test_probabilistic_grammar_with_an_unknown_word_and_a_rule_of_probability_zero():
+    grammar = ProbGrammar('p', ProbRules(S='A [1.0]'), ProbLexicon(A='x [1.0] | z [0.0]'))
+    assert not grammar.isa('zzz', 'A') and grammar.rewrites_for('Q') == ()
+    # z is in the lexicon with probability 0: it is never generated, and has probability 0
+    assert all(grammar.generate_random() == 'x' for _ in range(20))
+    assert CYK_parse(['z'], grammar)['A', 0, 1] == 0 and CYK_parse(['x'], grammar)['A', 0, 1] == 1

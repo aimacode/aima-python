@@ -358,3 +358,33 @@ def test_ir_system_without_matches():
     ir = IRSystem()
     ir.index_document('Cats\na tiny document about cats', 'doc')  # the first line is the title
     assert ir.query('dogs') == []
+
+
+def test_viterbi_segment_of_a_single_word():
+    assert viterbi_segment('a', UnigramWordModel(['a', 'b'])) == (['a'], 0.5)
+
+
+def test_char_models_on_no_words_one_word_and_an_unknown_ngram():
+    empty = NgramCharModel(2, [])
+    assert empty.n_obs == 0 and empty[(' ', 'a')] == 0
+    # one word gives the bigram of the space marker and its letter
+    one = NgramCharModel(2, ['a'])
+    assert one.dictionary == {(' ', 'a'): 1} and one[(' ', 'a')] == 1
+    assert one[('z', 'q')] == 0
+
+
+def test_ir_system_with_an_empty_query_and_no_results():
+    ir = IRSystem()
+    assert ir.query('cats') == []
+    ir.index_document('Cats\ncats cats', 'doc')
+    # no word left once the stopwords are dropped (this raised ValueError)
+    assert ir.query('') == [] and ir.query('the') == []
+    assert ir.query('cats', n=0) == []
+    assert ir.query('cats') == [(1.0, 0)]
+
+
+def test_decoders_on_empty_and_single_letter_text():
+    assert ShiftDecoder('the quick brown fox').decode('') == ''
+    assert PermutationDecoder('the quick brown fox').decode('') == ''
+    # the only letter of the training text that stands alone as a word
+    assert PermutationDecoder('a a a the').decode('q') == 'a'

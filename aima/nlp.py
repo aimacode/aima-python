@@ -521,6 +521,8 @@ def parse_treebank(text):
     '(S (NP-2 Her eyes) (VP were ...))', into a Tree whose leaves are the
     words (strings) and the subtrees."""
     tokens = text.replace('(', ' ( ').replace(')', ' ) ').split()
+    if not tokens:
+        raise ValueError('no tree in an empty text')
 
     def read(i):
         assert tokens[i] == '(', 'a tree starts with ('

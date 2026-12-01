@@ -185,6 +185,8 @@ class IRSystem:
             return []
 
         qwords = [w for w in words(query_text) if w not in self.stopwords]
+        if not qwords:  # an empty query, or one of stopwords only, matches no document
+            return []
         shortest = min(qwords, key=lambda w: len(self.index[w]))
         docids = self.index[shortest]
         return heapq.nlargest(n, ((self.total_score(qwords, docid), docid) for docid in docids))
