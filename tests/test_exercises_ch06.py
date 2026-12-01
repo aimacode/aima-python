@@ -61,6 +61,8 @@ def test_ch06_ex2():
     solution = backtracking_search(knights_csp(bound, n), inference=forward_checking)
     assert is_solution(knights_csp(bound, n), solution)
     assert backtracking_search(knights_csp(bound + 1, n), inference=forward_checking) is None
+    # ceil(n^2 / 2) for n >= 3, and all 4 squares for n = 2, as in the community answer
+    assert max_knights(2) == 4 and max_knights(4) == 8
 
 
 def test_ch06_ex3():
@@ -168,6 +170,10 @@ def test_ch06_ex5():
     two = 100 * s['T'] + 10 * s['W'] + s['O']
     four = 1000 * s['F'] + 100 * s['O'] + 10 * s['U'] + s['R']
     assert two + two == four
+    # the puzzle has 7 solutions, among them 734 + 734 = 1468, as in the community answer
+    solutions = sorted(100 * t + 10 * w + o for t, w, o, f, u, r in itertools.permutations(range(10), 6)
+                       if t and f and 2 * (100 * t + 10 * w + o) == 1000 * f + 100 * o + 10 * u + r)
+    assert solutions == [734, 765, 836, 846, 867, 928, 938] and two in solutions
 
 
 def test_ch06_ex6():
@@ -193,6 +199,9 @@ def test_ch06_ex7():
     zebra = Zebra()
     solution = backtracking_search(zebra, select_unassigned_variable=mrv, inference=forward_checking)
     assert all(zebra.nconflicts(v, solution[v], solution) == 0 for v in zebra.variables)
+    # the Japanese owns the zebra and the Norwegian drinks water, as in the community answer
+    assert solution['Zebra'] == solution['Japanese'] == 5
+    assert solution['Water'] == solution['Norwegian'] == 1 and solution['Blue'] == 2
     # any other solution differs in some variable: forbidding each value in turn fails
     for var in zebra.variables:
         other = Zebra()
@@ -242,6 +251,9 @@ def test_ch06_ex8():
     chronological, chronological_nodes = ordered_search(EX8, ORDER, 'RGB', False)
     assert is_solution(csp, jumping) and is_solution(csp, chronological)
     assert jumping_nodes <= chronological_nodes
+    # the coloring found by hand in the community answer
+    assert jumping == {'A1': 'R', 'A2': 'B', 'A3': 'R', 'A4': 'B', 'H': 'G', 'T': 'B',
+                       'F1': 'R', 'F2': 'R'}
 
 
 def crosses(p, q, r, s):

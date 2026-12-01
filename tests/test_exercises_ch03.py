@@ -126,6 +126,9 @@ def test_ch03_ex2():
     assert breadth_first_graph_search(RewritingProblem('ABABAECCEC', 'E')) is None
     boxes = BoxesProblem((0, 1))
     assert len(breadth_first_graph_search(boxes).solution()) == 6
+    # as in the community answer: 58 strings are reachable, and ABBC -> AEC -> AC -> E
+    assert len(reachable_states(RewritingProblem('ABABAECCEC', 'E'))) == 58
+    assert node.path_states() == ['ABBC', 'AEC', 'AC', 'E']
 
 
 # ex_3 ________________________________________________________________________
@@ -256,6 +259,10 @@ def test_ch03_ex4():
         assert all(s[i] != s[i + 1] for i in range(9) if i % 3 != 2)
         assert all(s[i] != s[i + 3] for i in range(6))
     assert breadth_first_tree_search(problem).state in solutions
+    # the two checkerboards, with 5 and 4 red sub-squares (45 and 36 recolourings of
+    # the all-blue grid), as in the community answer
+    assert sorted(solutions) == [tuple('BRBRBRBRB'), tuple('RBRBRBRBR')]
+    assert sorted(9 * s.count('R') for s in solutions) == [36, 45]
 
 
 # ex_5 ________________________________________________________________________
@@ -291,6 +298,26 @@ def test_ch03_ex5():
         problem = TwoFriendsProblem(start)
         assert math.isclose(astar_search(problem, half).path_cost,
                             uniform_cost_search(problem).path_cost)
+    # a chain A-B-C-D and a triangle D-E-F, friends in D and A: they meet after 3 turns,
+    # and only if some friend visits a city twice, as in the community answer
+    roads = {'A': 'B', 'B': 'AC', 'C': 'BD', 'D': 'CEF', 'E': 'DF', 'F': 'DE'}
+
+    class ChainTriangle(Problem):
+        def actions(self, state):
+            i, j, seen_i, seen_j = state
+            return [(a, b) for a in roads[i] for b in roads[j]
+                    if self.goal is None or (a not in seen_i and b not in seen_j)]
+
+        def result(self, state, action):
+            (a, b), (_, _, seen_i, seen_j) = action, state
+            return a, b, seen_i | {a}, seen_j | {b}
+
+        def goal_test(self, state):
+            return state[0] == state[1]
+
+    start = ('D', 'A', frozenset('D'), frozenset('A'))
+    assert len(breadth_first_graph_search(ChainTriangle(start)).solution()) == 3
+    assert breadth_first_graph_search(ChainTriangle(start, 'no revisits')) is None
     # 2 D(i, j) overestimates when the friends can meet halfway along one road
     state = ('Drobeta', 'Lugoj')
     assert 2 * straight_line(*state) > uniform_cost_search(TwoFriendsProblem(state)).path_cost
@@ -324,6 +351,9 @@ def test_ch03_ex8():
     node = breadth_first_graph_search(problem)
     assert 1 in node.state
     assert is_path(problem, node)
+    # 468 states and a 3-action solution, as in the community answer
+    assert len(reachable_states(problem)) <= 13 * 9 * 4 == 468
+    assert node.path_states() == [(0, 0, 0), (12, 0, 0), (4, 8, 0), (1, 8, 3)]
     coloring = backtracking_search(australia_csp)
     assert all(coloring[a] != coloring[b]
                for a in australia_csp.variables for b in australia_csp.neighbors[a])
@@ -410,6 +440,11 @@ def test_ch03_ex11():
     assert len(node.solution()) == 11
     assert all(problem.safe(s) for s in node.path_states())
     assert uniform_cost_search(problem).path_cost == 11
+    # as in the community answer: 20 safe states, 16 reachable, and this optimal path
+    safe = [s for s in itertools.product(range(4), range(4), (0, 1)) if problem.safe(s)]
+    assert len(safe) == 20 and len(reachable_states(problem)) == 16
+    assert node.path_states() == [(3, 3, 1), (3, 1, 0), (3, 2, 1), (3, 0, 0), (3, 1, 1), (1, 1, 0),
+                                  (2, 2, 1), (0, 2, 0), (0, 3, 1), (0, 1, 0), (1, 1, 1), (0, 0, 0)]
 
 
 # ex_17 _______________________________________________________________________
@@ -494,6 +529,9 @@ def test_ch03_ex20():
         copied = iterative_deepening_search(EightPuzzle(state))
         in_place = ids_in_place(state)
         assert len(copied.solution()) == len(in_place)
+    # the three start states of the community answer have optimal solutions of 9, 12, 17 moves
+    assert [optimal_8puzzle_cost(s) for s in [(1, 3, 6, 5, 2, 8, 4, 0, 7), (5, 1, 3, 4, 0, 2, 7, 8, 6),
+                                              (4, 1, 2, 0, 8, 7, 6, 3, 5)]] == [9, 12, 17]
 
 
 # ex_21 _______________________________________________________________________
@@ -558,43 +596,55 @@ def test_ch03_ex22():
 # ex_24 _______________________________________________________________________
 
 class GridVacuumProblem(Problem):
-    """State (agent cell, frozenset of dirty cells) on an n x n grid."""
+    """State ((row, column) of the agent, frozenset of dirty cells) on an n x n grid,
+    row 0 at the top."""
+
+    moves = {'Up': (-1, 0), 'Down': (1, 0), 'Left': (0, -1), 'Right': (0, 1)}
 
     def __init__(self, initial, n=3):
         super().__init__(initial)
         self.n = n
 
     def actions(self, state):
-        (x, y), dirt = state
-        acts = ['Suck'] if (x, y) in dirt else []
-        return acts + [a for a, (dx, dy) in {'Left': (-1, 0), 'Right': (1, 0), 'Up': (0, -1),
-                                             'Down': (0, 1)}.items()
-                       if 0 <= x + dx < self.n and 0 <= y + dy < self.n]
+        (r, c), dirt = state
+        acts = ['Suck'] if (r, c) in dirt else []
+        return acts + [a for a, (dr, dc) in self.moves.items()
+                       if 0 <= r + dr < self.n and 0 <= c + dc < self.n]
 
     def result(self, state, action):
-        (x, y), dirt = state
+        (r, c), dirt = state
         if action == 'Suck':
-            return (x, y), dirt - {(x, y)}
-        dx, dy = {'Left': (-1, 0), 'Right': (1, 0), 'Up': (0, -1), 'Down': (0, 1)}[action]
-        return (x + dx, y + dy), dirt
+            return (r, c), dirt - {(r, c)}
+        dr, dc = self.moves[action]
+        return (r + dr, c + dc), dirt
 
     def goal_test(self, state):
         return not state[1]
 
     def h(self, node):
-        (x, y), dirt = node.state
-        return len(dirt) + (min(abs(x - a) + abs(y - b) for a, b in dirt) if dirt else 0)
+        # one Suck per dirty cell plus the distance to the farthest one
+        (r, c), dirt = node.state
+        return len(dirt) + max((abs(r - x) + abs(c - y) for x, y in dirt), default=0)
 
 
 def test_ch03_ex24():
     # 3-Solving-Problems-By-Searching/ex_24
-    problem = GridVacuumProblem(((1, 1), frozenset({(0, 0), (1, 0), (2, 0)})))
+    problem = GridVacuumProblem(((1, 1), frozenset({(0, 0), (0, 1), (0, 2)})))
     ucs, a_star = uniform_cost_search(problem), astar_search(problem)
     assert ucs.path_cost == a_star.path_cost == 7
     state = problem.initial
     for action in a_star.solution():
         state = problem.result(state, action)
     assert problem.goal_test(state)
+    # as in the community answer: the plan, and the nodes generated by each search
+    assert a_star.solution() == ['Up', 'Suck', 'Left', 'Suck', 'Right', 'Right', 'Suck']
+    generated = {}
+    for search in (astar_search, breadth_first_graph_search, uniform_cost_search):
+        counted = InstrumentedProblem(GridVacuumProblem(problem.initial))
+        search(counted)
+        generated[search.__name__] = counted.states
+    assert generated == {'astar_search': 64, 'breadth_first_graph_search': 114,
+                         'uniform_cost_search': 145}
 
 
 # ex_26 _______________________________________________________________________
@@ -725,6 +775,31 @@ def test_ch03_ex33():
                        for (x, y), (gx, gy) in zip(node.state, problem.goal))
 
         assert astar_search(problem, h).path_cost == bfs_cost(problem)
+    # as in the community answer, for n = 3: with vehicle 2 on its goal, vehicle 1 hops
+    # over it while vehicle 3 moves up, so the true cost 1 is below max h_i = 2
+    problem = VehiclesProblem(3)
+    state = ((1, 3), (2, 3), (1, 2))
+    assert problem.goal in problem.actions(state)
+    manhattan_i = [abs(x - gx) + abs(y - gy) for (x, y), (gx, gy) in zip(state, problem.goal)]
+    assert manhattan_i == [2, 0, 1]
+    # over the 504 states, max h_i overestimates in 130 of them (126 if two vehicles
+    # may not swap squares) and min h_i never does
+    cells = list(itertools.product((1, 2, 3), repeat=2))
+    predecessors = {s: [] for s in itertools.permutations(cells, 3)}
+    for s in predecessors:
+        for t in problem.actions(s):
+            predecessors[t].append(s)
+    cost, frontier = {problem.goal: 0}, deque([problem.goal])
+    while frontier:
+        s = frontier.popleft()
+        for p in predecessors[s]:
+            if p not in cost:
+                cost[p] = cost[s] + 1
+                frontier.append(p)
+    assert len(predecessors) == len(cost) == 504
+    h_i = {s: [abs(x - gx) + abs(y - gy) for (x, y), (gx, gy) in zip(s, problem.goal)] for s in cost}
+    assert sum(max(h_i[s]) > cost[s] for s in cost) == 130
+    assert not any(min(h_i[s]) > cost[s] for s in cost)
 
 
 # ex_34 _______________________________________________________________________
@@ -933,3 +1008,16 @@ def test_ch03_ex40():
             expanded[name] = expanded.get(name, 0) + problem.succs
         assert len(costs) == 1
     assert expanded['linear'] <= expanded['manhattan'] <= expanded['misplaced']
+    # with the goal of Nilsson's sequence score (blank in the centre), 181440 states are
+    # reachable and the farthest are 30 moves away, as in the community answer
+    centre = (1, 2, 3, 8, 0, 4, 7, 6, 5)
+    problem = EightPuzzle(centre)
+    depth, frontier = {centre: 0}, deque([centre])
+    while frontier:
+        state = frontier.popleft()
+        for a in problem.actions(state):
+            child = problem.result(state, a)
+            if child not in depth:
+                depth[child] = depth[state] + 1
+                frontier.append(child)
+    assert len(depth) == 181440 and max(depth.values()) == 30
