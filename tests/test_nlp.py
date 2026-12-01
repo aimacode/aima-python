@@ -302,6 +302,19 @@ def test_HITS_converges_on_the_query_pages():
     assert [v for p in (pA, pB, pC, pD, pE, pF) for v in (p.authority, p.hub)] == pytest.approx(expected)
 
 
+def test_HITS_without_relevant_pages():
+    # no page contains the query, so there is no page to score
+    assert HITS('philosophy') == {}
+
+
+def test_HITS_on_a_single_page():
+    # a page without links has no hub and no authority, and nothing to normalize by
+    alone = Page('S', [], [])
+    with patch.dict(nlp.pages_index, {'S': alone}), patch.dict(nlp.pages_content, {'S': 'solitary'}):
+        assert HITS('solitary') == {'S': alone}
+    assert (alone.hub, alone.authority) == (0, 0)
+
+
 if __name__ == '__main__':
     pytest.main()
 
