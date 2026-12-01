@@ -225,12 +225,16 @@ def member_answers(element, items):
 
 def test_ch09_ex18():
     # 9-Inference-In-First-Order-Logic/ex_18
+    # as in the community answer: the solutions in order, and none for the empty list
+    assert member_answers(expr('a'), []) == []
     assert member_answers(expr('a'), [2, 1, 3]) == [2, 1, 3]
     assert member_answers(2, [1, expr('a'), 3]) == [2]
 
 
 def test_ch09_ex19():
     # 9-Inference-In-First-Order-Logic/ex_19
+    # as in the community answer: the solutions in order, and none for the empty list
+    assert member_answers(expr('a'), []) == []
     assert member_answers(expr('a'), [1, 2, 3]) == [1, 2, 3]
     assert member_answers(2, [1, expr('a'), 3]) == [2]
 

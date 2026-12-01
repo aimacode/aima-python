@@ -117,7 +117,7 @@ def test_ch14_ex7():
         net = BayesNet([('Gf', '', q), ('Gm', '', q),
                         ('Gc', 'Gf Gm', {(T, T): 1 - m, (F, F): m, (T, F): 0.5, (F, T): 0.5})])
         assert math.isclose(enumeration_ask('Gc', {}, net)[T], q + m - 2 * m * q)
-        assert round(enumeration_ask('Gc', {}, net)[T], 2) == {0.1: 0.14, 0.5: 0.5, 0.8: 0.77}[q]  # as in the answer
+        assert round(enumeration_ask('Gc', {}, net)[T], 2) == {0.1: 0.14, 0.5: 0.5, 0.8: 0.77}[q]  # as in the community answer
     # the equilibrium q is the fixed point of q -> q + m - 2 m q
     assert math.isclose(0.5 + m - 2 * m * 0.5, 0.5)
 

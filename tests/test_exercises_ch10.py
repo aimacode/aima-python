@@ -114,7 +114,7 @@ def test_ch10_ex5():
     execute(problem, plan)
     assert problem.goal_test()
     assert [a.name for a in plan] == ['Push', 'Push']
-    assert [str(a) for a in plan] == ['Push(Box2, L1, D12, R1)', 'Push(Box2, D12, L2, R2)']  # as in the answer
+    assert [str(a) for a in plan] == ['Push(Box2, L1, D12, R1)', 'Push(Box2, D12, L2, R2)']  # as in the community answer
 
 
 def test_ch10_ex8():

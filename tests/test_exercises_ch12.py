@@ -134,3 +134,5 @@ def test_ch12_ex29():
     assert modifiers == [('CPU', '>', 2.5), ('price', '<', 500.0)]
     offers = [{'CPU': 3.0, 'price': 450}, {'CPU': 2.0, 'price': 300}, {'CPU': 3.2, 'price': 700}]
     assert [o for o in offers if matches(o, modifiers)] == [offers[0]]
+    # as in the community answer: only the first computer, and a modifier may be a bare attribute
+    assert parse_description('computer with CPU') == ('computer', [('CPU', None, None)])
