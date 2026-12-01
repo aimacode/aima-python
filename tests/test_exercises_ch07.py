@@ -59,6 +59,11 @@ def test_ch07_ex1():
         assert all(pl_true(expr(alpha), m) for m in kb_worlds)
         assert tt_entails(expr(kb), expr(alpha))
         assert resolution_entails(kb, alpha)
+    # as in the community answer: alpha_2 holds in 16 worlds, alpha_3 in 8, the KB in one
+    # (a pit in [3,1] only, the wumpus in [1,3])
+    assert sum(pl_true(expr('~P22'), m) for m in worlds) == 16
+    assert sum(pl_true(expr('W13'), m) for m in worlds) == 8
+    assert [{str(s) for s, v in m.items() if v} for m in kb_worlds] == [{'P31', 'W13'}]
 
 
 def test_ch07_ex2():
@@ -100,6 +105,12 @@ def test_ch07_ex3():
     # a tautology whose value the partial model cannot settle
     assert pl_true(expr('P | ~P'), {}) is None and tt_true('P | ~P')
     assert pl_true(expr('P | Q'), {expr('P'): True}) is True
+    # the examples of the community answer, with P false and Q unassigned, and the three
+    # sentences whose value the three-valued pl_true misses
+    p_false = {expr('P'): False}
+    assert pl_true(expr('P & Q'), p_false) is False and pl_true(expr('P ==> Q'), p_false) is True
+    for sentence in ('P | ~P', 'P & ~P', 'P <=> P'):
+        assert pl_true(expr(sentence), {}) is None
 
 
 TRUE, FALSE = 'Z | ~Z', 'Z & ~Z'
@@ -338,6 +349,9 @@ def chain_check(n):
     found = {tuple(m[s] for s in symbols) for m in models(chain_sentence(n), symbols)}
     assert len(found) == n + 1
     assert set(chain_solutions(n)) == found
+    # (n + 1)(n + 2) / 2 consistent nodes in the search tree, as in the community answer
+    consistent = {p[:k] for p in found for k in range(n + 1)}
+    assert len(consistent) == (n + 1) * (n + 2) // 2
 
 
 def test_ch07_ex18():
@@ -454,6 +468,13 @@ def check_clausal_form(sentences):
 def test_ch07_ex25():
     # 7-Logical-Agents/ex_25
     check_clausal_form(S25)
+    # as in the community answer: 8 clauses, every model has A, B, E false, and DPLL finds
+    # A = B = E = false, D = true
+    kb = expr(' & '.join('(%s)' % s for s in S25))
+    assert len(conjuncts(to_cnf(kb))) == 8
+    assert tt_entails(kb, expr('~A & ~B & ~E'))
+    model = dpll_satisfiable(kb)
+    assert all(model[expr(s)] is False for s in 'ABE') and model[expr('D')] is True
 
 
 def test_ch07_ex26():
@@ -490,6 +511,11 @@ def test_ch07_ex28():
         names = ['X%d' % i for i in range(n)]
         for k in range(n + 1):
             assert len(models(exactly(k, names), [expr(x) for x in names])) == math.comb(n, k)
+    # C(n, k+1) + C(n, k-1) clauses: 4 for a corner showing 2, at most 112 for 8 neighbours,
+    # as in the community answer
+    assert exactly(2, ['X0', 'X1', 'X2']).count('(') == 4
+    names = ['X%d' % i for i in range(8)]
+    assert max(exactly(k, names).count('(') for k in range(9)) == exactly(4, names).count('(') == 112
     # a row of five squares: X1 and X3 were probed and both show 1
     kb = '~X1 & ~X3 & (%s) & (%s)' % (exactly(1, ['X2']), exactly(1, ['X2', 'X4']))
     assert not satisfiable('%s & X4' % kb)  # X4 is safe
