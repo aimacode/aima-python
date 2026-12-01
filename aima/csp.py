@@ -492,7 +492,8 @@ def min_conflicts(csp, max_steps=100000):
         var = random.choice(conflicted)
         val = min_conflicts_value(csp, var, current)
         csp.assign(var, val, current)
-    return None
+    # the last step (or the initial assignment, when max_steps is 0) may be a solution
+    return None if csp.conflicted_vars(current) else current
 
 
 def min_conflicts_value(csp, var, current):
