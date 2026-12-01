@@ -169,6 +169,12 @@ def loop_aware_values(game):
     return value
 
 
+def test_ch05_ex8():
+    # 5-Adversarial-Search/ex_8
+    for n in range(3, 9):
+        assert loop_aware_values(LineGame(n))[LineGame(n).initial] == (1 if n % 2 == 0 else -1)
+
+
 # ex_9 ________________________________________________________________________
 
 LINES = [[(x, y) for x in range(1, 4)] for y in range(1, 4)] + \
