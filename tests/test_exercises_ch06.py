@@ -417,12 +417,15 @@ def test_ch06_ex16():
     # while the run with seed 3 solves the puzzle after 677 steps
     assert len(givens) == 32
     assert result is None and len(sudoku.conflicted_vars(sudoku.current)) == 20
+    # (as in Figure 6.8 the assignment is tested at the start of each step, so the
+    # solution reached by the 677th change is returned at step 678)
     random.seed(3)
     sudoku = Sudoku(easy1)
-    assert min_conflicts(sudoku, max_steps=676) is None
+    assert min_conflicts(sudoku, max_steps=677) is None
+    assert not sudoku.conflicted_vars(sudoku.current)
     random.seed(3)
     sudoku = Sudoku(easy1)
-    assert not sudoku.conflicted_vars(min_conflicts(sudoku, max_steps=677))
+    assert not sudoku.conflicted_vars(min_conflicts(sudoku, max_steps=678))
 
 
 def is_forest(nodes, edges):
