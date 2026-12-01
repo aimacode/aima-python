@@ -70,6 +70,16 @@ def test_PropKB():
     assert not kb.ask(C)
 
 
+def test_PropKB_initial_sentence():
+    kb = PropKB(A & (A | '==>' | B))
+    assert kb.ask(B) == {}
+
+
+def test_PropDefiniteKB_ask():
+    assert definite_clauses_KB.ask(expr('G')) == {}
+    assert definite_clauses_KB.ask(expr('J')) is False
+
+
 def test_wumpus_kb():
     # Statement: There is no pit in [1,1].
     assert wumpus_kb.ask(~P11) == {}
