@@ -6,7 +6,7 @@ from aima.agents import (ReflexVacuumAgent, ModelBasedVacuumAgent, TrivialVacuum
                     RandomVacuumAgent, TableDrivenVacuumAgent, TableDrivenAgentProgram, RandomAgentProgram,
                     SimpleReflexAgentProgram, ModelBasedReflexAgentProgram, Wall, Gold, Explorer, Thing, Bump, Glitter,
                     WumpusEnvironment, Pit, VacuumEnvironment, Dirt, Direction, Agent, Environment,
-                    XYEnvironment, Obstacle)
+                    XYEnvironment, Obstacle, Wumpus)
 
 # random seed may affect the placement
 # of things in the environment which may
@@ -480,6 +480,23 @@ def test_WumpusEnvironmentActions():
     assert not any(map(lambda x: isinstance(x, Explorer), w.things))
 
     assert w.is_done()
+
+
+def test_WumpusEnvironment_shoot():
+    # the arrow flies square by square until it hits the wumpus or a wall
+    w = WumpusEnvironment(lambda percept: percept)
+    agent = [x for x in w.things if isinstance(x, Explorer)][0]
+    wumpus = [x for x in w.things if isinstance(x, Wumpus)][0]
+    wumpus.location = (3, 2)
+    agent.location = (1, 2)
+    assert agent.direction.direction == "right"
+    w.execute_action(agent, 'Shoot')
+    assert not wumpus.alive and not agent.has_arrow
+    # a missed shot ends at the wall
+    wumpus.alive, agent.has_arrow = True, True
+    agent.location = (1, 1)
+    w.execute_action(agent, 'Shoot')
+    assert wumpus.alive and not agent.has_arrow
 
 
 if __name__ == "__main__":

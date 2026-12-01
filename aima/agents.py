@@ -1028,7 +1028,7 @@ class WumpusEnvironment(XYEnvironment):
                     if len(wumpus):
                         wumpus[0].alive = False
                         break
-                    arrow_travel = agent.direction.move_forward(agent.location)
+                    arrow_travel = agent.direction.move_forward(arrow_travel)
                 agent.has_arrow = False
 
     def in_danger(self, agent):
