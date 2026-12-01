@@ -304,8 +304,11 @@ class InformationGatheringAgent(Agent):
         raise NotImplementedError
 
     def execute(self, percept):
-        """Execute the information gathering algorithm"""
+        """Execute the information gathering algorithm; without variables to observe
+        there is no request to make, and the agent takes the best action."""
         self.observation = self.integrate_percept(percept)
+        if not self.variables:
+            return self.decnet.best_action()
         vpis = self.vpi_cost_ratio(self.variables)
         j = max(range(len(vpis)), key=vpis.__getitem__)
         variable = self.variables[j]
@@ -552,6 +555,8 @@ def read_bif(source):
             for key, probs in re.findall(r'\(([^)]*)\)\s*([^;]+);', body):
                 cpt[tuple(v.strip() for v in key.split(',') if v.strip())] = \
                     [float(x) for x in probs.split(',')]
+        if var not in domains or any(parent not in domains for parent in parents):
+            raise ValueError('BIF probability block for an undeclared variable: {}'.format(header))
         specs[var] = (parents, domains[var], cpt)
 
     # add nodes parents-before-children (the BIF order need not be topological)
@@ -947,6 +952,10 @@ def markov_blanket_sample(X, e, bn):
         ei = extend(e, X, xi)
         # [Equation 14.12]
         Q[xi] = Xnode.p(xi, e) * product(Yj.p(ei[Yj.variable], ei) for Yj in Xnode.children)
+    if not any(Q[xi] for xi in Q.values):
+        # the rest of the state has probability 0 (e.g., a random initial state that a
+        # deterministic CPT rules out): no value is better, so pick one uniformly
+        return random.choice(Q.values)
     Q.normalize()
     if set(Q.values) == {True, False}:
         return probability(Q[True])
@@ -1189,7 +1198,10 @@ def baum_welch(HMM, observations, iterations=100):
         A_ij        = sum_t xi_t(i, j) / sum_t gamma_t(i)
         sensor_oi   = sum_{t: e_t = o} gamma_t(i) / sum_t gamma_t(i)
 
-    Returns a new HiddenMarkovModel with the learned parameters.
+    Returns a new HiddenMarkovModel with the learned parameters. A parameter with
+    no expected count keeps its value: with no observation nothing changes, and
+    with a single one there is no transition to count, so the transition model
+    stays as it is.
     """
     A = np.array(HMM.transition_model, dtype=float)
     prior = np.array(HMM.prior, dtype=float)
@@ -1198,7 +1210,7 @@ def baum_welch(HMM, observations, iterations=100):
     obs = list(observations)
     n, t_max = len(prior), len(obs)
 
-    for _ in range(iterations):
+    for _ in range(iterations if t_max else 0):
         # emission vectors b_t(i) = P(e_t | X_t = i), recomputed from current sensor
         B = np.array([sensor[0] if e else sensor[1] for e in obs])
 
@@ -1227,7 +1239,8 @@ def baum_welch(HMM, observations, iterations=100):
 
         # M-step: re-estimate every parameter from the expected counts
         prior = gamma[0]
-        A = xi.sum(axis=0) / gamma[:-1].sum(axis=0)[:, None]
+        if t_max > 1:
+            A = xi.sum(axis=0) / gamma[:-1].sum(axis=0)[:, None]
         mask = np.array(obs, dtype=bool)
         p_true = gamma[mask].sum(axis=0) / gamma.sum(axis=0)
         sensor = np.array([p_true, 1 - p_true])
@@ -1291,9 +1304,10 @@ def particle_filtering(e, N, HMM):
         w[i] = w_i
         w_tot += w_i
 
-    # Normalize all the weights
+    # Normalize all the weights; evidence of probability 0 in every state gives no
+    # reason to prefer a particle, and the propagated particles are kept with equal weights
     for i in range(N):
-        w[i] = w[i] / w_tot
+        w[i] = w[i] / w_tot if w_tot else 1 / N
 
     # Limit weights to 4 digits
     for i in range(N):
