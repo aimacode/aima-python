@@ -1030,7 +1030,7 @@ print("Error ratio for adaboost: ", err_ratio(adaboost, iris2))
 # %% [markdown]
 # ## CROSS-VALIDATION
 #
-# When we evaluate a learner we want an estimate of how well it will do on *unseen* data, not how well it memorizes the training set. **k-fold cross-validation** splits the examples into `k` equal folds; each fold is held out once as a validation set while the learner trains on the remaining `k-1` folds, and the training and validation errors are averaged over the `k` runs (optionally over several random shuffles via `trials`). This is implemented by `cross_validation` in `learning.py`.
+# To evaluate a learner one needs an estimate of its error on *unseen* data, which the error on the training set does not give. *k-fold cross-validation* splits the examples into `k` equal folds; each fold is held out once as a validation set while the learner trains on the remaining `k-1` folds, and the training and validation errors are averaged over the `k` runs (optionally over several random shuffles via `trials`). This is implemented by `cross_validation` in `learning.py`.
 
 # %% [markdown]
 # ### Implementation

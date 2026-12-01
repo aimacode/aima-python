@@ -994,11 +994,11 @@ recursive_best_first_search(puzzle).solution()
 # %% [markdown]
 # ## GRID SEARCH VISUALIZATION
 #
-# The visualizations above color the nodes of a *graph* (the Romania road map) as the search expands. On a 2-D **grid** the same idea is even more intuitive: we can watch the frontier spread out across the cells and see how an informed search is pulled towards the goal.
+# The visualizations above color the nodes of a *graph* (the Romania road map) as the search expands. On a 2-D grid one can also watch the frontier spread across the cells, and see an informed search move toward the goal.
 #
 # `GridProblem` (in `search.py`) is shortest-path finding on a grid with obstacles, and `grid_search_steps` / `plot_grid_search` (in `notebook_utils.py`) run a strategy and draw the cells in the order they were expanded, shaded light-to-dark, with the solution path in orange and the start (green) and goal (red star).
 #
-# Below, the same grid (with a wall that has a gap near the top) is solved by an **uninformed** breadth-first search, a **greedy** best-first search, and **A\***:
+# Below, the same grid (with a wall that has a gap near the top) is solved by breadth-first search (uninformed), greedy best-first search and A\*:
 
 # %%
 # %matplotlib inline
@@ -1016,7 +1016,7 @@ for ax, strategy in zip(axes, ['bfs', 'greedy', 'astar']):
 plt.show()
 
 # %% [markdown]
-# Breadth-first search fans out in all directions and expands many cells; greedy best-first heads straight for the goal (expanding the fewest, but it can be misled by obstacles and is not optimal in general); **A\*** balances the two -- it is pulled toward the goal yet still returns an optimal path, expanding far fewer cells than the uninformed search.
+# Breadth-first search spreads in all directions and expands many cells; greedy best-first search moves toward the goal and expands the fewest cells, but it can be misled by obstacles and is not optimal in general. A\* is in between: it moves toward the goal, and yet (with an admissible heuristic) it returns an optimal path, expanding far fewer cells than breadth-first search.
 
 # %% [markdown]
 # ## A* HEURISTICS

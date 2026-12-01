@@ -90,7 +90,7 @@ from aima.notebook_utils import psource
 #    $$ FoilGain(L,R) = t \big( \log_2{\frac{p_1}{p_1+n_1}} - \log_2{\frac{p_0}{p_0+n_0}} \big) $$
 #       where: 
 #       
-#       $p_0: \text{is the number of positive bindings of rule R } \\ n_0: \text{is the number of negative bindings of R} \\ p_1: \text{is the is the number of positive bindings of rule R'}\\ n_0: \text{is the number of negative bindings of R'}\\ t: \text{is the number of positive bindings of rule R that are still covered after adding literal L to R}$
+#       $p_0: \text{is the number of positive bindings of rule R } \\ n_0: \text{is the number of negative bindings of R} \\ p_1: \text{is the number of positive bindings of rule R'}\\ n_1: \text{is the number of negative bindings of R'}\\ t: \text{is the number of positive bindings of rule R that are still covered after adding literal L to R}$
 #    
 #    - Calculate the extended examples for the chosen literal <font color ='blue'>(function __extend_example()__) </font> <br>
 #         (the set of examples created by extending example with each possible constant value for each new variable in literal)
