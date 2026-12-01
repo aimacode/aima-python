@@ -20,8 +20,13 @@ StochasticGameState = namedtuple('StochasticGameState', 'to_move, utility, board
 
 def minmax_decision(state, game):
     """Given a state in a game, calculate the best move by searching
-    forward all the way to the terminal states. [Figure 5.3]"""
+    forward all the way to the terminal states. [Figure 5.3]
+    A terminal state has no move to choose (ACTIONS may still list some, as
+    for a won tic-tac-toe board), and the result is None, as for the other
+    searches of this module."""
 
+    if game.terminal_test(state):
+        return None
     player = game.to_move(state)
 
     def max_value(state):
@@ -41,7 +46,7 @@ def minmax_decision(state, game):
         return v
 
     # Body of minmax_decision:
-    return max(game.actions(state), key=lambda a: min_value(game.result(state, a)))
+    return max(game.actions(state), key=lambda a: min_value(game.result(state, a)), default=None)
 
 
 # ______________________________________________________________________________
@@ -51,8 +56,11 @@ def expect_minmax(state, game):
     """
     [Figure 5.11]
     Return the best move for a player after dice are thrown. The game tree
-    includes chance nodes along with min and max nodes.
+    includes chance nodes along with min and max nodes. A terminal state, or
+    one without moves, gives None.
     """
+    if game.terminal_test(state):
+        return None
     player = game.to_move(state)
 
     def max_value(state):
@@ -87,8 +95,11 @@ def expect_minmax(state, game):
 
 def alpha_beta_search(state, game):
     """Search game to determine best action; use alpha-beta pruning.
-    As in [Figure 5.7], this version searches all the way to the leaves."""
+    As in [Figure 5.7], this version searches all the way to the leaves.
+    A terminal state has no move to choose, and gives None."""
 
+    if game.terminal_test(state):
+        return None
     player = game.to_move(state)
 
     # Functions used by alpha_beta
@@ -128,8 +139,11 @@ def alpha_beta_search(state, game):
 
 def alpha_beta_cutoff_search(state, game, d=4, cutoff_test=None, eval_fn=None):
     """Search game to determine best action; use alpha-beta pruning.
-    This version cuts off search and uses an evaluation function."""
+    This version cuts off search and uses an evaluation function.
+    A terminal state has no move to choose, and gives None."""
 
+    if game.terminal_test(state):
+        return None
     player = game.to_move(state)
 
     # Functions used by alpha_beta
@@ -191,7 +205,9 @@ def iterative_deepening_alpha_beta_search(state, game, time_limit=1.0, max_depth
 def monte_carlo_tree_search(state, game, N=1000):
     """Choose a move by running N iterations of Monte Carlo tree search from the
     given state, repeatedly selecting a leaf via UCB, expanding it, simulating a
-    random playout, and backing the result up; return the most-visited child move."""
+    random playout, and backing the result up; return the most-visited child move.
+    A terminal state has no child, and neither has the root after N = 0
+    iterations: then there is no move to return, and the result is None."""
     def select(n):
         """select a leaf node in the tree"""
         if n.children:
@@ -233,8 +249,9 @@ def monte_carlo_tree_search(state, game, N=1000):
         result = simulate(game, child.state)
         backprop(child, result)
 
+    if not root.children:
+        return None
     max_state = max(root.children, key=lambda p: p.N)
-
     return root.children.get(max_state)
 
 
@@ -265,8 +282,11 @@ def query_player(game, state):
 
 
 def random_player(game, state):
-    """A player that chooses a legal move at random."""
-    return random.choice(game.actions(state)) if game.actions(state) else None
+    """A player that chooses a legal move at random (None if the state is terminal
+    or has no legal move)."""
+    if game.terminal_test(state) or not game.actions(state):
+        return None
+    return random.choice(game.actions(state))
 
 
 def alpha_beta_player(game, state):
@@ -330,8 +350,13 @@ class Game:
         return '<{}>'.format(self.__class__.__name__)
 
     def play_game(self, *players):
-        """Play an n-person, move-alternating game."""
+        """Play an n-person, move-alternating game, and return the utility of the
+        final state for the player to move in the initial state (no move is made
+        from a terminal initial state)."""
         state = self.initial
+        if self.terminal_test(state):
+            self.display(state)
+            return self.utility(state, self.to_move(self.initial))
         while True:
             for player in players:
                 move = player(self, state)
@@ -443,11 +468,17 @@ class StochasticGame(Game):
         raise NotImplementedError
 
     def play_game(self, *players):
-        """Play an n-person, move-alternating stochastic game."""
+        """Play an n-person, move-alternating stochastic game (no move is made from
+        a terminal initial state)."""
         state = self.initial
+        if self.terminal_test(state):
+            self.display(state)
+            return self.utility(state, self.to_move(self.initial))
         while True:
             for player in players:
-                chance = random.choice(self.chances(state))
+                # a chance node draws its outcome with the probability of each
+                chances = self.chances(state)
+                chance = random.choices(chances, weights=[self.probability(c) for c in chances])[0]
                 state = self.outcome(state, chance)
                 move = player(self, state)
                 state = self.result(state, move)
