@@ -804,3 +804,29 @@ def test_angelic_search():
 
 if __name__ == '__main__':
     pytest.main()
+
+
+# Edge cases
+
+def test_planning_problem_already_solved():
+    problem = PlanningProblem(initial='At(Home)', goals='At(Home)', actions=[])
+    assert problem.goal_test()
+    from aima.search import breadth_first_graph_search
+    assert breadth_first_graph_search(ForwardPlan(problem)).solution() == []
+
+
+def test_action_with_unsatisfied_precondition():
+    problem = spare_tire()
+    with pytest.raises(Exception):
+        problem.act(expr('PutOn(Spare, Axle)'))
+    with pytest.raises(Exception):
+        problem.act(expr('Fly(P1, SFO, JFK)'))  # not an action of this problem
+
+
+def test_forward_plan_without_solution():
+    problem = PlanningProblem(initial='At(Home)', goals='At(Moon)',
+                              actions=[Action('Go(x, y)', precond='At(x)', effect='At(y) & ~At(x)',
+                                              domain='Place(x) & Place(y)')],
+                              domain='Place(Home) & Place(Work)')
+    from aima.search import breadth_first_graph_search
+    assert breadth_first_graph_search(ForwardPlan(problem)) is None

@@ -194,3 +194,13 @@ def test_impossible_cake_exits_via_leveloff():
                                                effect='Eaten(Cake) & ~Have(Cake)')])
 
     assert Linearize(impossible_cake_problem()).execute() is None
+
+
+# Edge cases
+
+def test_graphplan_goal_true_initially():
+    problem = PlanningProblem(initial='Have(Cake)', goals='Have(Cake)',
+                              actions=[Action('Eat(Cake)', precond='Have(Cake)',
+                                              effect='Eaten(Cake) & ~Have(Cake)')])
+    solution = GraphPlan(problem).execute()
+    assert linearize(solution) == []
