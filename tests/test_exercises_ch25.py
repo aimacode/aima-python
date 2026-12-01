@@ -95,6 +95,9 @@ def test_ch25_ex4():
         assert stuck != goal and stuck[1] > 2  # B stops above A
         assert all(plain.value(plain.result(stuck, a)) < plain.value(stuck) for a in plain.actions(stuck))
         assert hill_climbing(helped) == goal
+        # as in the community answer: B stops just above A, at potential 94.25
+        assert stuck == (-0.5, 2.5) and math.isclose(plain.potential(stuck), 94.25)
+    assert math.isclose(plain.potential(start), 196.04)
 
 
 def components(grid):
@@ -201,3 +204,84 @@ def test_ch25_ex10():
                 break
             state = (state[0] + action[0], state[1] + action[1])
         assert state == (7, 7)
+
+
+def greedy_move(maze, state):
+    """Memoryless and deterministic: a free neighbor closer to the goal, else the first free one."""
+    def distance(cell):
+        return abs(cell[0] - maze.goal[0]) + abs(cell[1] - maze.goal[1])
+
+    actions = maze.actions(state)
+    closer = [a for a in actions if distance((state[0] + a[0], state[1] + a[1])) < distance(state)]
+    return (closer or actions)[0]
+
+
+def free_space_steps(grid, start, goal):
+    """Steps of the deliberate controller: plan by breadth-first search on the map, where the
+    cells not yet sensed as occupied are taken as free, take one step, sense, replan."""
+    rows, cols = len(grid), len(grid[0])
+    occupied, state, steps = set(), start, 0
+    while state != goal:
+        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            n = (state[0] + dr, state[1] + dc)
+            if 0 <= n[0] < rows and 0 <= n[1] < cols and grid[n[0]][n[1]]:
+                occupied.add(n)
+        parent, frontier = {state: None}, deque([state])
+        while frontier:
+            r, c = frontier.popleft()
+            for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                if 0 <= n[0] < rows and 0 <= n[1] < cols and n not in occupied and n not in parent:
+                    parent[n] = (r, c)
+                    frontier.append(n)
+        if goal not in parent:
+            return None
+        cell = goal
+        while parent[cell] != state:
+            cell = parent[cell]
+        state, steps = cell, steps + 1
+    return steps
+
+
+def walk(maze, controller, limit):
+    """Number of steps to the goal, or None if it is not reached within limit steps."""
+    state = maze.initial
+    for t in range(limit):
+        if state == maze.goal:
+            return t
+        action = controller(state)
+        state = (state[0] + action[0], state[1] + action[1])
+    return limit if state == maze.goal else None
+
+
+def test_ch25_ex10_controllers():
+    # 25-Robotics/ex_10, as in the community answer
+    cup = [[0] * 5 for _ in range(5)]
+    for r, c in [(1, 1), (2, 1), (2, 2), (2, 3), (1, 3)]:
+        cup[r][c] = 1
+    maze = Maze(cup, (0, 2), (4, 2))
+    assert walk(maze, lambda s: greedy_move(maze, s), 1000) is None  # back and forth in the cup
+    assert free_space_steps(cup, (0, 2), (4, 2)) == 10
+    rng = random.Random(10)
+    greedy_failures, deliberate, averages, bounds, longest = 0, [], [], [], 0
+    while len(deliberate) < 10:
+        grid = [[rng.random() < 0.3 for _ in range(8)] for _ in range(8)]
+        grid[0][0] = grid[7][7] = False
+        free = reachable(grid, (0, 0))
+        if (7, 7) not in free:
+            continue
+        maze = Maze(grid, (0, 0), (7, 7))
+        greedy_failures += walk(maze, lambda s: greedy_move(maze, s), 1000) is None
+        deliberate.append(free_space_steps(grid, (0, 0), (7, 7)))
+        # the reactive controller: a uniformly random free neighbour
+        walker = random.Random(len(deliberate))
+        runs = [walk(maze, lambda s: walker.choice(maze.actions(s)), 10 ** 6) for _ in range(200)]
+        assert None not in runs
+        edges = sum(len(maze.actions(cell)) for cell in free) // 2
+        averages.append(round(sum(runs) / len(runs)))
+        longest = max(longest, max(runs))
+        bounds.append(2 * edges * (len(free) - 1))
+    assert greedy_failures == 8
+    assert deliberate == [18, 14, 16, 16, 16, 18, 36, 14, 18, 16]
+    assert min(averages) == 239 and max(averages) == 1141
+    assert min(bounds) == 3420 and max(bounds) == 7592
+    assert all(a < b for a, b in zip(averages, bounds)) and longest == 7072
