@@ -501,3 +501,60 @@ def test_WumpusEnvironment_shoot():
 
 if __name__ == "__main__":
     pytest.main()
+
+
+# Edge cases
+
+def test_TableDrivenAgentProgram_unknown_percept_sequence():
+    program = TableDrivenAgentProgram({(('A', 'Clean'),): 'Right'})
+    assert program(('A', 'Dirty')) is None
+    # the percept history keeps growing, so a later known percept does not match
+    assert program(('A', 'Clean')) is None
+
+
+def test_TableDrivenAgentProgram_empty_table():
+    assert TableDrivenAgentProgram({})(('A', 'Clean')) is None
+
+
+def test_RandomAgentProgram_single_action():
+    program = RandomAgentProgram(['NoOp'])
+    assert {program(None) for _ in range(10)} == {'NoOp'}
+
+
+def test_vacuum_agents_on_clean_world():
+    for factory in (ReflexVacuumAgent, ModelBasedVacuumAgent):
+        env = TrivialVacuumEnvironment()
+        env.status = {(0, 0): 'Clean', (1, 0): 'Clean'}
+        agent = factory()
+        env.add_thing(agent, (0, 0))
+        env.run(10)
+        assert env.status == {(0, 0): 'Clean', (1, 0): 'Clean'}
+    # the model-based agent stops after learning that both squares are clean
+    assert agent.performance == -1
+
+
+def test_Environment_run_zero_steps():
+    env = TrivialVacuumEnvironment()
+    env.status = {(0, 0): 'Dirty', (1, 0): 'Dirty'}
+    agent = ReflexVacuumAgent()
+    env.add_thing(agent, (0, 0))
+    env.run(0)
+    assert env.status == {(0, 0): 'Dirty', (1, 0): 'Dirty'}
+    assert agent.performance == 0
+
+
+def test_Environment_without_agents_is_done():
+    env = TrivialVacuumEnvironment()
+    assert env.is_done()
+    env.run()
+    assert env.agents == []
+
+
+def test_XYEnvironment_bump_into_wall():
+    env = VacuumEnvironment(4, 4)
+    agent = Agent(lambda percept: 'Forward')
+    agent.direction = Direction(Direction.L)
+    env.add_thing(agent, (1, 1))
+    env.step()
+    assert agent.location == (1, 1)
+    assert env.percept(agent) == ('Clean', 'Bump')
