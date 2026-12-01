@@ -409,5 +409,5 @@ def test_probabilistic_grammar_with_an_unknown_word_and_a_rule_of_probability_ze
     grammar = ProbGrammar('p', ProbRules(S='A [1.0]'), ProbLexicon(A='x [1.0] | z [0.0]'))
     assert not grammar.isa('zzz', 'A') and grammar.rewrites_for('Q') == ()
     # z is in the lexicon with probability 0: it is never generated, and has probability 0
-    assert all(grammar.generate_random() == 'x' for _ in range(20))
+    assert all(grammar.generate_random() == ('x', 1.0) for _ in range(20))
     assert CYK_parse(['z'], grammar)['A', 0, 1] == 0 and CYK_parse(['x'], grammar)['A', 0, 1] == 1
