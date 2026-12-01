@@ -53,3 +53,28 @@ def test_markov_letters_follow_the_bigrams():
     assert initial == {'a': 1.0} and transition == {'a': {'b': 1.0}}
     letters = generate_markov_letters(20, initial, transition, np.random.default_rng(5))
     assert letters == ['a', 'b'] * (len(letters) // 2) + ['a'] * (len(letters) % 2)
+
+
+# Edge cases
+
+def test_om_with_zero_spread():
+    rng = np.random.default_rng(6)
+    assert {om(2, 0, rng) for _ in range(5)} == {100}
+
+
+def test_generators_with_zero_rates():
+    rng = np.random.default_rng(7)
+    assert generate_letters(0, rng) == []
+    assert render([], 32, 128).sum() == 0
+    assert generate_citation_world(0, rng)[2] == []
+    events, detections = generate_seismic_world([(0.0, 0.0)], T=1.0, event_rate=0, noise_rate=0, rng=rng)
+    assert events == [] and detections == []
+    aircraft, blips = generate_radar_world(5, aircraft_rate=0, false_alarm_rate=0, rng=rng)
+    assert aircraft == [] and blips == []
+
+
+def test_markov_letters_from_single_letter_words():
+    initial, transition = letter_bigram_model(['a', 'a'])
+    assert initial == {'a': 1.0} and transition == {}
+    letters = generate_markov_letters(10, initial, transition, np.random.default_rng(8))
+    assert set(letters) <= {'a'}

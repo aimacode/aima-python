@@ -810,3 +810,52 @@ def test_hmm_smoothing_and_viterbi_on_asymmetric_model():
     paths = list(itertools.product([0, 1], repeat=len(ev) + 1))
     best = max(paths, key=joint)
     assert viterbi(hmm, ev)[0] == [s == 0 for s in best[1:]]
+
+
+# Edge cases
+
+def test_prob_dist_single_value_and_unnormalized():
+    P = ProbDist('X', {'only': 3})
+    assert P['only'] == 1 and P['missing'] == 0
+    with pytest.raises(ZeroDivisionError):
+        ProbDist('Y', {'a': 0, 'b': 0})
+
+
+def test_enumerate_joint_ask_with_certain_evidence():
+    P = JointProbDist(['X', 'Y'])
+    P[T, T], P[T, F], P[F, T], P[F, F] = 0.5, 0.0, 0.0, 0.5
+    assert enumerate_joint_ask('X', dict(Y=T), P)[T] == 1
+
+
+def test_exact_inference_with_zero_and_one_probabilities():
+    net = BayesNet([('A', '', 1.0), ('B', 'A', {T: 0.0, F: 1.0})])
+    for ask in (enumeration_ask, elimination_ask):
+        assert ask('B', {}, net)[T] == 0
+        assert ask('A', {'B': F}, net)[T] == 1
+
+
+def test_single_variable_network():
+    net = BayesNet([('A', '', 0.3)])
+    assert math_isclose(enumeration_ask('A', {}, net)[T], 0.3)
+    assert math_isclose(elimination_ask('A', {}, net)[T], 0.3)
+    random.seed(1)
+    assert 0.2 < rejection_sampling('A', {}, net, 2000)[T] < 0.4
+    assert 0.2 < likelihood_weighting('A', {}, net, 2000)[T] < 0.4
+
+
+def math_isclose(a, b):
+    return abs(a - b) < 1e-12
+
+
+def test_forward_backward_on_empty_and_single_evidence():
+    hmm = HiddenMarkovModel([[0.7, 0.3], [0.3, 0.7]], [[0.9, 0.2], [0.1, 0.8]])
+    assert forward_backward(hmm, []) == [[0.5, 0.5]]
+    smoothed = forward_backward(hmm, [T])
+    assert np.allclose(smoothed[1], forward(hmm, [0.5, 0.5], T))
+    path, probabilities = viterbi(hmm, [T])
+    assert path == [T] and len(probabilities) == 1
+
+
+def test_fixed_lag_smoothing_without_enough_evidence():
+    hmm = HiddenMarkovModel([[0.7, 0.3], [0.3, 0.7]], [[0.9, 0.2], [0.1, 0.8]])
+    assert fixed_lag_smoothing(T, hmm, 2, [T, T], 2) is None
