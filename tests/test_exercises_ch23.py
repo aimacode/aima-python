@@ -113,6 +113,24 @@ def chart_grammar(rules):
     return Grammar('test', syntax, lexicon)
 
 
+def length_probability(rules, start, n):
+    """Probability that `start` generates a string of exactly n words, for a PCFG with
+    no empty rules (every symbol covers at least one word)."""
+    @functools.lru_cache(maxsize=None)
+    def length(symbol, m):
+        if symbol not in rules:
+            return 1.0 if m == 1 else 0.0
+        return sum(p * sequence(rhs, m) for rhs, p in rules[symbol])
+
+    @functools.lru_cache(maxsize=None)
+    def sequence(rhs, m):
+        if len(rhs) == 1:
+            return length(rhs[0], m)
+        return sum(length(rhs[0], k) * sequence(rhs[1:], m - k) for k in range(1, m - len(rhs) + 2))
+
+    return length(start, n)
+
+
 def test_ch23_ex3():
     # 23-Natural-Language-For-Communication/ex_3
     rules = pcfg(VP_PCFG)
@@ -126,6 +144,17 @@ def test_ch23_ex3():
     assert inside_probability(rules, 'VP', 'shoots the unwell well badly'.split()) == 0
     is_well = 0.2 * 0.8 * 0.5 + 0.2 * (0.1 * 0.5) * 0.5  # Copula Adjective, or Verb Adverb
     assert math.isclose(inside_probability(rules, 'VP', 'is well well'.split()), 0.2 * is_well * 0.5)
+    # as in the community answer
+    assert math.isclose(inside_probability(rules, 'VP', 'shoots the duck well well well'.split()), 1.5e-4)
+    assert math.isclose(inside_probability(rules, 'VP', 'is well well'.split()), 0.0085)
+    assert len(chart.parses('is well well', 'VP')) == 2
+    # the probability of a VP of exactly n words, by dynamic programming on the lengths
+    vocabulary = sorted({s for alts in rules.values() for rhs, _ in alts for s in rhs if s not in rules})
+    for n in range(1, 4):
+        brute = sum(inside_probability(rules, 'VP', list(s)) for s in itertools.product(vocabulary, repeat=n))
+        assert math.isclose(length_probability(rules, 'VP', n), brute)
+    assert [round(length_probability(rules, 'VP', n), 6) for n in (1, 2, 3)] == [0.1, 0.22, 0.544]
+    assert math.isclose(length_probability(rules, 'VP', 10), 0.544 * 0.2 ** 7)
 
 
 NP_PCFG = """
@@ -156,6 +185,12 @@ def test_ch23_ex4():
     assert math.isclose(inside_probability(rules, 'NP', 'the green green'.split()), adjective_noun + compound)
     # AdjString can repeat, so arbitrarily long NPs have nonzero probability
     assert inside_probability(rules, 'NP', ['the'] + ['small'] * 8 + ['village']) > 0
+    # as in the community answer
+    assert math.isclose(inside_probability(rules, 'NP', 'a small green village'.split()), 0.00225)
+    assert math.isclose(inside_probability(rules, 'NP', 'a green green green'.split()), 0.0015)
+    assert math.isclose(adjective_noun, 0.024) and math.isclose(compound, 0.0512)
+    assert math.isclose(inside_probability(rules, 'NP', 'the green green'.split()), 0.0752)
+    assert len(chart.parses('the green green', 'NP')) == 2
 
 
 def all_strings(max_length):
@@ -172,6 +207,28 @@ def test_ch23_ex6():
         n = len(s) // 2
         assert bool(anbn.parses(list(s))) == (s == 'a' * n + 'b' * n and len(s) % 2 == 0)
         assert bool(palindromes.parses(list(s))) == (len(s) % 2 == 0 and s == s[::-1])
+    # as in the community answer: the noncontracting grammar for ww, with shadows A, B, end
+    # markers AE, BE and hatted letters ah, bh, generates exactly the 30 strings ww up to length 8
+    rules = [(('S',), ('a', 'A', 'S')), (('S',), ('b', 'B', 'S')), (('S',), ('a', 'AE')), (('S',), ('b', 'BE')),
+             (('AE',), ('ah',)), (('BE',), ('bh',)), (('ah',), ('a',)), (('bh',), ('b',))]
+    for X in 'AB':
+        for y in 'ab':
+            rules += [((X, y), (y, X)), ((X, y + 'h'), (X.lower() + 'h', y))]
+    assert all(len(rhs) >= len(lhs) for lhs, rhs in rules)
+    seen, frontier, generated = {('S',)}, [('S',)], set()
+    while frontier:
+        form = frontier.pop()
+        if all(x in 'ab' for x in form):
+            generated.add(''.join(form))
+            continue
+        for lhs, rhs in rules:
+            for i in range(len(form) - len(lhs) + 1):
+                if form[i:i + len(lhs)] == lhs:
+                    new = form[:i] + rhs + form[i + len(lhs):]
+                    if len(new) <= 8 and new not in seen:
+                        seen.add(new)
+                        frontier.append(new)
+    assert generated == {w + w for w in all_strings(4)} and len(generated) == 30
 
 
 def parse_yield(edge):
@@ -199,6 +256,25 @@ def test_ch23_ex7():
         assert all(parse_yield(p) == sentence for p in parses)
         generates[name] = bool(parses)
     assert generates == {'A': False, 'B': True, 'C': True}
+    # as in the community answer: one parse tree in B and in C, and the six example sentences of
+    # each grammar (three English, three not) with the extended lexicon
+    assert [len(Chart(Grammar(n, grammars[n], EX7_LEXICON)).parses(sentence)) for n in 'ABC'] == [0, 1, 1]
+    lexicon = Lexicon(Pronoun='someone | she', Verb='walked | slept | ran',
+                      Adv='slowly | soundly | very | quickly | quietly', Prep='to | in | after', Article='the | a',
+                      Noun='supermarket | dog | dogs | park | station | cat | dinner | garden')
+    examples = {'A': ['the dog slept in the park', 'she ran very quickly to the station',
+                      'the cat slept very soundly after dinner', 'dog slept in park after the dinner',
+                      'she slept soundly very in the park', 'a dogs slept in the garden'],
+                'B': ['the dog ran quickly after the cat', 'she slept soundly in the garden',
+                      'a cat walked in the park after dinner', 'the the dog slept in the park',
+                      'dog ran quickly to the station', 'she slept quickly soundly slowly in the park'],
+                'C': ['a cat slept quietly in the garden', 'someone walked to the station after dinner',
+                      'she ran to the park very quickly', 'a the dog slept in the park',
+                      'she ran to the station quickly quickly', 'a dogs ran quickly to the station']}
+    for name, sentences in examples.items():
+        chart = Chart(Grammar(name, grammars[name], lexicon))
+        assert all(len(s.split()) >= 6 and chart.parses(s) for s in sentences)
+    assert not Chart(Grammar('B', grammars['B'], lexicon)).parses('she slept')
 
 
 def test_ch23_ex10():
@@ -207,6 +283,15 @@ def test_ch23_ex10():
     assert all(len(rhs) == 2 and all(s in cnf.rules or s in cnf.lexicon for s in rhs)
                for alts in cnf.rules.values() for rhs in alts)
     assert not any('S' in rhs for alts in cnf.rules.values() for rhs in alts)
+    # as in the community answer: 15 binary rules, 17 words for NP and 12 for VP
+    assert sum(len(alts) for alts in cnf.rules.values()) == 15
+    assert sorted(map(tuple, cnf.rules['S'])) == sorted(map(tuple, cnf.rules["S'"])) == \
+        [('NP', 'VP'), ("S'", "Conjunction_S'")]
+    assert cnf.rules["Conjunction_S'"] == [['Conjunction', "S'"]]
+    assert sorted(map(tuple, cnf.rules['NP'])) == [('Article', 'Noun'), ('Digit', 'Digit'), ('NP', 'PP'),
+                                                    ('NP', 'RelClause')]
+    assert len(cnf.lexicon['NP']) == 17 and len(cnf.lexicon['VP']) == 12
+    assert not {'Pronoun', 'Name', 'Verb'} & set(cnf.lexicon)
     # CYK_parse needs probabilities: 1 for every rule turns it into a recogniser
     as_pcfg = ProbGrammar('E0 CNF', {lhs: [(rhs, 1.0) for rhs in alts] for lhs, alts in cnf.rules.items()},
                           {cat: [(w, 1.0) for w in ws] for cat, ws in cnf.lexicon.items()})
@@ -261,6 +346,25 @@ def test_ch23_ex11():
     parses = Chart(Grammar('swims', rules, lexicon)).parses(sentence)
     assert all(parse_yield(p) == sentence for p in parses)
     assert len(parses) == count_derivations(rules, lexicon, 'S', sentence) > 1
+    # as in the community answer: two trees, and 22 entries of CYK on the CNF of the grammar
+    assert len(parses) == 2
+    cnf = to_cnf_grammar(Grammar('swims', rules, Lexicon(Noun='Sally | pools | streams | swims', Prep='in',
+                                                         Verb='pools | streams | swims', And='and')))
+    as_pcfg = ProbGrammar('swims CNF', {lhs: [(rhs, 1.0) for rhs in alts] for lhs, alts in cnf.rules.items()},
+                          {cat: [(w, 1.0) for w in ws] for cat, ws in cnf.lexicon.items()})
+    P = CYK_parse(sentence, as_pcfg)
+    entries = {(start, length): set() for start in range(6) for length in range(1, 7 - start)}
+    for (X, start, length), p in P.items():
+        if p > 0:
+            entries[start, length].add(X)
+    assert sum(map(len, entries.values())) == 22
+    assert entries[0, 1] == {'NP'} and entries[2, 1] == {'Prep'}
+    assert entries[1, 1] == entries[3, 1] == entries[5, 1] == {'NP', 'VP'}
+    assert entries[0, 2] == entries[0, 4] == entries[0, 6] == {'S'}
+    assert entries[2, 2] == entries[2, 4] == {'PP'}
+    assert entries[1, 3] == entries[3, 3] == entries[1, 5] == {'NP', 'VP'}
+    assert len(entries[4, 2]) == 2
+    assert not any(entries[start, length] for start, length in [(0, 3), (0, 5), (1, 2), (1, 4), (2, 3), (3, 2)])
 
 
 def test_ch23_ex12():
@@ -276,6 +380,9 @@ def test_ch23_ex12():
     chart = Chart(grammar)
     assert chart.parses('I smell the wumpus') and chart.parses('it smells the pit')
     assert not chart.parses('I smells the wumpus') and not chart.parses('it smell the pit')
+    # as in the community answer
+    assert chart.parses('they shoot it') and chart.parses('he smells me')
+    assert not chart.parses('they shoots it') and not chart.parses('he smell me')
 
 
 def test_ch23_ex13():
@@ -289,6 +396,13 @@ def test_ch23_ex13():
     verb_np = 1.0 * (0.4 * 0.4) * (0.8 * 0.01 * (0.6 * 0.3))
     assert math.isclose(P['S', 0, 3], max(modal, verb_np)) and modal > verb_np
     assert math.isclose(modal / (modal + verb_np), 0.00096 / (0.00096 + 0.0002304))
+    # as in the community answer: the two priors, their sum, and the posteriors
+    without_modal = ProbGrammar('can', ProbRules(S='NP VP [1.0]', VP='Verb NP [0.8]'), grammar.lexicon)
+    verb_tree = CYK_parse('I can fish'.split(), without_modal)['S', 0, 3]
+    assert math.isclose(P['S', 0, 3], 0.00096) and math.isclose(verb_tree, 0.0002304)
+    assert math.isclose(P['S', 0, 3] + verb_tree, 0.0011904)
+    assert round(P['S', 0, 3] / (P['S', 0, 3] + verb_tree), 3) == 0.806
+    assert round(verb_tree / (P['S', 0, 3] + verb_tree), 3) == 0.194
 
 
 def anbncn(s):
@@ -311,18 +425,24 @@ def test_ch23_ex14():
     for n in range(1, 4):  # every other string of the same length is rejected
         for s in map(''.join, itertools.product('abc', repeat=3 * n)):
             assert anbncn(s) == (s == 'a' * n + 'b' * n + 'c' * n)
+    # as in the community answer
+    assert anbncn('aabbcc') and not anbncn('aabbbc')
 
 
 def test_ch23_ex15():
     # 23-Natural-Language-For-Communication/ex_15
     grammar = Grammar('E1 agreement',
-                      Rules(NP='NounPlural | ArticleAny NounPlural | ArticleSg NounSg | AnSg NounSgVowel',
+                      Rules(NP='NounPlural | ArticleAny NounPlural | ArticleSg NounSg | AnSg NounSgVowel | '
+                               'ArticleAny NounSgVowel',
                             S='NP Verb'),
                       Lexicon(NounSg='wumpus | pit', NounSgVowel='agent', NounPlural='agents | wumpuses | pits',
                               ArticleAny='the', ArticleSg='a | the', AnSg='an', Verb='stinks'))
     chart = Chart(grammar)
     for phrase, ok in [('agents', True), ('an agent', True), ('agent', False), ('an agents', False),
                        ('a pit', True), ('the agents', True)]:
+        assert bool(chart.parses(phrase, 'NP')) == ok
+    # as in the community answer
+    for phrase, ok in [('the agent', True), ('a agent', False), ('an pit', False), ('a agents', False)]:
         assert bool(chart.parses(phrase, 'NP')) == ok
 
 
@@ -345,6 +465,25 @@ def test_ch23_ex20():
         best = max(itertools.permutations(phrase), key=logp)
         recovered += list(best) == phrase
     assert recovered >= 25  # six times the 1 in 24 of a random order
+    # as in the community answer: the words are permuted from a random order, so that ties do
+    # not favor the original one; recovered sequences of 3, 4, 5 words, and sequences with ties
+    results = []
+    for n in (3, 4, 5):
+        rng = random.Random(20)
+        recovered = ties = 0
+        for s in rng.sample(range(len(test) - n), 100):
+            phrase = test[s:s + n]
+            shuffled = phrase[:]
+            rng.shuffle(shuffled)
+            # rounded, so that exact ties do not depend on the order of the float additions
+            scores = {p: round(logp(p), 9) for p in itertools.permutations(shuffled)}
+            best = max(scores, key=scores.get)
+            recovered += list(best) == phrase
+            ties += sum(math.isclose(v, scores[best]) for v in scores.values()) > 1
+        results.append((recovered, ties))
+    assert results == [(47, 11), (31, 18), (23, 31)]
+    assert ' '.join(max(itertools.permutations('i have never seen a better programming language'.split()),
+                        key=logp)) == 'programming language never seen i have a better'
 
 
 def test_ch23_ex21():

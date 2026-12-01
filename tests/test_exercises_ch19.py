@@ -1,8 +1,9 @@
 """Tests for the exercises of chapter 19 (Knowledge in Learning)."""
 import itertools
+import math
 
 from aima.knowledge import FOILContainer
-from aima.logic import canonical_clause, conjuncts, fol_resolution, fol_resolvents, fol_to_cnf, unify
+from aima.logic import canonical_clause, conjuncts, disjuncts, fol_resolution, fol_resolvents, fol_to_cnf, unify
 from aima.utils import Expr, expr
 
 
@@ -15,6 +16,23 @@ def test_ch19_ex1():
                                                       expr('Language(Other, Portuguese)')]
     assert fol_resolution(clauses, expr('Language(Fernando, Portuguese)'))
     assert not fol_resolution(clauses, expr('Language(Fernando, Spanish)'), max_clauses=200)
+    # as in the community answer: Fernando speaks Portuguese, S is the Skolem constant of the
+    # negated conclusion, and the refutation takes four binary resolution steps
+    clauses = conjuncts(fol_to_cnf(determination)) + [expr('Nationality(Fernando, Brazil)'),
+                                                      expr('Language(Fernando, Portuguese)'),
+                                                      expr('Nationality(S, Brazil)')]
+    assert fol_resolution(clauses, expr('Language(S, Portuguese)'))
+    assert not fol_resolution(clauses, expr('Language(S, Spanish)'), max_clauses=200)
+    step = fol_resolvents(expr('~Language(S, Portuguese)'), clauses[0])
+    assert [canonical_clause(c) for c in step] == [
+        canonical_clause(expr('~Nationality(x, n) | ~Nationality(S, n) | ~Language(x, Portuguese)'))]
+    step = fol_resolvents(step[0], expr('Nationality(S, Brazil)'))
+    second = canonical_clause(expr('~Nationality(x, Brazil) | ~Language(x, Portuguese)'))
+    assert second in map(canonical_clause, step)
+    step = fol_resolvents(expr('~Nationality(x, Brazil) | ~Language(x, Portuguese)'),
+                          expr('Nationality(Fernando, Brazil)'))
+    assert step == [expr('~Language(Fernando, Portuguese)')]
+    assert fol_resolvents(step[0], expr('Language(Fernando, Portuguese)')) == [False]
 
 
 def test_ch19_ex5():
@@ -24,6 +42,22 @@ def test_ch19_ex5():
     for c1, c2, c in cases:
         resolvents = fol_resolvents(expr(c1), expr(c2))
         assert canonical_clause(expr(c)) in {canonical_clause(r) for r in resolvents}
+    # as in the community answer
+    # a. no C2 exists for C1 = P(x, y) => Q(x, y): a literal of C1 always survives
+    for c2 in ('P(A, B)', '~Q(A, B)', '~Q(u, v) | P(u, v)', 'Q(A, B) | P(A, B)', 'P(u, v) | ~Q(u, v)'):
+        for r in fol_resolvents(expr('~P(x, y) | Q(x, y)'), expr(c2)):
+            assert r is not False and canonical_clause(r) != canonical_clause(expr('P(A, B)'))
+            assert any(l.op == 'Q' or (l.op == '~' and l.args[0].op == 'P') for l in disjuncts(r))
+    # with the implication reversed, C2 = Q(A, B) works; b. and c.: one example of each kind
+    cases = [('~Q(x, y) | P(x, y)', 'Q(A, B)', 'P(A, B)'),
+             ('~Q(z) | P(A, B)', 'Q(w)', 'P(A, B)'),
+             ('P(A, B) | Q(z)', '~Q(w)', 'P(A, B)'),
+             ('~Q(z) | P(A, B)', 'Q(w) | P(A, B)', 'P(A, B)'),
+             ('~P(x, y) | Q(x, y)', '~Q(u, v) | P(u, F(v))', '~P(x, y) | P(x, F(y))'),
+             ('~P(x, y) | Q(x, F(y))', '~Q(u, v) | P(u, v)', '~P(x, y) | P(x, F(y))'),
+             ('~P(x, y) | ~Q(z) | P(x, F(y))', 'Q(w)', '~P(x, y) | P(x, F(y))')]
+    for c1, c2, c in cases:
+        assert canonical_clause(expr(c)) in {canonical_clause(r) for r in fol_resolvents(expr(c1), expr(c2))}
 
 
 def test_ch19_ex7():
@@ -37,6 +71,21 @@ def test_ch19_ex7():
                 for args in itertools.product('abcdeN', repeat=2) if set(args) != {'N'}}
     assert len(generated) == len(distinct) == 35
     assert all(any(v in 'abcde' for v in map(str, l.args)) for l in generated)
+    # as in the community answer: sum over k < r of C(r, k) n^(r-k) B_k, with B_k the Bell numbers
+    bell = [1, 1, 2, 5]
+
+    def count(n, r):
+        return sum(math.comb(r, k) * n ** (r - k) * bell[k] for k in range(r))
+
+    assert count(5, 2) == 35 and count(5, 3) == 230
+
+    def up_to_renaming(literal):
+        names = {}
+        return tuple(str(a) if str(a) in 'abcde' else names.setdefault(str(a), len(names)) for a in literal.args)
+
+    ternary = list(FOILContainer([expr('R(A, B, C)')]).new_literals([head, []]))
+    assert len(ternary) == 335  # new_literals repeats literals that differ only in the new names
+    assert len({up_to_renaming(l) for l in ternary}) == count(5, 3)
 
 
 PARENTS = [('Elizabeth', 'Anne'), ('Elizabeth', 'Andrew'), ('Philip', 'Anne'), ('Philip', 'Andrew'),
@@ -81,3 +130,22 @@ def test_ch19_ex8():
         assert expr('Ancestor')(e[x], e[y]) in closure
     for e in negative:
         assert expr('Ancestor')(e[x], e[y]) not in closure
+    # as in the community answer: 20 positive and 80 negative pairs, Parent(x, y) first
+    # (gain 27.86); in the second clause four literals tie at 7.00, and after Parent(x, z)
+    # the gain prefers Parent(z, w) (25.36) to Parent(z, y) (20.68)
+    assert (len(people), len(positive), len(negative)) == (10, 20, 80)
+    assert clauses[0] == [expr('Ancestor(x, y)'), [expr('Parent(x, y)')]]
+    kb = FOILContainer(list(facts))
+    z, w = expr('z'), expr('w')
+    assert math.isclose(kb.gain(expr('Parent(x, y)'), (positive, negative)), 12 * -math.log2(0.2))
+    assert math.isclose(kb.gain(expr('Parent(x, z)'), (positive, negative)), 14.7393, rel_tol=1e-4)
+    for a in positive:
+        if expr('Parent')(a[x], a[y]) in facts:
+            kb.tell(expr('Ancestor')(a[x], a[y]))
+    grand = [e for e in positive if expr('Parent')(e[x], e[y]) not in facts]
+    for literal in ('Parent(x, z)', 'Parent(z, y)', 'Ancestor(x, z)', 'Ancestor(z, y)'):
+        assert math.isclose(kb.gain(expr(literal), (grand, negative)), 6.9963, rel_tol=1e-4)
+    extended = [sum([list(kb.extend_example(e, expr('Parent(x, z)'))) for e in examples], [])
+                for examples in (grand, negative)]
+    assert math.isclose(kb.gain(expr('Parent(z, y)'), extended), 8 * math.log2(6))
+    assert math.isclose(kb.gain(expr('Parent(z, w)'), extended), 16 * (math.log2(6) - 1))

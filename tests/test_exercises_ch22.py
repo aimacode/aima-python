@@ -75,6 +75,16 @@ def test_ch22_ex3():
 
     for other in (alpha * 0.5, alpha * 0.9, alpha * 1.1, alpha * 2):
         assert error(alpha) < error(other)
+    # as in the community answer: over all ranks, and over the ranks 10 to 1000
+    assert (sum(counts), len(counts), counts.count(1)) == (122826, 6325, 2425)
+    assert counts[:5] == [4330, 4162, 3609, 3585, 2228]
+    assert round(alpha) == 7638
+    middle = slice(9, 1000)
+    alpha_middle = math.exp(np.mean(np.log(f[middle]) + np.log(ranks[middle])))
+    assert round(alpha_middle) == 14864
+    ratio = f[middle] / (alpha_middle / ranks[middle])
+    assert round(ratio.min(), 2) == 0.79 and round(ratio.max(), 2) == 1.50
+    assert round(np.polyfit(np.log(ranks[middle]), np.log(f[middle]), 1)[0], 2) == -1.13
 
 
 def letter_model(texts):
@@ -101,6 +111,33 @@ def test_ch22_ex4():
         chunks = [text[i:i + 300] for i in range(0, 3000, 300)]
         correct = sum(max(models, key=lambda m: log_score(models[m], chunk)) == author for chunk in chunks)
         assert correct >= 8
+    # as in the community answer: correct chunks of 300, 30 and 10 words, for Austen and for Abbott
+    def char_score(n):
+        def score(model, text):
+            total = 0.0
+            for word in text:
+                w = ' ' + word
+                for i in range(len(w) - n + 1):
+                    dist = model.cond_prob.get(tuple(w[i:i + n - 1]))
+                    total += math.log(dist[w[i + n - 1]] if dist and dist[w[i + n - 1]] > 0 else 1e-6)
+            return total
+        return score
+
+    def word_score(model, text):
+        return sum(math.log(model[w] if model[w] > 0 else 1e-6) for w in text)
+
+    def correct_chunks(models, score):
+        return [tuple(sum(max(models, key=lambda m: score(models[m], text[i:i + size])) == author
+                          for i in range(0, 3000, size)) for author, text in held_out.items())
+                for size in (300, 30, 10)]
+
+    expected = {1: [(9, 7), (71, 58), (185, 163)], 2: [(10, 10), (89, 82), (232, 204)],
+                3: [(10, 10), (90, 89), (240, 215)]}
+    for n, counts in expected.items():
+        models = {a: NgramCharModel(n, t[:15000]) for a, t in authors.items()}
+        assert correct_chunks(models, char_score(n)) == counts
+    assert correct_chunks({a: UnigramWordModel(t[:15000]) for a, t in authors.items()},
+                          word_score) == [(10, 10), (95, 77), (267, 197)]
 
 
 def test_ch22_ex5():
@@ -126,3 +163,6 @@ def test_ch22_ex5():
     majority = max(Counter(l for _, l in train).items(), key=lambda kv: kv[1])[0]
     baseline = np.mean([label == majority for _, label in test])
     assert accuracy > baseline
+    # as in the community answer
+    assert len(train) == len(test) == 25 and Counter(l for _, l in test) == {'spam': 15, 'ham': 10}
+    assert accuracy == 1.0 and baseline == 0.6
