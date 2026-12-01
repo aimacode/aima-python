@@ -831,3 +831,50 @@ def test_constraints_compare_ints_by_value():
 
 if __name__ == "__main__":
     pytest.main()
+
+
+# Edge cases
+
+def test_csp_single_variable():
+    csp = CSP(['X'], {'X': [1, 2]}, {'X': []}, lambda A, a, B, b: True)
+    assert backtracking_search(csp) == {'X': 1}
+    assert AC3(csp)[0]
+    assert min_conflicts(csp) is not None
+    assert tree_csp_solver(CSP(['X'], {'X': [1, 2]}, {'X': []}, lambda A, a, B, b: True)) == {'X': 1}
+
+
+def test_csp_empty_domain():
+    csp = CSP(['X', 'Y'], {'X': [], 'Y': [1]}, {'X': ['Y'], 'Y': ['X']}, different_values_constraint)
+    assert backtracking_search(csp) is None
+    assert backtracking_search(CSP(['X', 'Y'], {'X': [], 'Y': [1]}, {'X': ['Y'], 'Y': ['X']},
+                                   different_values_constraint), inference=forward_checking) is None
+
+
+def test_csp_without_solution():
+    two_colors = MapColoringCSP(list('RG'), 'A: B C; B: C')
+    assert backtracking_search(two_colors, select_unassigned_variable=mrv,
+                               order_domain_values=lcv, inference=mac) is None
+    assert min_conflicts(MapColoringCSP(list('RG'), 'A: B C; B: C'), max_steps=50) is None
+    assert AC3(MapColoringCSP(list('R'), 'A: B'))[0] is False
+    assert AC3b(MapColoringCSP(list('R'), 'A: B'))[0] is False
+    assert AC4(MapColoringCSP(list('R'), 'A: B'))[0] is False
+
+
+def test_csp_already_assigned_domains():
+    # singleton domains that already satisfy every constraint
+    csp = MapColoringCSP(list('RGB'), 'A: B; B: C')
+    csp.domains = {'A': ['R'], 'B': ['G'], 'C': ['R']}
+    assert backtracking_search(csp, inference=forward_checking) == {'A': 'R', 'B': 'G', 'C': 'R'}
+    assert min_conflicts(csp, max_steps=0) == {'A': 'R', 'B': 'G', 'C': 'R'}
+
+
+def test_nqueens_csp_small_boards():
+    assert backtracking_search(NQueensCSP(1)) == {0: 0}
+    assert backtracking_search(NQueensCSP(2)) is None
+    assert backtracking_search(NQueensCSP(3)) is None
+
+
+def test_nary_csp_without_solution():
+    csp = NaryCSP({'A': {1, 2}, 'B': {1, 2}}, [Constraint(('A', 'B'), lambda a, b: a + b == 5)])
+    assert ac_solver(csp) is False
+    assert ac_search_solver(csp) is None
