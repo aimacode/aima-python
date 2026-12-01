@@ -865,7 +865,9 @@ def test_csp_already_assigned_domains():
     csp = MapColoringCSP(list('RGB'), 'A: B; B: C')
     csp.domains = {'A': ['R'], 'B': ['G'], 'C': ['R']}
     assert backtracking_search(csp, inference=forward_checking) == {'A': 'R', 'B': 'G', 'C': 'R'}
-    assert min_conflicts(csp, max_steps=0) == {'A': 'R', 'B': 'G', 'C': 'R'}
+    assert min_conflicts(csp, max_steps=1) == {'A': 'R', 'B': 'G', 'C': 'R'}
+    # the loop of Figure 6.8 never runs, so there is no step at which to return it
+    assert min_conflicts(csp, max_steps=0) is None
 
 
 def test_nqueens_csp_small_boards():
@@ -876,5 +878,5 @@ def test_nqueens_csp_small_boards():
 
 def test_nary_csp_without_solution():
     csp = NaryCSP({'A': {1, 2}, 'B': {1, 2}}, [Constraint(('A', 'B'), lambda a, b: a + b == 5)])
-    assert ac_solver(csp) is False
+    assert ac_solver(csp) is None
     assert ac_search_solver(csp) is None

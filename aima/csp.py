@@ -478,7 +478,10 @@ def backtracking_search(csp, select_unassigned_variable=first_unassigned_variabl
 
 
 def min_conflicts(csp, max_steps=100000):
-    """Solve a CSP by stochastic Hill Climbing on the number of conflicts."""
+    """[Figure 6.8] Solve a CSP by stochastic hill climbing on the number of
+    conflicts. As in the figure, the assignment is tested only at the start of
+    each of the max_steps steps, so with max_steps = 0 the result is None
+    (failure) even when the initial assignment is already a solution."""
     # Generate a complete assignment for all variables (probably with conflicts)
     csp.current = current = {}
     for var in csp.variables:
@@ -492,8 +495,7 @@ def min_conflicts(csp, max_steps=100000):
         var = random.choice(conflicted)
         val = min_conflicts_value(csp, var, current)
         csp.assign(var, val, current)
-    # the last step (or the initial assignment, when max_steps is 0) may be a solution
-    return None if csp.conflicted_vars(current) else current
+    return None
 
 
 def min_conflicts_value(csp, var, current):
@@ -1222,14 +1224,14 @@ class ACSolver:
 
     def domain_splitting(self, domains=None, to_do=None, arc_heuristic=sat_up):
         """
-        Return a solution to the current CSP or False if there are no solutions
-        to_do is the list of arcs to check
+        Return a solution to the current CSP, or None (failure, as in the rest of
+        this module) if there is none; to_do is the list of arcs to check.
         """
         if domains is None:
             domains = self.csp.domains
         consistency, new_domains, _ = self.GAC(domains, to_do, arc_heuristic)
         if not consistency:
-            return False
+            return None
         elif all(len(new_domains[var]) == 1 for var in domains):
             return {var: first(new_domains[var]) for var in domains}
         else:
@@ -1239,8 +1241,10 @@ class ACSolver:
                 new_doms1 = extend(new_domains, var, dom1)
                 new_doms2 = extend(new_domains, var, dom2)
                 to_do = self.new_to_do(var, None)
-                return self.domain_splitting(new_doms1, to_do, arc_heuristic) or \
-                       self.domain_splitting(new_doms2, to_do, arc_heuristic)
+                solution = self.domain_splitting(new_doms1, to_do, arc_heuristic)
+                if solution is None:
+                    solution = self.domain_splitting(new_doms2, to_do, arc_heuristic)
+                return solution
 
 
 def partition_domain(dom):
@@ -1301,7 +1305,7 @@ def ac_search_solver(csp, arc_heuristic=sat_up):
         solution = depth_first_tree_search(ACSearchSolver(csp, arc_heuristic=arc_heuristic)).state
     except:
         return solution
-    if solution:
+    if solution is not None:
         return {var: first(solution[var]) for var in solution}
 
 
