@@ -53,6 +53,10 @@ def test_ch11_ex5():
     for step in opt:
         assert {frozenset(s) for s in pes[step]} <= {frozenset(s) for s in opt[step]}
     assert problem.intersects_goal(opt)
+    # as in the community answer: 4 optimistic and 2 pessimistic states after the HLA,
+    # and the pessimistic set contains a goal state
+    assert (len(opt[1]), len(pes[1])) == (4, 2)
+    assert problem.intersects_goal(pes)
 
 
 def assignment_problem(temporary=True):
@@ -111,6 +115,7 @@ def test_ch11_ex10():
     # 11-Planning-And-Acting-In-The-Real-World/ex_10
     problems = [('On(C, A) & On(A, Table) & On(B, Table) & Clear(C) & Clear(B)', 'On(A, B) & On(B, C)', 'ABC'),
                 ('On(A, B) & On(B, Table) & Clear(A)', 'On(B, A)', 'AB')]
+    lengths = []
     for initial, goal, blocks in problems:
         blocks = list(blocks)
         two_schemas = breadth_first_graph_search(ForwardPlan(blocks_world(initial, goal, blocks))).solution()
@@ -118,6 +123,8 @@ def test_ch11_ex10():
                   if f.op in ('On', 'Clear')}
         goal_set = {(f.op,) + tuple(map(str, f.args)) for f in blocks_world(initial, goal, blocks).goals}
         assert conditional_plan_length(as_set, goal_set, blocks) == len(two_schemas)
+        lengths.append(len(two_schemas))
+    assert lengths == [3, 2]  # as in the community answer
 
 
 # Medication problem: a world is (dehydrated, disease, side_effect)
@@ -181,3 +188,5 @@ def test_ch11_ex15():
 
     disease, dehydration = run(start, plan, [])
     assert 'Medicate' in disease and 'Medicate' not in dehydration
+    # as in the community answer: Test, then Medicate or Drink
+    assert (disease, dehydration) == (['Test', 'Medicate'], ['Test', 'Drink'])

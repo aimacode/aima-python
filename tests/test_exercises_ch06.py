@@ -5,7 +5,7 @@ import random
 
 from aima.csp import (AC3, AC3b, AC4, CSP, Crossword, MapColoringCSP, Sudoku, Zebra,
                       ac_search_solver, backtracking_search, crossword1, csp_crossword, easy1,
-                      forward_checking, lcv, mac, make_arc_consistent, min_conflicts, mrv,
+                      forward_checking, lcv, mac, make_arc_consistent, min_conflicts, mrv, revise,
                       parse_neighbors, topological_sort, tree_csp_solver, words1)
 
 AUSTRALIA = 'SA: WA NT Q NSW V; NT: WA Q; NSW: Q V; T: '
@@ -314,16 +314,33 @@ def ac3_with(assignment):
     return consistent, csp.curr_domains
 
 
+def revise_in_order(assignment):
+    csp = MapColoringCSP(list('RGB'), AUSTRALIA)
+    csp.support_pruning()
+    for var, val in assignment.items():
+        csp.curr_domains[var] = [val]
+    for xi, xj in [('SA', 'WA'), ('SA', 'V'), ('NT', 'WA'), ('NT', 'SA'), ('NSW', 'V'), ('NSW', 'SA'),
+                   ('Q', 'SA'), ('Q', 'NT'), ('Q', 'NSW')]:
+        revise(csp, xi, xj, [])
+    return {v: ''.join(d) for v, d in csp.curr_domains.items()}
+
+
 def test_ch06_ex11():
     # 6-Constraint-Satisfaction-Problems/ex_11
     consistent, domains = ac3_with({'WA': 'G', 'V': 'R'})
     assert not consistent and any(not d for d in domains.values())
+    # as in the community answer: the revisions in the order of the answer empty Q
+    assert revise_in_order({'WA': 'G', 'V': 'R'}) == {'SA': 'B', 'WA': 'G', 'NT': 'R', 'Q': '',
+                                                      'NSW': 'G', 'V': 'R', 'T': 'RGB'}
 
 
 def test_ch06_ex12():
     # 6-Constraint-Satisfaction-Problems/ex_12
     consistent, domains = ac3_with({'WA': 'R', 'V': 'B'})
     assert not consistent and any(not d for d in domains.values())
+    # as in the community answer: the revisions in the order of the answer empty Q
+    assert revise_in_order({'WA': 'R', 'V': 'B'}) == {'SA': 'G', 'WA': 'R', 'NT': 'B', 'Q': '',
+                                                      'NSW': 'R', 'V': 'B', 'T': 'RGB'}
 
 
 def random_binary_csp(rng, n=6, d=4, density=0.5, tightness=0.3):
@@ -344,15 +361,19 @@ def random_binary_csp(rng, n=6, d=4, density=0.5, tightness=0.3):
 def test_ch06_ex14():
     # 6-Constraint-Satisfaction-Problems/ex_14
     rng = random.Random(14)
+    checks = [0, 0, 0]
     for _ in range(30):
         csp = random_binary_csp(rng)
         results = []
-        for algorithm in (AC3, AC3b, AC4):
+        for i, algorithm in enumerate((AC3, AC3b, AC4)):
             c = copy.deepcopy(csp)
-            consistent, _ = algorithm(c)
+            consistent, count = algorithm(c)
+            checks[i] += count
             results.append((consistent, {v: sorted(c.curr_domains[v]) for v in c.variables}
                             if consistent else None))
         assert results[0] == results[1] == results[2]
+    # as in the community answer: consistency checks of AC-3, AC-3b and AC-4
+    assert checks == [2616, 1467, 7026]
 
 
 def root_to_leaf_tree_solver(csp):
@@ -380,6 +401,8 @@ def test_ch06_ex15():
 
     assert is_solution(chain(), tree_csp_solver(chain()))
     assert root_to_leaf_tree_solver(chain()) is None
+    # as in the community answer
+    assert tree_csp_solver(chain()) == {'A': 1, 'B': 2, 'C': 1}
 
 
 def test_ch06_ex16():
@@ -390,6 +413,16 @@ def test_ch06_ex16():
     result = min_conflicts(sudoku, max_steps=500)
     assert result is None or (not sudoku.conflicted_vars(result) and
                               all(result[v] == givens[v] for v in givens))
+    # as in the community answer: stuck with 20 conflicted squares after 500 steps,
+    # while the run with seed 3 solves the puzzle after 677 steps
+    assert len(givens) == 32
+    assert result is None and len(sudoku.conflicted_vars(sudoku.current)) == 20
+    random.seed(3)
+    sudoku = Sudoku(easy1)
+    assert min_conflicts(sudoku, max_steps=676) is None
+    random.seed(3)
+    sudoku = Sudoku(easy1)
+    assert not sudoku.conflicted_vars(min_conflicts(sudoku, max_steps=677))
 
 
 def is_forest(nodes, edges):
@@ -430,6 +463,9 @@ def test_ch06_ex19():
                                for c in itertools.combinations(nodes, r)
                                if is_forest(nodes - set(c), edges))
     assert len(cycle_cutset(*graphs[0])) == 1
+    # as in the community answer
+    assert [len(cycle_cutset(*g)) for g in graphs] == [1, 3, 2]
+    assert cycle_cutset(*graphs[0]) == {'SA'}
 
 
 def domino_csp(squares):
@@ -453,10 +489,16 @@ def test_ch06_ex20():
     # 6-Constraint-Satisfaction-Problems/ex_20
     board = domino_csp([(r, c) for r in range(2) for c in range(5)])
     assert is_solution(board, backtracking_search(board, inference=forward_checking))
+    assert len(all_solutions(board)) == 8  # as in the community answer
     six = domino_csp([(0, c) for c in range(6)])
     edges = [(a, b) for a in six.variables for b in six.neighbors[a] if a < b]
     assert is_forest(set(six.variables), edges)
     assert is_solution(six, tree_csp_solver(six))
+    # as in the community answer: the only tiling of the row of 6 squares
+    assert all_solutions(six) == [tree_csp_solver(domino_csp([(0, c) for c in range(6)]))]
+    assert tree_csp_solver(domino_csp([(0, c) for c in range(6)])) == {(0, c): 'EW'[c % 2] for c in range(6)}
+    # and the T of 4 squares has none
+    assert all_solutions(domino_csp([(0, 0), (0, 1), (0, 2), (1, 1)])) == []
     # a 2x4 board without two opposite corners has 2 squares of one colour and 4 of the other
     mutilated = domino_csp([(r, c) for r in range(2) for c in range(4) if (r, c) not in ((0, 0), (1, 3))])
     assert backtracking_search(mutilated, inference=forward_checking) is None

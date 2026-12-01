@@ -240,6 +240,11 @@ def test_ch07_ex11():
                     ('A & (B | C)', '(A & B) | (A & C)'), ('A | (B & C)', '(A | B) & (A | C)')]
     for a, b in equivalences:
         assert tt_true('(%s) <=> (%s)' % (a, b))
+    # as in the community answer: the truth table of the distributivity of & over |
+    rows = list(itertools.product([True, False], repeat=3))
+    left = [pl_true(expr('A & (B | C)'), dict(zip(map(expr, 'ABC'), r))) for r in rows]
+    right = [pl_true(expr('(A & B) | (A & C)'), dict(zip(map(expr, 'ABC'), r))) for r in rows]
+    assert left == right == [True, True, True, False, False, False, False, False]
 
 
 def classify(sentence):
@@ -269,6 +274,9 @@ def test_ch07_ex13():
                  ('Big | Dumb | (Big ==> Dumb)', 'valid'), ('(Big & Dumb) | ~Dumb', 'neither')]
     for sentence, expected in sentences:
         assert classify(sentence) == expected
+    # as in the community answer: the number of rows in which each sentence is true
+    assert [(len(models(s)), 2 ** len(prop_symbols(expr(s)))) for s, _ in sentences] == \
+        [(2, 2), (3, 4), (3, 4), (4, 4), (8, 8), (4, 4), (3, 4)]
 
 
 def test_ch07_ex14():
@@ -296,11 +304,28 @@ S25 = ['A <=> (B | E)', 'E ==> D', '(C & F) ==> ~B', 'E ==> B', 'B ==> F', 'B ==
 S26 = ['A <=> (C | E)', 'E ==> D', '(B & F) ==> ~C', 'E ==> C', 'C ==> F', 'C ==> B']
 
 
+def resolvent(a, b):
+    """The literals of the single resolvent of two clauses (the empty set for the empty clause)."""
+    [c] = pl_resolve(expr(a), expr(b))
+    return set() if c is False or c == expr('False') else set(map(str, disjuncts(c)))
+
+
 def test_ch07_ex15():
     # 7-Logical-Agents/ex_15
     kb = ' & '.join('(%s)' % s for s in S25)
     assert resolution_entails(kb, '~A & ~B')
     assert tt_entails(expr(kb), expr('~A & ~B'))
+    # as in the community answer: the resolution steps
+    assert {frozenset(map(str, disjuncts(c))) for c in conjuncts(to_cnf(expr(kb)))} == {
+        frozenset(c) for c in [{'~A', 'B', 'E'}, {'~B', 'A'}, {'~E', 'A'}, {'~E', 'D'}, {'~C', '~F', '~B'},
+                               {'~E', 'B'}, {'~B', 'F'}, {'~B', 'C'}]}
+    assert resolvent('~B | F', '~C | ~F | ~B') == {'~B', '~C'}
+    assert resolvent('~B | ~C', '~B | C') == {'~B'}
+    assert resolvent('~B', '~E | B') == {'~E'}
+    assert resolvent('~A | B | E', '~B') == {'~A', 'E'}
+    assert resolvent('~A | E', '~E') == {'~A'}
+    assert resolvent('A | B', '~A') == {'B'}
+    assert resolvent('B', '~B') == set()
 
 
 def test_ch07_ex16():
@@ -380,12 +405,27 @@ def test_ch07_ex20():
     assert not satisfiable(' & '.join('(%s)' % c for c in every))
     for seven in itertools.combinations(every, 7):
         assert satisfiable(' & '.join('(%s)' % c for c in seven))
+        # as in the community answer: exactly one model is left
+        assert len(models(' & '.join('(%s)' % c for c in seven))) == 1
 
 
 def test_ch07_ex21():
     # 7-Logical-Agents/ex_21
     kb = '(A | B) & (~A | C) & (~B | D) & (~C | G) & (~D | G)'
     assert resolution_entails(kb, 'G') and tt_entails(expr(kb), expr('G'))
+    # as in the community answer: the resolution chain
+    assert resolvent('A | B', '~A | C') == {'B', 'C'}
+    assert resolvent('B | C', '~B | D') == {'C', 'D'}
+    assert resolvent('C | D', '~C | G') == {'D', 'G'}
+    assert resolvent('D | G', '~D | G') == {'G'}
+    assert resolvent('G', '~G') == set()
+    # and 2n^2 + 1 semantically distinct clauses of two literals on n symbols
+    for n in (1, 2, 3):
+        names = [expr('X%d' % i) for i in range(n)]
+        literals = names + [~x for x in names]
+        tables = {tuple(pl_true(a | b, dict(zip(names, v))) for v in itertools.product([True, False], repeat=n))
+                  for a in literals for b in literals}
+        assert len(tables) == 2 * n * n + 1
 
 
 def test_ch07_ex22():
@@ -452,6 +492,12 @@ def test_ch07_ex24():
     sentence = '(A ==> B) & (B ==> C) & (C ==> ~A)'
     model = dnf_model(to_dnf(sentence))
     assert model is not None and bool(dpll_satisfiable(expr(sentence)))
+    # as in the community answer: 8 terms, 4 of them consistent, the first one returned
+    terms = disjuncts(to_dnf(sentence))
+    assert len(terms) == 8
+    assert sum(dnf_model(t) is not None for t in terms) == 4
+    assert model == {expr('A'): False, expr('B'): True, expr('C'): True}
+    assert len(models(sentence)) == 3 and all(not m[expr('A')] for m in models(sentence))
 
 
 def check_clausal_form(sentences):
@@ -480,6 +526,23 @@ def test_ch07_ex25():
 def test_ch07_ex26():
     # 7-Logical-Agents/ex_26
     check_clausal_form(S26)
+    # as in the community answer: the calls of DPLL, branching on the symbols in alphabetical order
+    import aima.logic as logic
+    calls, original = [], logic.dpll
+
+    def recorded(clauses, symbols, model, heuristic=logic.no_branching_heuristic):
+        calls.append(''.join(('' if v else '~') + str(k) for k, v in sorted(model.items(), key=lambda kv: str(kv[0]))))
+        return original(clauses, symbols, model, heuristic)
+
+    sentence = expr(' & '.join('(%s)' % x for x in S26))
+    logic.dpll = recorded
+    try:
+        model = recorded(conjuncts(to_cnf(sentence)), sorted(prop_symbols(sentence), key=str), {})
+    finally:
+        logic.dpll = original
+    assert calls == ['', 'D', 'AD', 'ABD', 'ABCD', 'ABCD~F', 'AB~CD', 'AB~CDE', 'A~BD', 'A~BDF',
+                     'A~B~CDF', 'A~B~CDEF', '~AD', '~AD~E', '~A~CD~E']
+    assert model == {expr('A'): False, expr('C'): False, expr('D'): True, expr('E'): False}
 
 
 def random_cnf(rng, n, m, k):
@@ -494,6 +557,7 @@ def test_ch07_ex27():
     n, m, trials = 5, 30, 20
     rate = {k: sum(satisfiable(random_cnf(rng, n, m, k)) for _ in range(trials)) for k in (3, 4)}
     assert rate[4] >= rate[3]
+    assert rate == {3: 9, 4: 20}  # as in the community answer
 
 
 def exactly(k, names):
@@ -537,6 +601,14 @@ def test_ch07_ex33():
     kb = '(S1 <=> ((S0 & A0) | (~S0 & B0))) & (A0 | B0) & ~(A0 & B0) & ~S0 & A0'
     assert resolution_entails(kb, '~S1')
     assert tt_entails(expr(kb), expr('~S1'))
+    # as in the community answer: the five clauses of the axiom (plus a valid one), and the refutation
+    clauses = {frozenset(map(str, disjuncts(c))) for c in conjuncts(to_cnf(expr('S1 <=> ((S0 & A0) | (~S0 & B0))')))}
+    assert clauses == {frozenset(c) for c in [{'~S0', '~A0', 'S1'}, {'S0', '~B0', 'S1'}, {'~S1', 'S0', 'B0'},
+                                               {'~S1', '~S0', 'A0'}, {'~S1', 'A0', 'B0'}, {'~S1', 'S0', '~S0'}]}
+    assert resolvent('S1', '~S1 | S0 | B0') == {'S0', 'B0'}
+    assert resolvent('S0 | B0', '~S0') == {'B0'}
+    assert resolvent('B0', '~A0 | ~B0') == {'~A0'}
+    assert resolvent('~A0', 'A0') == set()
 
 
 def wumpus_world(agent, seed, pits=None, wumpus=None, gold=None):
@@ -585,6 +657,7 @@ def test_ch07_ex35():
     assert beliefs[True][pit_at(3, 1)] is True
     # on seeded worlds the 1-CNF belief state is sound, and with B and S it is complete
     unsafe_entries = {False: 0, True: 0}
+    deaths, scores = {False: 0, True: 0}, {False: 0, True: 0}
     for seed in range(40):
         for extra in (False, True):
             agent = OneCNFWumpusAgent(4, extra_symbols=extra)
@@ -605,5 +678,10 @@ def test_ch07_ex35():
                     belief = {k: v for k, v in agent.belief.items() if k.op in ('P', 'W')}
                     assert all(full.get(k) == v for k, v in belief.items())
                     assert belief == full or not extra
+            deaths[extra] += not explorer.alive
+            scores[extra] += explorer.performance
     # only the agent without the extra symbols walks into squares the full KB proves unsafe
     assert unsafe_entries[True] == 0 < unsafe_entries[False]
+    # as in the community answer
+    assert unsafe_entries[False] == 4
+    assert deaths == {False: 24, True: 21} and scores == {False: -11593, True: -8631}

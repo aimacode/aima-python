@@ -94,6 +94,18 @@ def test_ch12_ex22():
         assert truthful == (deal[2] == 'AK')
         if truthful:
             assert knows(carlos, deal, worlds)
+    # as in the community answer: 19 deals, and in every order of play someone knows
+    # his hand at the latest on the 5th turn
+    assert len(deals()) == 19
+    longest = 0
+    for order in itertools.permutations(range(3)):
+        for deal in deals():
+            worlds, turn = deals(), 0
+            while not knows(order[turn % 3], deal, worlds):
+                worlds = announce_dont_know(order[turn % 3], worlds)
+                turn += 1
+            longest = max(longest, turn + 1)
+    assert longest == 5
 
 
 TOKEN = re.compile(r'\s*(with|and|,|=|>|<|\$?[\d.]+\s*(?:GHz|GB)?|[A-Za-z]+)')
@@ -128,3 +140,5 @@ def test_ch12_ex29():
     assert modifiers == [('CPU', '>', 2.5), ('price', '<', 500.0)]
     offers = [{'CPU': 3.0, 'price': 450}, {'CPU': 2.0, 'price': 300}, {'CPU': 3.2, 'price': 700}]
     assert [o for o in offers if matches(o, modifiers)] == [offers[0]]
+    # as in the community answer: only the first computer, and a modifier may be a bare attribute
+    assert parse_description('computer with CPU') == ('computer', [('CPU', None, None)])

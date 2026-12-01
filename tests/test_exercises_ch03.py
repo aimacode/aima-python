@@ -610,9 +610,17 @@ def test_ch03_ex20():
 
 # ex_21 _______________________________________________________________________
 
+def expansions(search, problem, *args):
+    instrumented = InstrumentedProblem(problem)
+    search(instrumented, *args)
+    return instrumented.succs
+
+
 def iterative_lengthening_search(problem):
     limit = 0
+    iterative_lengthening_search.iterations = 0
     while True:
+        iterative_lengthening_search.iterations += 1
         discarded = math.inf
 
         def dfs(node):
@@ -636,14 +644,24 @@ def iterative_lengthening_search(problem):
 
 def test_ch03_ex21():
     # 3-Solving-Problems-By-Searching/ex_21
+    found = []
     for seed in range(2):
         problem = EightPuzzle(scramble(6, seed))
         assert iterative_lengthening_search(problem).path_cost == uniform_cost_search(problem).path_cost
+        found.append((iterative_lengthening_search.iterations,
+                      expansions(iterative_lengthening_search, problem), expansions(uniform_cost_search, problem)))
     rng = random.Random(21)
     cities = {i: (rng.random(), rng.random()) for i in range(5)}
     problem = TravelingSalesman(cities, (0,))
     assert math.isclose(iterative_lengthening_search(problem).path_cost,
                         uniform_cost_search(problem).path_cost)
+    # as in the community answer: d + 1 iterations with unit costs, and about
+    # one iteration per node with real-valued costs
+    assert found == [(3, 12, 6), (7, 367, 56)]
+    assert round(uniform_cost_search(problem).path_cost, 3) == 1.788
+    assert expansions(iterative_lengthening_search, problem) == 1197
+    assert iterative_lengthening_search.iterations == 49
+    assert expansions(uniform_cost_search, problem) == 48
 
 
 # ex_22 _______________________________________________________________________
@@ -725,15 +743,33 @@ def test_ch03_ex24():
 
 def test_ch03_ex26():
     # 3-Solving-Problems-By-Searching/ex_26
+    table, noise_rng = [], random.Random(26)
     for seed in range(4):
         problem = EightPuzzle(scramble(14, seed))
         assert (recursive_best_first_search(problem, manhattan).path_cost ==
                 astar_search(problem, manhattan).path_cost)
+        noise = {}
+
+        def noisy(node):
+            if node.state not in noise:
+                noise[node.state] = noise_rng.random() * 0.1
+            return manhattan(node) + noise[node.state]
+
+        assert recursive_best_first_search(problem, noisy).path_cost == astar_search(problem, manhattan).path_cost
+        table.append((astar_search(problem, manhattan).path_cost,
+                      expansions(astar_search, problem, manhattan),
+                      expansions(recursive_best_first_search, problem, manhattan),
+                      expansions(recursive_best_first_search, problem, noisy)))
     rng = random.Random(26)
     cities = {i: (rng.random(), rng.random()) for i in range(5)}
     problem = TravelingSalesman(cities, (0,))
     assert math.isclose(recursive_best_first_search(problem).path_cost,
                         astar_search(problem).path_cost)
+    # as in the community answer: (optimal cost, A*, RBFS, RBFS with noise)
+    assert table == [(4, 4, 4, 4), (12, 20, 12, 21), (6, 7, 6, 10), (8, 13, 8, 8)]
+    assert round(astar_search(problem).path_cost, 3) == 2.173
+    assert expansions(recursive_best_first_search, problem) == 136
+    assert expansions(astar_search, problem) == 42
 
 
 # ex_27 _______________________________________________________________________
@@ -746,6 +782,11 @@ def test_ch03_ex27():
     assert node.path_cost == uniform_cost_search(problem).path_cost
     f_values = [n.f for n in node.path()[1:]]
     assert f_values == sorted(f_values)
+    # as in the community answer: the order of expansion, and the cost
+    recording = RecordingGoalTests(GraphProblem('Lugoj', 'Bucharest', romania_map))
+    astar_search(recording, recording.problem.h)
+    assert recording.tested == ['Lugoj', 'Mehadia', 'Drobeta', 'Craiova', 'Timisoara', 'Pitesti', 'Bucharest']
+    assert node.path_cost == 504
 
 
 # ex_29 _______________________________________________________________________
@@ -772,6 +813,9 @@ def test_ch03_ex29():
     # inconsistent on the edge A -> C
     assert h['A'] > graph.get('A', 'C') + h['C']
     assert astar_search(problem).path_cost > optimal
+    # as in the community answer
+    assert optimal == 12 and astar_search(problem).path_cost == 14
+    assert astar_search(problem).path_states() == ['S', 'B', 'C', 'G']
 
 
 # ex_31 _______________________________________________________________________
@@ -919,6 +963,14 @@ def test_ch03_ex34():
         tables = [knight_distances(g) for g in goal]
         h = lambda node: max(t[p] for t, p in zip(tables, node.state))
         assert astar_search(problem, h).path_cost == bfs_cost(problem)
+        # as in the community answer: both take 4 actions
+        assert bfs_cost(problem) == 4
+    # as in the community answer: the sum of the single-knight costs overestimates
+    assert knight_distances((4, 4))[(0, 0)] + knight_distances((3, 4))[(1, 0)] == 6
+    # and the branching factor is 9^k - 1 when the knights are far apart
+    for k in (2, 3):
+        far = tuple((10 * i, 10 * i) for i in range(1, k + 1))
+        assert len(KnightsProblem(far, None, size=40).actions(far)) == 9 ** k - 1
 
 
 # ex_35 _______________________________________________________________________
@@ -937,6 +989,18 @@ def test_ch03_ex35():
     assert problem.tested[1] == 'Neamt'
     # from Fagaras the straight-line distance leads straight to Iasi
     assert costs['Fagaras'][0] == costs['Fagaras'][1]
+    # as in the community answer: graph search still finds the optimal 530
+    assert costs['Iasi'] == (530, 530)
+    # and between Arad and Bucharest greedy search is misled in both directions
+    for start, goal in [('Arad', 'Bucharest'), ('Bucharest', 'Arad')]:
+        problem = GraphProblem(start, goal, romania_map)
+        assert greedy_best_first_graph_search(problem, problem.h).path_cost == 450
+        assert uniform_cost_search(problem).path_cost == 418
+    misled = 0
+    for a, b in itertools.combinations(sorted(romania_map.locations), 2):
+        misled += all(greedy_best_first_graph_search(p, p.h).path_cost > uniform_cost_search(p).path_cost
+                      for p in (GraphProblem(a, b, romania_map), GraphProblem(b, a, romania_map)))
+    assert misled == 41
 
 
 # ex_36 _______________________________________________________________________
@@ -956,10 +1020,15 @@ def test_ch03_ex36():
             return noisy[node.state]
 
         assert astar_search(EightPuzzle(state), h).path_cost <= optimal + c
+        # as in the community answer: on these instances the noise costs nothing
+        assert astar_search(EightPuzzle(state), h).path_cost == optimal
     # twice the Manhattan distance overestimates and misleads A* on this instance
     state = (4, 3, 0, 5, 2, 8, 7, 6, 1)
     assert (astar_search(EightPuzzle(state), lambda n: 2 * manhattan(n)).path_cost >
             optimal_8puzzle_cost(state))
+    # as in the community answer
+    assert manhattan(state) == 12 and optimal_8puzzle_cost(state) == 16
+    assert astar_search(EightPuzzle(state), lambda n: 2 * manhattan(n)).path_cost == 18
 
 
 # ex_37 _______________________________________________________________________
@@ -1048,6 +1117,8 @@ def test_ch03_ex39():
     state = (1, 5, 6, 4, 2, 3, 7, 0, 8)
     assert misplaced(state) < gaschnig(state) and manhattan(state) < gaschnig(state)
     assert gaschnig(state) <= optimal_8puzzle_cost(state)
+    # as in the community answer
+    assert (misplaced(state), manhattan(state), gaschnig(state), optimal_8puzzle_cost(state)) == (5, 5, 7, 13)
 
 
 # ex_40 _______________________________________________________________________
