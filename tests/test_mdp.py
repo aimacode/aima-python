@@ -281,3 +281,39 @@ def test_pomdp_lookahead_at_depth_zero_and_with_one_action():
     # with a single action, that action is the decision whatever its reward
     single = POMDP(('0',), [t_prob[1]], [e_prob[1]], [rewards[1]], ('0', '1'), gamma=0.95)
     assert pomdp_lookahead(single, [0.9, 0.1], depth=2) == '0'
+
+
+def test_policy_evaluation_without_steps_at_a_terminal_and_without_states():
+    pi = best_policy(sequential_decision_environment, value_iteration(sequential_decision_environment, .01))
+    U = {s: 0 for s in sequential_decision_environment.states}
+    # no sweep: U is returned as it is
+    assert policy_evaluation(pi, dict(U), sequential_decision_environment, k=0) == U
+    # a terminal state has no action, so its utility is its reward
+    U = policy_evaluation(pi, dict(U), sequential_decision_environment, k=5)
+    assert U[(3, 2)] == 1 and U[(3, 1)] == -1
+    empty = MDP(init=None, actlist=[], terminals=[], transitions={}, states=[])
+    assert policy_evaluation({}, {}, empty) == {}
+
+
+def test_policy_iteration_with_ties_and_deterministic_transitions():
+    # both actions lead with probability 1 to the same state: the first action is kept
+    transitions = {'a': {'stay': [(1.0, 'a')], 'wait': [(1.0, 'a')], 'go': [(1.0, 'b')]},
+                   'b': {'stay': [(1.0, 'b')], 'wait': [(1.0, 'b')], 'go': [(1.0, 'a')]}}
+    mdp = MDP(init='a', actlist=['stay', 'wait', 'go'], terminals=[], transitions=transitions,
+              reward={'a': 0, 'b': 1}, states=['a', 'b'])
+    random.seed(1)
+    # from a, go to b; in b, stay and wait tie, and stay is listed first
+    assert policy_iteration(mdp) == {'a': 'go', 'b': 'stay'}
+
+
+def test_pomdp_value_iteration_with_one_action_and_a_perfect_sensor():
+    identity = [[1.0, 0.0], [0.0, 1.0]]
+    # one action that is never useful to change: each state earns r / (1 - gamma)
+    single = POMDP(('0',), [identity], [identity], [[5, -10]], ('0', '1'), 0.5)
+    (plan,), = pomdp_value_iteration(single, epsilon=0.01).values()
+    assert np.allclose(plan, [10, -20], atol=0.01)
+    # with a perfect sensor the state is known, and the best plan earns 5 / (1 - gamma) in both states
+    known = POMDP(('0', '1'), [identity] * 2, [identity] * 2, [[5, -10], [-10, 5]], ('0', '1'), 0.5)
+    plans = [plan for plans in pomdp_value_iteration(known, epsilon=0.01).values() for plan in plans]
+    assert np.isclose(max(plan[0] for plan in plans), 10, atol=0.01)
+    assert np.isclose(max(plan[1] for plan in plans), 10, atol=0.01)
