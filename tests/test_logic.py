@@ -923,3 +923,16 @@ def test_subsumption_of_the_empty_clause_one_literal_and_ties():
 def test_unify_mm_occurs_check():
     assert unify_mm(x, expr('F(x)')) is None
     assert unify(x, expr('F(x)')) is None
+
+
+def test_dpll_and_cdcl_do_not_depend_on_the_hash_seed():
+    # the symbols were taken from a set, so the model of A | B changed with PYTHONHASHSEED
+    import os
+    import subprocess
+    import sys
+    code = ('from aima.logic import *; '
+            'print(dpll_satisfiable(expr("A | B | C")), sorted(cdcl_satisfiable(expr("(A | B) & (C | D)")).items(), key=str))')
+    outputs = {subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
+                              env={**os.environ, 'PYTHONHASHSEED': seed}).stdout for seed in ('0', '1', '2', '3')}
+    assert len(outputs) == 1 and outputs != {''}
+    assert dpll_satisfiable(expr('A | B | C')) == {A: True}
