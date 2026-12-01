@@ -2,19 +2,19 @@
 
 This folder builds a [JupyterLite](https://jupyterlite.readthedocs.io) site that
 runs some of the `aima` notebooks in the browser through
-[Pyodide](https://pyodide.org), with no server and no installation; it is a
+[Pyodide](https://pyodide.org), with no server and no installation. It is a
 first version of the Python web companion discussed in
-[issue #1072](https://github.com/aimacode/aima-python/issues/1072). The site is
-deployed on GitHub Pages at <https://aimacode.github.io/aima-python/lite/>,
-next to the API documentation (<https://aimacode.github.io/aima-python/>).
+[issue #1072](https://github.com/aimacode/aima-python/issues/1072), deployed on
+GitHub Pages at <https://aimacode.github.io/aima-python/lite/> next to the API
+documentation (<https://aimacode.github.io/aima-python/>).
 
 ## Notebooks
 
 Pyodide provides wheels of the scientific Python packages (numpy, scipy,
 matplotlib, networkx, pandas and so on), but not those of the native
 dependencies in `requirements.txt` (TensorFlow and Keras, OpenCV, `cvxopt`,
-`qpsolvers`); hence, the `aima` wheel is installed with `deps=False`, and the
-site has one notebook for each module that imports only packages of Pyodide:
+`qpsolvers`). Hence, the `aima` wheel is installed with `deps=False`, and the
+site has a notebook for each module that only imports packages of Pyodide:
 
 - `content/agents.ipynb`: reflex and model-based agents in the vacuum world (`aima.agents`).
 - `content/search.ipynb`: BFS and A* on the Romania map, with step-through players for the search, the 8-puzzle and n-queens, and an 8-puzzle to solve by hand (`aima.search`, `aima.widgets`).
@@ -42,12 +42,11 @@ its linear programs. Three parts of the library stay out of the site, since
 they need native wheels that Pyodide does not provide: `deep_learning`
 (TensorFlow and Keras), `perception` (OpenCV) and the SVM of `learning`
 (`cvxopt`, `qpsolvers`). For the other modules to load in the browser, two
-optional dependencies are imported lazily, i.e., when they are used, rather
-than at the top of the module: `ipythonblocks` in `aima.agents` (so that
-`logic`, `csp`, `planning` and the others import without it) and `qpsolvers` in
-`aima.learning` (only needed by the SVM); also, the example datasets that
-`learning` builds at import time are skipped when the files of `aima-data` are
-missing.
+optional dependencies are imported when they are used, and not at the top of
+the module: `ipythonblocks` in `aima.agents`, which `logic`, `csp` and
+`planning` import, and `qpsolvers` in `aima.learning` (only needed by the SVM).
+Also, the example datasets that `learning` builds at import time are skipped
+when the files of `aima-data` are missing.
 
 ## Widgets
 
