@@ -657,3 +657,54 @@ def test_subsumption():
                               'Enemy(Nono, America)']]
     assert fol_resolution(west, expr('Criminal(x)'), subsumption=True)
     assert not fol_resolution(west, expr('Criminal(Nono)'), subsumption=True)
+
+
+# Edge cases
+
+def test_entailment_from_empty_and_contradictory_kb():
+    assert tt_entails(expr('A | ~A'), expr('B | ~B'))
+    assert not tt_entails(expr('A | ~A'), expr('B'))
+    assert tt_entails(expr('A & ~A'), expr('B'))
+    assert pl_resolution(PropKB(), expr('A | ~A'))
+    assert not pl_resolution(PropKB(), expr('A'))
+
+
+def test_sat_solvers_single_symbol_and_unsatisfiable():
+    assert dpll_satisfiable(expr('A')) == {A: True}
+    assert dpll_satisfiable(expr('~A')) == {A: False}
+    assert dpll_satisfiable(expr('A & ~A')) is False
+    assert cdcl_satisfiable(expr('A & ~A')) is False
+    assert WalkSAT([], 0.5, 10) == {}
+    assert WalkSAT([expr('A')], 0.5, 10) == {A: True}
+
+
+def test_forward_chaining_query_not_entailed():
+    assert not pl_fc_entails(horn_clauses_KB, expr('Z'))
+    assert pl_fc_entails(horn_clauses_KB, expr('A'))  # a fact is entailed at once
+
+
+def test_unify_edge_cases():
+    assert unify(expr('P(x)'), expr('P(x)'), {}) == {}
+    assert unify(expr('P(x)'), expr('Q(x)'), {}) is None
+    assert unify(expr('P(x, y)'), expr('P(A)'), {}) is None
+    assert unify(expr('x'), expr('F(x)'), {}) is None  # occurs check
+    assert unify(expr('P(A)'), expr('P(B)'), None) is None
+
+
+def test_fol_ask_without_answer():
+    kb = FolKB([expr('Farmer(Mac)')])
+    assert list(fol_bc_ask(kb, expr('Rabbit(x)'))) == []
+    assert list(fol_fc_ask(kb, expr('Rabbit(x)'))) == []
+    assert not fol_resolution([expr('Farmer(Mac)')], expr('Rabbit(Pete)'))
+
+
+def test_sat_plan_goal_already_true_and_unreachable():
+    transition = {'A': {'Left': 'A', 'Right': 'B'}, 'B': {'Left': 'A', 'Right': 'B'}, 'C': {'Left': 'C'}}
+    assert SAT_plan('A', transition, 'A', 0) == []
+    assert SAT_plan('A', transition, 'C', 3) is None
+
+
+def test_to_cnf_of_literals():
+    assert to_cnf(expr('A')) == expr('A')
+    assert to_cnf(expr('~~A')) == expr('A')
+    assert to_cnf(expr('~(A | B)')) == expr('~A & ~B')

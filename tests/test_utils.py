@@ -316,3 +316,35 @@ if __name__ == '__main__':
 
 def test_powers_of_2():
     assert list(itertools.islice(powers_of_2(), 6)) == [1, 2, 4, 8, 16, 32]
+
+
+# Edge cases
+
+def test_priority_queue_empty():
+    queue = PriorityQueue()
+    assert len(queue) == 0 and 1 not in queue
+    with pytest.raises(Exception):
+        queue.pop()
+    with pytest.raises(KeyError):
+        queue[1]
+    with pytest.raises(KeyError):
+        del queue[1]
+
+
+def test_priority_queue_single_item_and_ties():
+    queue = PriorityQueue('max', f=len)
+    queue.append('ab')
+    assert queue.pop() == 'ab' and len(queue) == 0
+    queue.extend(['xy', 'ab', 'cd'])
+    assert [queue.pop() for _ in range(3)] == ['xy', 'ab', 'cd']
+
+
+def test_powers_of_2_first_value():
+    assert next(powers_of_2()) == 1
+    assert list(itertools.islice(powers_of_2(), 0)) == []
+
+
+def test_expr_constants_and_single_symbol():
+    assert expr('A') == Expr('A') and expr('A').args == ()
+    assert expr(3) == 3
+    assert expr('~A').op == '~' and expr('~A').args == (Expr('A'),)

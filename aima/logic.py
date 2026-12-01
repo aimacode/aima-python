@@ -2552,11 +2552,13 @@ def fol_resolution(clauses, query, equality=False, max_clauses=5000, subsumption
     subsumption, a new clause subsumed by one already kept is dropped. Returns
     True when the empty clause is derived, False when the clauses are saturated
     or max_clauses have been generated."""
-    usable = [c for c in clauses if not is_tautology(c)]
+    # the input clauses and the negated query are factored too, as resolution
+    # without their factors is incomplete (e.g., on S(Sk, q) | S(q, q))
+    usable = [d for c in clauses for d in [c] + fol_factors(c) if not is_tautology(d)]
     seen = {canonical_clause(c) for c in usable}
     negated = make_clause([negate_literal(c) for c in conjuncts(query)])
-    support = [negated]
-    seen.add(canonical_clause(negated))
+    support = [negated] + fol_factors(negated)
+    seen.update(canonical_clause(c) for c in support)
     while support:
         support.sort(key=lambda c: len(disjuncts(c)))
         given = support.pop(0)
@@ -2636,7 +2638,7 @@ def diff(y, x):
     """
     if y == x:
         return 1
-    elif not y.args:
+    elif isnumber(y) or not y.args:
         return 0
     else:
         u, op, v = y.args[0], y.op, y.args[-1]
@@ -2650,7 +2652,7 @@ def diff(y, x):
             return u * diff(v, x) + v * diff(u, x)
         elif op == '/':
             return (v * diff(u, x) - u * diff(v, x)) / (v * v)
-        elif op == '**' and isnumber(x.op):
+        elif op == '**' and isnumber(v):
             return v * u ** (v - 1) * diff(u, x)
         elif op == '**':
             return (v * u ** (v - 1) * diff(u, x) +
@@ -2677,6 +2679,8 @@ def simp(x):
         if u == -v or v == -u:
             return 0
     elif op == '-' and len(args) == 1:
+        if isnumber(u):
+            return -u
         if u.op == '-' and len(u.args) == 1:
             return u.args[0]  # --y ==> y
     elif op == '-':
@@ -2687,7 +2691,7 @@ def simp(x):
         if u == v:
             return 0
         if u == -v or v == -u:
-            return 0
+            return 2 * u  # u - (-u)
     elif op == '*':
         if u == 0 or v == 0:
             return 0
@@ -2705,7 +2709,7 @@ def simp(x):
         if u == v:
             return 1
         if u == -v or v == -u:
-            return 0
+            return -1
     elif op == '**':
         if u == 0:
             return 0
