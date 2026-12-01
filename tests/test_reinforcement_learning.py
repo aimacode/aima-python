@@ -100,3 +100,25 @@ def test_ExploratoryADPAgent():
     learned = {s: max(mdp.actlist, key=lambda a: sum(p * agent.U.get(s1, 0) for p, s1 in mdp.T(s, a)))
                for s in mdp.states if s not in mdp.terminals}
     assert sum(learned[s] == optimal[s] for s in learned) >= 7
+
+
+@pytest.mark.parametrize('agent_class', [QLearningAgent, SARSALearningAgent])
+def test_td_agents_start_every_trial(agent_class):
+    # after a terminal state the next trial starts from scratch: it takes at
+    # least one action from the initial state instead of ending at once, and
+    # the value of each terminal state stays its reward
+    mdp = sequential_decision_environment
+    agent = agent_class(mdp, Ne=5, Rplus=2, alpha=lambda n: 60. / (59 + n))
+    actions = []
+
+    def program(percept):
+        action = agent(percept)
+        actions.append(action)
+        return action
+
+    for i in range(20):
+        actions.clear()
+        run_single_trial(program, mdp)
+        assert len(actions) > 1
+    for t in mdp.terminals:
+        assert agent.Q.get((t, None), mdp.R(t)) == mdp.R(t)

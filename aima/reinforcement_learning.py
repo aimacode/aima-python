@@ -367,13 +367,15 @@ class QLearningAgent:
         alpha, gamma, terminals = self.alpha, self.gamma, self.terminals,
         actions_in_state = self.actions_in_state
 
-        if s in terminals:
-            Q[s, None] = r
+        if s1 in terminals:
+            Q[s1, None] = r1
         if s is not None:
             Nsa[s, a] += 1
             Q[s, a] += alpha(Nsa[s, a]) * (r + gamma * max(Q[s1, a1]
                                                            for a1 in actions_in_state(s1)) - Q[s, a])
-        if s in terminals:
+        if s1 in terminals:
+            # the trial ends here: forget s, so that the next percept starts a
+            # new trial instead of updating the terminal state towards it
             self.s = self.a = self.r = None
         else:
             self.s, self.r = s1, r1
@@ -407,13 +409,14 @@ class SARSALearningAgent(QLearningAgent):
         # pick the next action with the same exploration policy as Q-learning
         a1 = max(actions_in_state(s1), key=lambda a2: self.f(Q[s1, a2], Nsa[s1, a2]))
 
-        if s in terminals:
-            Q[s, None] = r
+        if s1 in terminals:
+            Q[s1, None] = r1
         if s is not None:
             Nsa[s, a] += 1
             # on-policy update: bootstrap on the actually-chosen next action a1
             Q[s, a] += alpha(Nsa[s, a]) * (r + gamma * Q[s1, a1] - Q[s, a])
-        if s in terminals:
+        if s1 in terminals:
+            # the trial ends here, as in the Q-learning agent
             self.s = self.a = self.r = None
         else:
             self.s, self.r = s1, r1
