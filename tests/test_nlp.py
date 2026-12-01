@@ -313,3 +313,30 @@ def test_sentence_tree():
     assert sentence_tree.root == 'S'
     t = parse_treebank('(S (NP I) (VP saw (NP it)))')
     assert tree_words(t) == ['I', 'saw', 'it'] and tree_traces(t) == {}
+
+
+# Edge cases
+
+def test_chart_on_empty_and_unknown_input():
+    chart = Chart(nlp.E0)
+    assert chart.parses('') == []
+    assert chart.parses('the qwerty is') == []
+    single = Grammar('single', Rules(S='Noun'), Lexicon(Noun='gold'))
+    assert len(Chart(single).parses('gold')) == 1
+
+
+def test_cyk_with_unknown_word_and_single_word():
+    P = CYK_parse(['zzz'], nlp.E_Prob_Chomsky)
+    assert all(v == 0 for v in P.values())
+    grammar = ProbGrammar('one', ProbRules(S='A B [1.0]'), ProbLexicon(A='x [1.0]', B='y [1.0]'))
+    assert CYK_parse(['x'], grammar)['A', 0, 1] == 1
+    assert CYK_parse(['x', 'y'], grammar)['S', 0, 2] == 1
+
+
+def test_grammar_with_unknown_category():
+    assert nlp.E0.rewrites_for('Nothing') == ()
+    assert not nlp.E0.isa('gold', 'Verb') and nlp.E0.isa('gold', 'Noun')
+
+
+def test_subspan_of_one_word():
+    assert list(subspan(1)) == []
