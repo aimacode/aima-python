@@ -1367,6 +1367,7 @@ class OnlineDFSAgent:
         self.untried = dict()
         self.unbacktracked = dict()
         self.result = {}
+        self.backtracking = False
 
     def __call__(self, percept):
         s1 = self.update_state(percept)
@@ -1378,16 +1379,22 @@ class OnlineDFSAgent:
                 self.unbacktracked[s1] = []
             if self.s is not None:
                 self.result[(self.s, self.a)] = s1
-                self.unbacktracked[s1].insert(0, self.s)
+                # a move made to backtrack must not be recorded as a new step
+                # forward, or the agent would go back and forth between two states
+                if not self.backtracking:
+                    self.unbacktracked[s1].insert(0, self.s)
+            self.backtracking = False
             if len(self.untried[s1]) == 0:
                 if len(self.unbacktracked[s1]) == 0:
                     self.a = None
                 else:
                     # else a <- an action b such that result[s', b] = POP(unbacktracked[s'])
                     unbacktracked_pop = self.unbacktracked[s1].pop(0)
+                    self.a = None
                     for (s, b) in self.result.keys():
                         if s == s1 and self.result[(s, b)] == unbacktracked_pop:
                             self.a = b
+                            self.backtracking = True
                             break
             else:
                 self.a = self.untried[s1].pop()

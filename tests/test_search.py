@@ -710,3 +710,19 @@ def test_genetic_algorithm_single_gene():
 def test_lrta_agent_at_goal():
     agent = LRTAStarAgent(OnlineSearchProblem('State_5', 'State_5', one_dim_state_space))
     assert agent('State_5') is None
+
+
+def test_online_dfs_agent_does_not_bounce_after_backtracking():
+    # on a 3x3 room the agent once went back and forth between two squares forever
+    class Room(Problem):
+        def actions(self, state):
+            r, c = state
+            return [(dr, dc) for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)) if 0 <= r + dr < 3 and 0 <= c + dc < 3]
+
+    agent, state = OnlineDFSAgent(Room((0, 0), (2, 2))), (0, 0)
+    for _ in range(100):
+        action = agent(state)
+        if action is None:
+            break
+        state = (state[0] + action[0], state[1] + action[1])
+    assert state == (2, 2)
