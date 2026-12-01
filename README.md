@@ -282,7 +282,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md): the code follows the pseudocode of the 4
 
 ## Authors
 
-In order of the lines they wrote in the current files: Donato Meoli, Aman Deep Singh, Peter Norvig, Tianqi Yang, Anthony Marakis, C.G. Vedant, Apurv Bajaj, Darius Bacon, Lucas Moura, MircoT, Marianna Spyrakou; see also [all the contributors](https://github.com/aimacode/aima-python/graphs/contributors).
+In order of the lines they wrote in the current files: [Donato Meoli](https://github.com/dmeoli), [Aman Deep Singh](https://github.com/ad71), [Peter Norvig](https://github.com/norvig), [Tianqi Yang](https://github.com/bruceyoungsysu), [Anthony Marakis](https://github.com/antmarakis), [C.G. Vedant](https://github.com/Chipe1), [Apurv Bajaj](https://github.com/apb7), [Darius Bacon](https://github.com/darius), [Lucas Moura](https://github.com/lucasmoura), [MircoT](https://github.com/MircoT), [Marianna Spyrakou](https://github.com/MariannaSpyrakou); see also [all the contributors](https://github.com/aimacode/aima-python/graphs/contributors).
 
 ## Other aimacode projects
 
