@@ -1,0 +1,182 @@
+"""Tests for the exercises of chapter 25 (Robotics)."""
+import itertools
+import math
+import random
+from collections import Counter, deque
+
+from aima.probability import MCLmap, monte_carlo_localization
+from aima.search import OnlineDFSAgent, Problem
+from aima.utils import vector_add
+
+SENSOR = [0.8, 0.4, 0.1, 0.1]  # P(z | x_i)
+
+
+def resampled_distribution(n):
+    """Exact distribution of one particle resampled from n uniform particles weighted
+    by P(z | x), averaging over every way of drawing the n particles."""
+    dist = [0.0] * 4
+    for sample in itertools.product(range(4), repeat=n):
+        total = sum(SENSOR[x] for x in sample)
+        for x in sample:
+            dist[x] += SENSOR[x] / total / 4 ** n
+    return dist
+
+
+def test_ch25_ex1():
+    # 25-Robotics/ex_1
+    posterior = [w / sum(SENSOR) for w in SENSOR]
+    assert resampled_distribution(1) == [0.25] * 4
+    errors = []
+    for n in range(1, 7):
+        dist = resampled_distribution(n)
+        assert math.isclose(sum(dist), 1)
+        errors.append(sum(abs(d - p) for d, p in zip(dist, posterior)))
+    assert all(b < a for a, b in zip(errors, errors[1:]))  # the bias shrinks as n grows
+    rng = random.Random(1)
+    counts, runs = Counter(), 40000
+    for _ in range(runs):
+        sample = [rng.randrange(4) for _ in range(3)]
+        counts[rng.choices(sample, weights=[SENSOR[x] for x in sample])[0]] += 1
+    exact = resampled_distribution(3)
+    assert all(abs(counts[x] / runs - exact[x]) < 0.01 for x in range(4))
+
+
+MAP = [[0, 0, 0, 0, 0, 0, 1, 0],
+       [0, 1, 1, 0, 0, 0, 1, 0],
+       [0, 0, 0, 0, 1, 0, 0, 0],
+       [1, 0, 0, 0, 1, 0, 0, 0],
+       [0, 0, 1, 0, 0, 0, 1, 1],
+       [0, 0, 1, 0, 0, 0, 0, 0]]
+
+
+def motion(kin_state, v, w):
+    orient = (kin_state[2] + w) % 4
+    for _ in range(orient):
+        v = (v[1], -v[0])
+    return vector_add(kin_state[:2], v) + (orient,)
+
+
+def sensor(x, y):
+    return 0.8 if x == y else 0.05 if abs(x - y) <= 2 else 0
+
+
+def test_ch25_ex2():
+    # 25-Robotics/ex_2
+    random.seed(25)
+    m = MCLmap(MAP)
+    pose = (5, 0, 0)
+    # facing north the whole time: east, three squares north, two east
+    moves = [{'v': (0, 0), 'w': 0}, {'v': (0, 1), 'w': 0}] + [{'v': (-1, 0), 'w': 0}] * 3 + \
+        [{'v': (0, 1), 'w': 0}] * 2
+    particles = None
+    for a in moves:
+        pose = motion(pose, a['v'], a['w'])
+        assert not MAP[pose[0]][pose[1]]
+        z = tuple(m.ray_cast(k, pose) for k in range(4))
+        particles = monte_carlo_localization(a, z, 1000, motion, sensor, m, particles)
+    near = sum(abs(p[0] - pose[0]) + abs(p[1] - pose[1]) <= 1 for p in particles)
+    assert near > 600
+
+
+def components(grid):
+    labels, k = {}, 0
+    for cell in [(r, c) for r in range(len(grid)) for c in range(len(grid[0])) if grid[r][c]]:
+        if cell in labels:
+            continue
+        k += 1
+        frontier = [cell]
+        labels[cell] = k
+        while frontier:
+            r, c = frontier.pop()
+            for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                if n not in labels and 0 <= n[0] < len(grid) and 0 <= n[1] < len(grid[0]) and grid[n[0]][n[1]]:
+                    labels[n] = k
+                    frontier.append(n)
+    return labels
+
+
+def voronoi(grid):
+    """Free cells as far (in grid steps) from two different obstacles as from the
+    nearest: a wavefront from every obstacle cell, labelled by obstacle."""
+    labels = components(grid)
+    dist, owner = {}, {}
+    frontier = deque()
+    for cell, k in labels.items():
+        dist[cell], owner[cell] = 0, {k}
+        frontier.append(cell)
+    rows, cols = len(grid), len(grid[0])
+    while frontier:
+        r, c = frontier.popleft()
+        for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if 0 <= n[0] < rows and 0 <= n[1] < cols:
+                if n not in dist:
+                    dist[n], owner[n] = dist[(r, c)] + 1, set(owner[(r, c)])
+                    frontier.append(n)
+                elif dist[n] == dist[(r, c)] + 1:
+                    owner[n] |= owner[(r, c)]
+    return {cell for cell in dist if not grid[cell[0]][cell[1]] and len(owner[cell]) > 1}
+
+
+def test_ch25_ex7():
+    # 25-Robotics/ex_7
+    rng = random.Random(7)
+    for _ in range(10):
+        grid = [[rng.random() < 0.15 for _ in range(9)] for _ in range(9)]
+        labels = components(grid)
+        if len(set(labels.values())) < 2:
+            continue
+        cells = voronoi(grid)
+        for r, c in itertools.product(range(9), range(9)):
+            if grid[r][c]:
+                continue
+            nearest = {}
+            for (orow, ocol), k in labels.items():
+                d = abs(orow - r) + abs(ocol - c)
+                nearest[k] = min(nearest.get(k, d), d)
+            best = sorted(nearest.values())
+            assert ((r, c) in cells) == (len(best) > 1 and best[0] == best[1])
+
+
+class Maze(Problem):
+    """An unknown grid maze; at each cell the robot senses which neighbours are free."""
+
+    def __init__(self, grid, start, goal):
+        super().__init__(start, goal)
+        self.grid = grid
+
+    def actions(self, state):
+        r, c = state
+        return [(dr, dc) for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                if 0 <= r + dr < len(self.grid) and 0 <= c + dc < len(self.grid[0]) and not self.grid[r + dr][c + dc]]
+
+
+def reachable(grid, start):
+    seen, frontier = {start}, [start]
+    while frontier:
+        r, c = frontier.pop()
+        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            n = (r + dr, c + dc)
+            if 0 <= n[0] < len(grid) and 0 <= n[1] < len(grid[0]) and not grid[n[0]][n[1]] and n not in seen:
+                seen.add(n)
+                frontier.append(n)
+    return seen
+
+
+def test_ch25_ex10():
+    # 25-Robotics/ex_10
+    rng = random.Random(10)
+    tested = 0
+    while tested < 10:
+        grid = [[rng.random() < 0.3 for _ in range(8)] for _ in range(8)]
+        grid[0][0] = grid[7][7] = False
+        free = reachable(grid, (0, 0))
+        if (7, 7) not in free:
+            continue
+        tested += 1
+        agent, state = OnlineDFSAgent(Maze(grid, (0, 0), (7, 7))), (0, 0)
+        for steps in range(4 * len(free)):
+            action = agent(state)
+            if action is None:
+                break
+            state = (state[0] + action[0], state[1] + action[1])
+        assert state == (7, 7)
