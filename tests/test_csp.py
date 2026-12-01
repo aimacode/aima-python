@@ -968,3 +968,16 @@ def test_crossword_and_kakuro_without_solution_and_with_one_word_or_cell():
     # two distinct digits from 1 to 9 cannot sum to 2
     assert ac_solver(Kakuro([[['', 2], '_', '_']])) is None
     assert ac_solver(Kakuro([[['', 3], '_']])) == {'X0001': 3}
+
+
+def test_arc_consistency_does_not_depend_on_the_hash_seed():
+    # the arcs were queued in a set, so the checks counted changed with PYTHONHASHSEED
+    import os
+    import subprocess
+    import sys
+    code = ('from aima.csp import *; '
+            'print([ac(MapColoringCSP(list("RGB"), "SA: WA NT Q NSW V; NT: WA Q; NSW: Q V; T: "))[1] '
+            'for ac in (AC3, AC3b, AC4)])')
+    outputs = {subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
+                              env={**os.environ, 'PYTHONHASHSEED': seed}).stdout for seed in ('0', '1', '2', '3')}
+    assert len(outputs) == 1 and outputs != {''}

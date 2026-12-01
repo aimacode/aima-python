@@ -281,7 +281,7 @@ def AC3b(csp, queue=None, removals=None, arc_heuristic=dom_j_up):
         if not Si_p:
             return False, checks  # CSP is inconsistent
         revised = False
-        for x in set(csp.curr_domains[Xi]) - Si_p:
+        for x in [x for x in csp.curr_domains[Xi] if x not in Si_p]:
             csp.prune(Xi, x, removals)
             revised = True
         if revised:
@@ -297,8 +297,8 @@ def AC3b(csp, queue=None, removals=None, arc_heuristic=dom_j_up):
                 del queue[list(queue).index((Xj, Xi))]
             # the elements in D_j which are supported by Xi are given by the union of Sj_p with the set of those
             # elements of Sj_u which further processing will show to be supported by some vi_p in Si_p
-            for vj_p in Sj_u:
-                for vi_p in Si_p:
+            for vj_p in [v for v in csp.curr_domains[Xj] if v in Sj_u]:
+                for vi_p in [v for v in csp.curr_domains[Xi] if v in Si_p]:
                     conflict = True
                     if csp.constraints(Xj, vj_p, Xi, vi_p):
                         conflict = False
@@ -307,7 +307,7 @@ def AC3b(csp, queue=None, removals=None, arc_heuristic=dom_j_up):
                     if not conflict:
                         break
             revised = False
-            for x in set(csp.curr_domains[Xj]) - Sj_p:
+            for x in [x for x in csp.curr_domains[Xj] if x not in Sj_p]:
                 csp.prune(Xj, x, removals)
                 revised = True
             if revised:
@@ -321,7 +321,9 @@ def partition(csp, Xi, Xj, checks=0):
     """Helper for AC3b: split the domains of Xi and Xj using double-support checks.
     Returns (Si_p, Sj_p, Sj_u, checks) where Si_p is the set of Xi values supported
     by Xj, Sj_p the set of Xj values already known to be supported by Xi, Sj_u the
-    remaining (as yet unconfirmed) Xj values, and checks the updated check count."""
+    remaining (as yet unconfirmed) Xj values, and checks the updated check count.
+    The values are tried in the order of the domains, not in the (hash) order of the
+    sets, so that the checks counted are the same in every run."""
     Si_p = set()
     Sj_p = set()
     Sj_u = set(csp.curr_domains[Xj])
@@ -330,7 +332,7 @@ def partition(csp, Xi, Xj, checks=0):
         # now, in order to establish support for a value vi_u in Di it seems better to try to find a support among
         # the values in Sj_u first, because for each vj_u in Sj_u the check (vi_u, vj_u) is a double-support check
         # and it is just as likely that any vj_u in Sj_u supports vi_u than it is that any vj_p in Sj_p does...
-        for vj_u in Sj_u - Sj_p:
+        for vj_u in [v for v in csp.curr_domains[Xj] if v in Sj_u and v not in Sj_p]:
             # double-support check
             if csp.constraints(Xi, vi_u, Xj, vj_u):
                 conflict = False
@@ -342,7 +344,7 @@ def partition(csp, Xi, Xj, checks=0):
         # ... and only if no support can be found among the elements in Sj_u, should the elements vj_p in Sj_p be used
         # for single-support checks (vi_u, vj_p)
         if conflict:
-            for vj_p in Sj_p:
+            for vj_p in [v for v in csp.curr_domains[Xj] if v in Sj_p]:
                 # single-support check
                 if csp.constraints(Xi, vi_u, Xj, vj_p):
                     conflict = False
