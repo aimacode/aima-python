@@ -475,7 +475,8 @@ def test_ch23_ex20():
             phrase = test[s:s + n]
             shuffled = phrase[:]
             rng.shuffle(shuffled)
-            scores = {p: logp(p) for p in itertools.permutations(shuffled)}
+            # rounded, so that exact ties do not depend on the order of the float additions
+            scores = {p: round(logp(p), 9) for p in itertools.permutations(shuffled)}
             best = max(scores, key=scores.get)
             recovered += list(best) == phrase
             ties += sum(math.isclose(v, scores[best]) for v in scores.values()) > 1

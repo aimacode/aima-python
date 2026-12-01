@@ -165,7 +165,9 @@ def test_ch21_ex7():
         planning = ten_by_ten(goal)
         planning.gamma = 0.999
         U = value_iteration(planning, 1e-4)
-        pi = {s: max(mdp.actions(s), key=lambda a: sum(p * U[t] for p, t in mdp.T(s, a))) for s in mdp.states}
+        # rounded, so that exact ties do not depend on the order of the float additions
+        pi = {s: max(mdp.actions(s), key=lambda a: round(sum(p * U[t] for p, t in mdp.T(s, a)), 9))
+              for s in mdp.states}
         tabular = PassiveDUEAgent(pi, mdp)
         linear = LinearDUEAgent(pi, mdp, lambda s: (1.0, s[0] / 9, s[1] / 9), alpha=0.05)
         starts = [s for s in mdp.states if s != goal]
