@@ -951,14 +951,20 @@ def test_propositional_constants_inside_a_sentence():
     for sat in (dpll_satisfiable, cdcl_satisfiable):
         assert [sat(expr(s)) for s in sentences] == models
     random.seed(0)
-    assert [WalkSAT(conjuncts(to_cnf(s)), 0.5, 100) for s in sentences] == [None, {}, None, {A: True}, {}, {}]
+    walksat = [WalkSAT(conjuncts(to_cnf(s)), 0.5, 100) for s in sentences]
+    assert walksat == [None, {}, None, {A: True}, {}, {}]
     # from an empty KB only the valid sentences follow
-    assert [pl_resolution(PropKB(), expr(s)) for s in sentences] == [False, True, False, False, True, True]
+    entailed = [pl_resolution(PropKB(), expr(s)) for s in sentences]
+    assert entailed == [False, True, False, False, True, True]
     assert pl_resolution(PropKB(expr('A & False')), B)
-    assert pl_resolution(PropKB(expr('A | False')), A) and not pl_resolution(PropKB(expr('A | True')), A)
+    assert pl_resolution(PropKB(expr('A | False')), A)
+    assert not pl_resolution(PropKB(expr('A | True')), A)
     # the constants are operands of ==>, <== and <=> too
-    assert expr('False ==> A') == Expr('==>', False, A) and expr('A <== True') == Expr('<==', A, True)
-    assert to_cnf('False ==> A') is True and to_cnf('A ==> False') == ~A and to_cnf('True <=> A') == A
+    assert expr('False ==> A') == Expr('==>', False, A)
+    assert expr('A <== True') == Expr('<==', A, True)
+    assert to_cnf('False ==> A') is True and to_cnf('A ==> False') == ~A
+    assert to_cnf('True <=> A') == A
     assert to_cnf('False <=> A') == ~A and to_cnf('True ==> A') == A
-    assert pl_resolution(PropKB(), expr('False ==> A')) and dpll_satisfiable(expr('A ==> False')) == {A: False}
+    assert pl_resolution(PropKB(), expr('False ==> A'))
+    assert dpll_satisfiable(expr('A ==> False')) == {A: False}
     assert cdcl_satisfiable(expr('True <=> A')) == {A: True} and tt_true('False ==> A')
