@@ -216,21 +216,24 @@ def condorcet_winner(preferences):
     return next((a for a in candidates if all(a == b or beats(a, b) for b in candidates)), None)
 
 
-def vickrey_auction(bids):
+def vickrey_auction(bids, reserve=0):
     """
     [Section 18.4]
-    Sealed-bid second-price (Vickrey) auction: the highest bidder wins but pays
-    only the second-highest bid. 'bids' maps each bidder to their bid. Returns the
-    (winner, price) pair. Because the winner does not pay their own bid, bidding
-    one's true value is a dominant strategy (the mechanism is truth-revealing).
-    With no bid there is no sale, and the result is (None, None); between equal
-    highest bids the first bidder wins, and pays that same bid.
+    Sealed-bid second-price (Vickrey) auction: 'bids' maps each bidder to their
+    bid, a bid below the 'reserve' price of the seller is not taken, and the
+    highest bidder wins and pays the second highest bid, but never less than the
+    reserve; so a single bidder pays the reserve price, 0 by default. Because the
+    price does not depend on the winner's own bid, bidding one's true value is a
+    dominant strategy (the mechanism is truth-revealing). Returns the (winner,
+    price) pair; with no bid left there is no sale, i.e., (None, None), and
+    between equal highest bids the first bidder wins, and pays that same bid.
     """
-    if not bids:
+    valid = {bidder: bid for bidder, bid in bids.items() if bid >= reserve}
+    if not valid:
         return None, None
-    ranked = sorted(bids.values(), reverse=True)
-    winner = max(bids, key=bids.get)
-    price = ranked[1] if len(ranked) > 1 else ranked[0]
+    ranked = sorted(valid.values(), reverse=True)
+    winner = max(valid, key=valid.get)
+    price = max(reserve, ranked[1]) if len(ranked) > 1 else reserve
     return winner, price
 
 
