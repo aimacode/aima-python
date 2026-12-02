@@ -368,22 +368,49 @@ def to_cnf(s):
 def eliminate_implications(s):
     r"""Change implications into equivalent form with only &, \|, and ~ as logical operators."""
     s = expr(s)
-    if not s.args or is_symbol(s.op):
-        return s  # Atoms are unchanged.
+    if isinstance(s, bool) or not s.args or is_symbol(s.op):
+        return s  # Atoms and the constants True and False are unchanged.
     args = list(map(eliminate_implications, s.args))
     a, b = args[0], args[-1]
     if s.op == '==>':
-        return b | ~a
+        return _or(b, _not(a))
     elif s.op == '<==':
-        return a | ~b
+        return _or(a, _not(b))
     elif s.op == '<=>':
-        return (a | ~b) & (b | ~a)
+        return _and(_or(a, _not(b)), _or(b, _not(a)))
     elif s.op == '^':
         assert len(args) == 2  # TODO: relax this restriction
-        return (a & ~b) | (~a & b)
+        return _or(_and(a, _not(b)), _and(_not(a), b))
+    elif s.op == '~':
+        return _not(a)
+    elif s.op == '&':
+        return _and(*args)
     else:
-        assert s.op in ('&', '|', '~')
-        return Expr(s.op, *args)
+        assert s.op == '|'
+        return _or(*args)
+
+
+def _not(a):
+    """~a, with ~True = False and ~False = True."""
+    return (not a) if isinstance(a, bool) else ~a
+
+
+def _and(*args):
+    """The conjunction of args, simplified: False if one of them is False, and
+    without the conjuncts True."""
+    if any(a is False for a in args):
+        return False
+    args = [a for a in args if a is not True]
+    return Expr('&', *args) if len(args) > 1 else (args[0] if args else True)
+
+
+def _or(*args):
+    """The disjunction of args, simplified: True if one of them is True, and
+    without the disjuncts False."""
+    if any(a is True for a in args):
+        return True
+    args = [a for a in args if a is not False]
+    return Expr('|', *args) if len(args) > 1 else (args[0] if args else False)
 
 
 def move_not_inwards(s):
@@ -392,11 +419,15 @@ def move_not_inwards(s):
     (~A & ~B)
     """
     s = expr(s)
+    if isinstance(s, bool):
+        return s
     if s.op == '~':
         def NOT(b):
-            return move_not_inwards(~b)
+            return move_not_inwards(_not(b))
 
         a = s.args[0]
+        if isinstance(a, bool):
+            return not a
         if a.op == '~':
             return move_not_inwards(a.args[0])  # ~~A ==> A
         if a.op == '&':
@@ -417,6 +448,8 @@ def distribute_and_over_or(s):
     ((A | C) & (B | C))
     """
     s = expr(s)
+    if isinstance(s, bool):
+        return s
     if s.op == '|':
         s = associate('|', s.args)
         if s.op != '|':
@@ -471,7 +504,11 @@ def dissociate(op, args):
 
     def collect(subargs):
         for arg in subargs:
-            if arg.op == op:
+            if isinstance(arg, bool) and arg is _op_identity.get(op):
+                continue  # True in a conjunction, False in a disjunction
+            if isinstance(arg, bool):
+                result.append(arg)
+            elif arg.op == op:
                 collect(arg.args)
             else:
                 result.append(arg)
@@ -510,7 +547,9 @@ def pl_resolution(kb, alpha):
     >>> pl_resolution(horn_clauses_KB, A)
     True
     """
-    clauses = kb.clauses + conjuncts(to_cnf(~alpha))
+    clauses = kb.clauses + conjuncts(to_cnf(_not(expr(alpha))))
+    if False in clauses:
+        return True  # the empty clause is already there
     new = set()
     while True:
         n = len(clauses)
@@ -747,11 +786,12 @@ def dpll_satisfiable(s, branching_heuristic=no_branching_heuristic):
     associate('&', []) returns) is satisfied by the empty model, while False has
     no model.
     """
+    s = to_cnf(s)
     if s is True or s is False:
         return {} if s else False
     # the symbols in the order of their names, so that the model found is the same
     # in every run (the order of a set changes with PYTHONHASHSEED)
-    return dpll(conjuncts(to_cnf(s)), sorted(prop_symbols(s), key=str), {}, branching_heuristic)
+    return dpll(conjuncts(s), sorted(prop_symbols(s), key=str), {}, branching_heuristic)
 
 
 def dpll(clauses, symbols, model, branching_heuristic=no_branching_heuristic):
@@ -934,9 +974,10 @@ def cdcl_satisfiable(s, vsids_decay=0.95, restart_strategy=no_restart):
     As for dpll_satisfiable, the sentence True (no clauses) has the empty model
     and False has none.
     """
+    s = to_cnf(s)
     if s is True or s is False:
         return {} if s else False
-    clauses = TwoWLClauseDatabase(simplify_clauses(conjuncts(to_cnf(s))))
+    clauses = TwoWLClauseDatabase(simplify_clauses(conjuncts(s)))
     symbols = prop_symbols(s)
     scores = Counter()
     G = nx.DiGraph()
@@ -1215,6 +1256,8 @@ def WalkSAT(clauses, p=0.5, max_flips=10000):
     >>> WalkSAT([A & ~A], 0.5, 100) is None
     True
     """
+    if any(clause is False for clause in clauses):
+        return None  # the empty clause has no model
     # Set of all symbols in all clauses
     symbols = {sym for clause in clauses for sym in prop_symbols(clause)}
     # model is a random assignment of true/false to the symbols in clauses

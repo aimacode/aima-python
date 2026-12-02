@@ -939,3 +939,20 @@ def test_dpll_and_cdcl_do_not_depend_on_the_hash_seed():
                               env={**os.environ, 'PYTHONHASHSEED': seed}).stdout for seed in ('0', '1', '2', '3')}
     assert len(outputs) == 1 and outputs != {''}
     assert dpll_satisfiable(expr('A | B | C')) == {A: True}
+
+
+def test_propositional_constants_inside_a_sentence():
+    # True and False are constants: A & False is unsatisfiable, A | False is A and
+    # A | True is valid; ~False is True (Python made it the integer -1)
+    sentences = ['False', 'True', 'A & False', 'A | False', 'A | True', '~False']
+    assert expr('~False') is True and expr('~~False') is False and expr('~(True)') is False
+    assert [to_cnf(s) for s in sentences] == [False, True, False, A, True, True]
+    models = [False, {}, False, {A: True}, {}, {}]
+    for sat in (dpll_satisfiable, cdcl_satisfiable):
+        assert [sat(expr(s)) for s in sentences] == models
+    random.seed(0)
+    assert [WalkSAT(conjuncts(to_cnf(s)), 0.5, 100) for s in sentences] == [None, {}, None, {A: True}, {}, {}]
+    # from an empty KB only the valid sentences follow
+    assert [pl_resolution(PropKB(), expr(s)) for s in sentences] == [False, True, False, False, True, True]
+    assert pl_resolution(PropKB(expr('A & False')), B)
+    assert pl_resolution(PropKB(expr('A | False')), A) and not pl_resolution(PropKB(expr('A | True')), A)
