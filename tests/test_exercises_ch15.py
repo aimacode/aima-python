@@ -234,10 +234,16 @@ def localisation_errors(model, true, evidence):
     return errors
 
 
-def excess_localisation_error(bias, seeds, epsilon=0.2, steps=30):
-    """Mean localisation error of the fixed HMM (uniform prior, random walk) minus that of
-    the true model, for a robot that starts in the northwest quadrant and moves southeast
-    with the given bias."""
+def viterbi_error(model, true, evidence):
+    """Error of the most likely path."""
+    return path_error(viterbi(model, evidence)[0], true)
+
+
+def excess_localisation_error(bias, seeds, epsilon=0.2, steps=30, error=None):
+    """Mean localisation error (or other error(model, true, evidence)) of the fixed HMM
+    (uniform prior, random walk) minus that of the true model, for a robot that starts in
+    the northwest quadrant and moves southeast with the given bias."""
+    error = error or (lambda model, true, evidence: np.mean(localisation_errors(model, true, evidence)))
     fixed = vacuum_maze_hmm(ROOM, epsilon)
     robot = vacuum_maze_hmm(ROOM, epsilon, 'southeast', bias)
     northwest = [1.0 if r <= 2 and c <= 8 else 0.0 for r, c in robot.states]
@@ -246,8 +252,7 @@ def excess_localisation_error(bias, seeds, epsilon=0.2, steps=30):
     excess = []
     for seed in seeds:
         true, evidence = hmm_sample(robot, steps, random.Random(seed), prior=northwest)
-        excess.append(np.mean(localisation_errors(fixed, true, evidence)) -
-                      np.mean(localisation_errors(true_model, true, evidence)))
+        excess.append(error(fixed, true, evidence) - error(true_model, true, evidence))
     return np.mean(excess)
 
 
@@ -259,6 +264,11 @@ def test_ch15_ex7(seeds=range(150)):
                        [1.3227, 1.2307, 2.0118], atol=1e-3)
     assert np.allclose([excess_localisation_error(b, seeds, epsilon=0.05) for b in (0.0, 0.5, 0.9)],
                        [0.3184, 0.3260, 0.3420], atol=1e-3)
+    # and the excess error of the Viterbi path on the same runs
+    assert np.allclose([excess_localisation_error(b, seeds, error=viterbi_error) for b in (0.0, 0.5, 0.9)],
+                       [0.6876, 0.6836, 0.8987], atol=1e-3)
+    assert np.allclose([excess_localisation_error(b, seeds, epsilon=0.05, error=viterbi_error)
+                        for b in (0.0, 0.5, 0.9)], [0.0027, 0.0178, 0.0124], atol=1e-3)
 
 
 def test_ch15_ex8(seeds=range(20)):
