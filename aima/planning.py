@@ -2114,6 +2114,10 @@ class RealWorldPlanningProblem(PlanningProblem):
             # finds the first non primitive hla in plan actions
             (hla, index) = RealWorldPlanningProblem.find_hla(plan, hierarchy)
             prefix = plan.action[:index]
+            # outcome <- RESULT(problem.INITIAL, prefix) is a failure, and the plan is
+            # dropped, when the prefix cannot be executed
+            if not RealWorldPlanningProblem.executable(self.initial, prefix):
+                continue
             outcome = RealWorldPlanningProblem(
                 RealWorldPlanningProblem.result(self.initial, prefix), self.goals, self.actions)
             suffix = plan.action[index + 1:]
@@ -2126,11 +2130,24 @@ class RealWorldPlanningProblem(PlanningProblem):
                     if max_depth is None or len(refined_plan) <= max_depth:
                         frontier.append(Node(outcome.initial, plan, refined_plan))
 
-    def result(state, actions):
-        """The outcome of applying an action to the current problem"""
+    def executable(state, actions):
+        """Can the sequence of actions be executed from state, i.e., is the precondition
+        of each action satisfied in the state left by the actions before it?"""
         for a in actions:
-            if a.check_precond(state, a.args):
-                state = a(state, a.args).clauses
+            if not a.check_precond(state, a.args):
+                return False
+            state = a(state, a.args).clauses
+        return True
+
+    def result(state, actions):
+        """The outcome of applying the sequence of actions to state. As in section 11.1,
+        RESULT(s, a) is defined only for an action applicable in s, so an action whose
+        precondition does not hold raises a ValueError instead of being skipped; the
+        callers drop a plan whose prefix is not executable (see executable)."""
+        for a in actions:
+            if not a.check_precond(state, a.args):
+                raise ValueError('The action {} is not applicable in {}'.format(a, state))
+            state = a(state, a.args).clauses
         return state
 
     def angelic_search(self, hierarchy, initial_plan):
@@ -2175,6 +2192,8 @@ class RealWorldPlanningProblem(PlanningProblem):
                 # the pessimistic description keeps its own prefix and suffix
                 pes = plan.action_pes if plan.action_pes is not None else plan.action
                 prefix_pes, suffix_pes = pes[:index], pes[index + 1:]
+                if not RealWorldPlanningProblem.executable(self.initial, prefix):
+                    continue
                 outcome = RealWorldPlanningProblem(
                     RealWorldPlanningProblem.result(self.initial, prefix), self.goals, self.actions)
                 for sequence in RealWorldPlanningProblem.refinements(hla, hierarchy):  # find refinements

@@ -947,3 +947,24 @@ def test_job_shop_without_jobs_with_one_and_without_resources():
         problem.act(wheels)
     assert not problem.goal_test()
 
+
+
+def test_result_and_hierarchical_search_with_an_action_that_is_not_applicable():
+    # Jump needs At(Roof), which never holds: RESULT(s, Jump) is undefined, and the plan
+    # [Jump, Walk] used to be returned with Jump silently skipped
+    library = {
+        'HLA': ['Go(Home, B)', 'Go(Home, B)', 'Jump(Home, B)', 'Walk(Home, B)'],
+        'steps': [['Jump(Home, B)', 'Walk(Home, B)'], ['Walk(Home, B)'], [], []],
+        'precond': [['At(Home)'], ['At(Home)'], ['At(Roof)'], ['At(Home)']],
+        'effect': [['At(B) & ~At(Home)'], ['At(B) & ~At(Home)'], ['At(B)'], ['At(B) & ~At(Home)']]}
+    go = HLA('Go(Home, B)', precond='At(Home)', effect='At(B) & ~At(Home)')
+    jump = HLA('Jump(Home, B)', precond='At(Roof)', effect='At(B)')
+    walk = HLA('Walk(Home, B)', precond='At(Home)', effect='At(B) & ~At(Home)')
+    initial = expr('At(Home)')
+    with pytest.raises(ValueError, match='not applicable'):
+        RealWorldPlanningProblem.result([initial], [jump, walk])
+    assert not RealWorldPlanningProblem.executable([initial], [jump, walk])
+    assert RealWorldPlanningProblem.executable([initial], [walk])
+    problem = RealWorldPlanningProblem('At(Home)', 'At(B)', [go])
+    plan = RealWorldPlanningProblem.hierarchical_search(problem, library)
+    assert [a.name for a in plan] == ['Walk']
