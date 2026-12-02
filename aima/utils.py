@@ -10,6 +10,7 @@ import heapq
 import operator
 import os.path
 import random
+import re
 from itertools import chain, combinations
 from statistics import mean
 
@@ -702,7 +703,22 @@ def expr(x):
     >>> expr('P & Q ==> Q')
     ((P & Q) ==> Q)
     """
-    return eval(expr_handle_infix_ops(x), defaultkeydict(Symbol)) if isinstance(x, str) else x
+    return eval(expr_handle_infix_ops(expr_negate_constants(x)), defaultkeydict(Symbol)) if isinstance(x, str) else x
+
+
+def expr_negate_constants(x):
+    """Replace ~True and ~False with False and True, since Python evaluates ~ on a
+    bool as an integer (~False is -1).
+
+    >>> expr_negate_constants('A | ~~False')
+    'A | (False)'
+    """
+    pattern = re.compile(r'~\s*(?:(True|False)\b|\(\s*(True|False)\s*\))')
+    while True:
+        y = pattern.sub(lambda m: '(False)' if 'True' in (m.group(1), m.group(2)) else '(True)', x)
+        if y == x:
+            return x
+        x = y
 
 
 infix_ops = '==> <== <=>'.split()
