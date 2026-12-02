@@ -327,9 +327,9 @@ def pl_true(exp, model={}):
         return result
     p, q = args
     if op == '==>':
-        return pl_true(~p | q, model)
+        return pl_true(Expr('|', Expr('~', p), q), model)
     elif op == '<==':
-        return pl_true(p | ~q, model)
+        return pl_true(Expr('|', p, Expr('~', q)), model)
     pt = pl_true(p, model)
     if pt is None:
         return None

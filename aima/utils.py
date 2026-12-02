@@ -685,7 +685,7 @@ class PartialExpr:
     r"""Given 'P \|'==>'\| Q, first form PartialExpr('==>', P), then combine with Q."""
 
     def __init__(self, op, lhs):
-        self.op, self.lhs = op, lhs
+        self.op, self.lhs = str(op) if isinstance(op, str) else op, lhs
 
     def __or__(self, rhs):
         return Expr(self.op, self.lhs, rhs)
@@ -705,7 +705,21 @@ def expr(x):
     """
     if not isinstance(x, str):
         return x
-    return eval(expr_handle_infix_ops(expr_negate_constants(x)), defaultkeydict(Symbol))
+    x = expr_handle_infix_ops(expr_negate_constants(x))
+    # the operators as InfixOp, so that a left operand True or False works too
+    names = defaultkeydict(Symbol)
+    for i, op in enumerate(infix_ops):
+        x = x.replace('|' + repr(op) + '|', '|_infix_op_{}_|'.format(i))
+        names['_infix_op_{}_'.format(i)] = InfixOp(op)
+    return eval(x, names)
+
+
+class InfixOp(str):
+    """An infix operator such as '==>' in P |'==>'| Q: with a left operand that is
+    not an Expr, such as False, Python calls __ror__."""
+
+    def __ror__(self, lhs):
+        return PartialExpr(self, lhs)
 
 
 def expr_negate_constants(x):
