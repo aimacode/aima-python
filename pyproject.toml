@@ -9,7 +9,7 @@ description = "Python implementations of the algorithms from Artificial Intellig
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
-authors = [{ name = "Donato Meoli" }, { name = "Aman Deep Singh" }, { name = "Peter Norvig" }, { name = "Tianqi Yang" }, { name = "Anthony Marakis" }, { name = "C.G. Vedant" }, { name = "Apurv Bajaj" }, { name = "Darius Bacon" }, { name = "Lucas Moura" }, { name = "MircoT" }, { name = "Marianna Spyrakou" }]
+authors = [{ name = "Donato Meoli" }, { name = "Aman Deep Singh" }, { name = "Antonis Maronikolakis" }, { name = "Tianqi Yang" }, { name = "Marianna Spyrakou" }, { name = "Tarun Kumar Vangani" }, { name = "Peter Norvig" }, { name = "C.G. Vedant" }, { name = "Nouman Ahmed" }, { name = "Apurv Bajaj" }, { name = "Surya Teja Cheedella" }]
 urls = { Homepage = "https://github.com/aimacode/aima-python", Documentation = "https://aimacode.github.io/aima-python/" }
 dynamic = ["dependencies"]
 
