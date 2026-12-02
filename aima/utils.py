@@ -715,7 +715,7 @@ def expr(x):
 
 
 class InfixOp(str):
-    """An infix operator such as '==>' in P |'==>'| Q: with a left operand that is
+    r"""An infix operator such as '==>' in P \|'==>'\| Q: with a left operand that is
     not an Expr, such as False, Python calls __ror__."""
 
     def __ror__(self, lhs):
