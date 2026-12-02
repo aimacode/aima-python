@@ -703,7 +703,9 @@ def expr(x):
     >>> expr('P & Q ==> Q')
     ((P & Q) ==> Q)
     """
-    return eval(expr_handle_infix_ops(expr_negate_constants(x)), defaultkeydict(Symbol)) if isinstance(x, str) else x
+    if not isinstance(x, str):
+        return x
+    return eval(expr_handle_infix_ops(expr_negate_constants(x)), defaultkeydict(Symbol))
 
 
 def expr_negate_constants(x):
