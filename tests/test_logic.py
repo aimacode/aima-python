@@ -902,6 +902,9 @@ def test_fol_resolution_on_no_clauses_a_solved_query_and_a_contradiction():
     assert fol_resolution([], expr('P(A)')) is False
     assert fol_resolution([expr('P(A)')], expr('P(A)')) is True
     assert fol_resolution([expr('P(A)'), expr('~P(A)')], expr('P(A)')) is True
+    # the set of support is complete only for a consistent knowledge base (section
+    # 9.5.6): a contradiction that does not involve the negated query is missed
+    assert fol_resolution([expr('P(A)'), expr('~P(A)')], expr('Q(B)')) is False
 
 
 def test_demodulation_and_paramodulation_without_a_match():
