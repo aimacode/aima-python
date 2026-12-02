@@ -81,20 +81,26 @@ def test_ch20_ex5():
     boosted = accuracy(ada_boost(restaurant, WeightedLearner(lambda d: NaiveBayesLearner(d, continuous=False)), 5))
     assert 0 <= boosted <= 1 and boosted >= plain
     # as in the community answer: plain naive Bayes gets 10 of 12 (it misses x4 and x12) and,
-    # with the maximum-likelihood estimates, 7 of 12 in leave-one-out; with K = 10 boosting fits
-    # all 12 training examples
+    # with the maximum-likelihood estimates, 7 of 12 in leave-one-out, 3 of them ties at
+    # probability 0 that go to Yes, the first class; with K = 5 boosting fits all 12 training
+    # examples
     learner = NaiveBayesLearner(restaurant, continuous=False)
     assert [i + 1 for i, e in enumerate(restaurant.examples) if learner(e) != e[restaurant.target]] == [4, 12]
     assert math.isclose(plain, 10 / 12)
-    held_out = 0
+    held_out, ties = 0, []
     for i, e in enumerate(restaurant.examples):
-        rest = DataSet(examples=restaurant.examples[:i] + restaurant.examples[i + 1:],
-                       attr_names=restaurant.attr_names, target=restaurant.target, values=restaurant.values)
+        others = restaurant.examples[:i] + restaurant.examples[i + 1:]
+        rest = DataSet(examples=others, attr_names=restaurant.attr_names, target=restaurant.target,
+                       values=restaurant.values)
         held_out += NaiveBayesLearner(rest, continuous=False)(e) == e[restaurant.target]
-    assert held_out == 7
+        # some value of e is never seen with either class among the other 11 examples
+        if all(any(all(o[a] != e[a] for o in others if o[restaurant.target] == c) for a in restaurant.inputs)
+               for c in ('Yes', 'No')):
+            ties.append(i + 1)
+    assert held_out == 7 and ties == [1, 3, 5, 6] and restaurant.values[restaurant.target][0] == 'Yes'
     random.seed(5)
     weighted = WeightedLearner(lambda d: NaiveBayesLearner(d, continuous=False))
-    assert accuracy(ada_boost(restaurant, weighted, 10)) == 1
+    assert accuracy(ada_boost(restaurant, weighted, 5)) == 1
 
 
 def test_ch20_ex6():

@@ -2,6 +2,7 @@
 import itertools
 import math
 import random
+from fractions import Fraction
 
 import numpy as np
 from scipy.optimize import linprog
@@ -9,7 +10,7 @@ from scipy.optimize import linprog
 from aima.learning import (SVC, BackPropagationLearner, DataSet, DecisionFork, DecisionLeaf,
                            DecisionListLearner, DecisionTreeLearner, NeuralNetLearner, PluralityLearner,
                            cross_validation, information_content, leave_one_out, network, restaurant,
-                           waiting_decision_tree)
+                           T, waiting_decision_tree)
 from aima.utils import sigmoid
 
 
@@ -176,11 +177,22 @@ def test_ch18_ex12():
             damaged[i] = None
         weights = classify_with_missing(tree, damaged, examples)
         assert math.isclose(sum(weights.values()), 1)
-    # as in the community answer: X1 with Patrons missing is Yes with weight 4/12 (the Some branch)
+    # as in the community answer: with the tree of figure 18.6, X1 with Patrons missing is Yes
+    # with weight 10/12 (the Some branch, and the Full branch through Hungry and French)
+    figure_18_6 = T('Patrons', {'None': 'No', 'Some': 'Yes',
+                                'Full': T('Hungry', {'No': 'No',
+                                                     'Yes': T('Type', {'French': 'Yes', 'Italian': 'No',
+                                                                       'Thai': T('Fri/Sat', {'No': 'No',
+                                                                                             'Yes': 'Yes'}),
+                                                                       'Burger': 'Yes'})})})
+    assert all(figure_18_6(e) == e[-1] for e in examples)
     x1 = list(examples[0])
     x1[4] = None
-    weights = classify_with_missing(tree, x1, examples)
-    assert math.isclose(weights['Yes'], 1 / 3) and math.isclose(weights['No'], 2 / 3)
+    weights = classify_with_missing(figure_18_6, x1, examples)
+    assert math.isclose(weights['Yes'], 5 / 6) and math.isclose(weights['No'], 1 / 6)
+    # five attributes tie at the Full node; with Type there, French leads X1 to No, as X5
+    full = [e for e in examples if e[4] == 'Full']
+    assert [a for a in restaurant.inputs if math.isclose(gain(full, a), gain(full, 3))] == [3, 5, 7, 8, 9]
     # as in the community answer: the gain of Patrons with the value of X1 missing
     damaged = [list(e) for e in examples]
     damaged[0][4] = None
@@ -280,14 +292,15 @@ def exercise_decision_list(examples, target=-1):
 
 def perceptron(X, y, epochs=1000, w=None, rate=1.0, strict=False):
     """The perceptron learning rule with a hard threshold (output 1 when w.x >= 0, or when
-    w.x > 0 if strict); X already has a bias column. Returns the weights and the training
-    accuracy after each epoch."""
-    X, y = np.asarray(X, dtype=float), np.asarray(y, dtype=int)
-    w = np.zeros(X.shape[1]) if w is None else np.array(w, dtype=float)
+    w.x > 0 if strict); X already has a bias column. A Fraction rate makes the arithmetic
+    exact. Returns the weights and the training accuracy after each epoch."""
+    dtype = object if isinstance(rate, Fraction) else float
+    X, y = np.asarray(X, dtype=dtype), np.asarray(y, dtype=int)
+    w = np.zeros(X.shape[1], dtype=dtype) if w is None else np.array(w, dtype=dtype)
     history = []
     for _ in range(epochs):
         for x, t in zip(X, y):
-            w += rate * (t - (x @ w > 0 if strict else x @ w >= 0)) * x
+            w = w + rate * int(t - (x @ w > 0 if strict else x @ w >= 0)) * x
         history.append(np.mean(((X @ w > 0) if strict else (X @ w >= 0)) == y))
         if history[-1] == 1:
             break
@@ -419,11 +432,14 @@ def test_ch18_ex27():
     w, history = perceptron(X, y, epochs=2000)
     assert (history[-1] == 1) == linearly_separable(X, y)
     # as in the community answer: output 1 when w.x > 0, zero initial weights; the epoch after
-    # the last one listed here is error-free (4 epochs with rate 1, 10 with rate 0.1)
+    # the last one listed here is error-free (4 epochs with either rate)
     w, history = perceptron(X, y, strict=True)
     assert list(w) == [0, 2, 0, 1, -1, -2, 1] and len(history) == 3
-    w, history = perceptron(X, y, rate=0.1, strict=True)
-    assert np.allclose(w, [-0.1, 0.4, 0, 0.2, -0.1, -0.3, 0.1]) and len(history) == 9
+    # from zero weights the rate only scales them, so rate 1/10 gives the same epochs and
+    # one tenth of the weights (rate 0.1 in floats leaves w.x near 1e-17 instead of 0)
+    w, history = perceptron(X, y, rate=Fraction(1, 10), strict=True)
+    assert list(w) == [0, Fraction(1, 5), 0, Fraction(1, 10), Fraction(-1, 10), Fraction(-1, 5),
+                       Fraction(1, 10)] and len(history) == 3
     # the tree of the answer (under I1 = 0, I3 and I5 tie, and the learner breaks ties at random),
     # and the information gains at the root
     assert tree.attr == 0 and tree.branches[0].attr in (2, 4)
