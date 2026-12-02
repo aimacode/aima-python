@@ -956,3 +956,9 @@ def test_propositional_constants_inside_a_sentence():
     assert [pl_resolution(PropKB(), expr(s)) for s in sentences] == [False, True, False, False, True, True]
     assert pl_resolution(PropKB(expr('A & False')), B)
     assert pl_resolution(PropKB(expr('A | False')), A) and not pl_resolution(PropKB(expr('A | True')), A)
+    # the constants are operands of ==>, <== and <=> too
+    assert expr('False ==> A') == Expr('==>', False, A) and expr('A <== True') == Expr('<==', A, True)
+    assert to_cnf('False ==> A') is True and to_cnf('A ==> False') == ~A and to_cnf('True <=> A') == A
+    assert to_cnf('False <=> A') == ~A and to_cnf('True ==> A') == A
+    assert pl_resolution(PropKB(), expr('False ==> A')) and dpll_satisfiable(expr('A ==> False')) == {A: False}
+    assert cdcl_satisfiable(expr('True <=> A')) == {A: True} and tt_true('False ==> A')
