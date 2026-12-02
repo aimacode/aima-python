@@ -774,16 +774,19 @@ def double_tennis_problem():
     A multiagent planning problem involving two partner tennis players
     trying to return an approaching ball and repositioning around in the court.
 
-    Example:
+    The goal of the book is Returned(Ball) & (At(x, RightNet) | At(x, LeftNet)), i.e.,
+    some player at either net; the goals of a PlanningProblem are a conjunction of
+    literals, so the disjunct At(B, RightNet) stands for the disjunction.
+
+    Example, with the joint plan of Figure 18.2 (B does nothing):
     >>> from planning import *
     >>> dtp = double_tennis_problem()
     >>> goal_test(dtp.goals, dtp.initial)
     False
     >>> dtp.act(expr('Go(A, RightBaseLine, LeftBaseLine)'))
-    >>> dtp.act(expr('Hit(A, Ball, RightBaseLine)'))
     >>> goal_test(dtp.goals, dtp.initial)
     False
-    >>> dtp.act(expr('Go(A, LeftNet, RightBaseLine)'))
+    >>> dtp.act(expr('Hit(A, Ball, RightBaseLine)'))
     >>> goal_test(dtp.goals, dtp.initial)
     True
     >>>
@@ -791,7 +794,7 @@ def double_tennis_problem():
 
     return PlanningProblem(
         initial='At(A, LeftBaseLine) & At(B, RightNet) & Approaching(Ball, RightBaseLine) & Partner(A, B) & Partner(B, A)',
-        goals='Returned(Ball) & At(a, LeftNet) & At(a, RightNet)',
+        goals='Returned(Ball) & At(B, RightNet)',
         actions=[Action('Hit(actor, Ball, loc)',
                         precond='Approaching(Ball, loc) & At(actor, loc)',
                         effect='Returned(Ball)'),

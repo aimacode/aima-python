@@ -850,16 +850,13 @@ print(doubleTennisProblem.goal_test())
 #
 # **Go(actor, to, loc)**: moves an `actor` from location `loc` to location `to`.
 #
-# We notice something different in this problem though, 
-# which is quite unlike any other problem we have seen so far. 
-# The goal state of the problem contains a variable `a`.
-# This happens sometimes in multiagent planning problems 
-# and it means that it doesn't matter _which_ actor is at the `LeftNet` or the `RightNet`, as long as there is atleast one actor at either `LeftNet` or `RightNet`.
+# The goal of the book is `Returned(Ball) & (At(x, RightNet) | At(x, LeftNet))`, i.e., some actor at either net.
+# The goals of a `PlanningProblem` are a conjunction of literals, so the module takes the disjunct `At(B, RightNet)`, which already holds.
+# The joint plan of the book has A go to the right baseline and hit the ball, while B does nothing.
 
 # %%
 solution = [expr('Go(A, RightBaseLine, LeftBaseLine)'),
-            expr('Hit(A, Ball, RightBaseLine)'),
-            expr('Go(A, LeftNet, RightBaseLine)')]
+            expr('Hit(A, Ball, RightBaseLine)')]
 
 for action in solution:
     doubleTennisProblem.act(action)
