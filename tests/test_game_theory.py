@@ -103,6 +103,17 @@ def test_vickrey_auction():
     assert price == 8  # but pays the second-highest bid
 
 
+def test_vickrey_auction_with_reserve_price():
+    # a single bidder pays the reserve price, 0 by default
+    assert vickrey_auction({'a': 10}) == ('a', 0)
+    assert vickrey_auction({'a': 10}, reserve=5) == ('a', 5)
+    # a bid below the reserve is not taken
+    assert vickrey_auction({'a': 4}, reserve=5) == (None, None)
+    # the second highest bid is below the reserve, so the winner pays the reserve
+    assert vickrey_auction({'a': 10, 'b': 3}, reserve=5) == ('a', 5)
+    assert vickrey_auction({'a': 10, 'b': 8}, reserve=5) == ('a', 8)
+
+
 # ---------------------------------------------------------------------------
 # Additional cases taken from the book and the 3rd-edition solutions manual
 # ---------------------------------------------------------------------------
@@ -201,7 +212,7 @@ def test_voting_single_ballot_and_auction_single_bid():
     assert plurality_winner([['b', 'a']]) == 'b'
     assert borda_winner([['b', 'a']]) == 'b'
     assert condorcet_winner([['b', 'a']]) == 'b'
-    assert vickrey_auction({'x': 10}) == ('x', 10)
+    assert vickrey_auction({'x': 10}) == ('x', 0)  # a single bidder pays the reserve
 
 
 def test_contract_net_without_bids():
