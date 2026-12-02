@@ -840,8 +840,23 @@ def gaussian_kernel_2D(size=3, sigma=0.5):
 
 
 def conv1D(x, k):
-    """1D convolution. x: input vector; K: kernel vector."""
-    return np.convolve(x, k, mode='same')
+    """1D convolution of the input vector x with the kernel vector k, as in equation
+    (21.8): z_i = sum_{j=1..l} k_j x_{j+i-(l+1)/2}, where l is the length of k.
+
+    As in the book (footnote 4 of chapter 21), the kernel is not flipped, i.e., this is
+    the cross-correlation of signal processing, and as in figure 21.5 the input is
+    padded with zeros, so that z is as long as x also when k is longer than x. For an
+    even l, (l+1)/2 is rounded down: the kernel covers one element more to the right
+    of x_i than to the left, as the 'same' padding of the deep-learning libraries.
+    """
+    x, k = np.asarray(x), np.asarray(k)
+    n, l = len(x), len(k)
+    left = (l - 1) // 2
+    padded = np.pad(x, (left, l - 1 - left))
+    z = np.zeros(n, dtype=np.result_type(x, k))
+    for j in range(l):
+        z += k[j] * padded[j:j + n]
+    return z
 
 
 def map_vector(f, x):

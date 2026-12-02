@@ -3,6 +3,7 @@ from keras.datasets import imdb
 
 from aima.deep_learning import *
 from aima.learning import DataSet, grade_learner, err_ratio
+from aima.utils import conv1D
 
 random.seed("aima-python")
 
@@ -57,12 +58,13 @@ def test_conv_layer_1d():
     layer = ConvLayer1D(size=2, kernel_size=3)
     # the default kernel is a narrow gaussian, peaked at its centre
     assert np.argmax(layer.nodes[0].weights) == 1
-    # with kernel [1, 0, -1] each output is x[i + 1] - x[i - 1] (zero padding at the ends)
+    # with kernel [1, 0, -1], not flipped (eq. 21.8), each output is x[i - 1] - x[i + 1]
+    # (zero padding at the ends)
     for node in layer.nodes:
         node.weights = [1, 0, -1]
     out = layer.forward([[1, 2, 3, 4, 5], [0, 0, 1, 0, 0]])
-    assert list(out[0]) == [2, 2, 2, 2, -4] and list(out[1]) == [0, 1, 0, -1, 0]
-    assert list(layer.nodes[1].value) == [0, 1, 0, -1, 0]
+    assert list(out[0]) == [-2, -2, -2, -2, 4] and list(out[1]) == [0, -1, 0, 1, 0]
+    assert list(layer.nodes[1].value) == [0, -1, 0, 1, 0]
 
 
 def test_max_pooling_layer_1d():
@@ -142,10 +144,19 @@ def test_convolution_pooling_and_normalization_of_a_constant_input():
 
 
 def test_convolution_with_a_kernel_longer_than_the_input():
-    # the book does not define it: conv1D (numpy mode 'same') returns max(n, m) values
+    # eq. 21.8 with zero padding: as many outputs as inputs, the kernel centred on each
     layer = ConvLayer1D(size=1, kernel_size=5)
     layer.nodes[0].weights = [1, 1, 1, 1, 1]
-    assert list(layer.forward([[1, 2, 3]])[0]) == [3, 6, 6, 6, 5]
+    assert list(layer.forward([[1, 2, 3]])[0]) == [6, 6, 6]
+    layer.nodes[0].weights = [1, 2, 3, 4, 5]
+    assert list(layer.forward([[1, 2, 3]])[0]) == [26, 20, 14]
+
+
+def test_convolution_with_an_asymmetric_kernel():
+    # z_i = sum_j k_j x_{j+i-(l+1)/2} (eq. 21.8): the kernel is not flipped
+    assert list(conv1D([1, 2, 3, 4], [1, 0, -1])) == [-2, -2, -2, 3]
+    # an even kernel covers one more element to the right of x_i than to the left
+    assert list(conv1D([1, 2, 3, 4], [1, -1])) == [-1, -1, -1, 4]
 
 
 def weights_of(net):
