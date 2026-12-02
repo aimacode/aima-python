@@ -950,8 +950,8 @@ def test_job_shop_without_jobs_with_one_and_without_resources():
 
 
 def test_result_and_hierarchical_search_with_an_action_that_is_not_applicable():
-    # Jump needs At(Roof), which never holds: RESULT(s, Jump) is undefined, and the plan
-    # [Jump, Walk] used to be returned with Jump silently skipped
+    # Jump needs At(Roof), which never holds: RESULT(s, Jump) is undefined, the plan
+    # [Jump, Walk] is not executable, and hierarchical search returns [Walk]
     library = {
         'HLA': ['Go(Home, B)', 'Go(Home, B)', 'Jump(Home, B)', 'Walk(Home, B)'],
         'steps': [['Jump(Home, B)', 'Walk(Home, B)'], ['Walk(Home, B)'], [], []],
