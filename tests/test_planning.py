@@ -519,14 +519,12 @@ def test_double_tennis():
     p = double_tennis_problem()
     assert not goal_test(p.goals, p.initial)
 
-    solution = [expr('Go(A, RightBaseLine, LeftBaseLine)'),
-                expr('Hit(A, Ball, RightBaseLine)'),
-                expr('Go(A, LeftNet, RightBaseLine)')]
-
-    for action in solution:
-        p.act(action)
-
-    assert goal_test(p.goals, p.initial)
+    # [Figure 18.2] the joint plan of the book: A goes to the right baseline and hits the
+    # ball, while B stays at the right net
+    p.act(expr('Go(A, RightBaseLine, LeftBaseLine)'))
+    assert not goal_test(p.goals, p.initial)
+    p.act(expr('Hit(A, Ball, RightBaseLine)'))
+    assert goal_test(p.goals, p.initial) and p.goal_test()
 
 
 def test_job_shop_problem():
