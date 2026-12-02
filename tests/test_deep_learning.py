@@ -3,7 +3,7 @@ from keras.datasets import imdb
 
 from aima.deep_learning import *
 from aima.learning import DataSet, grade_learner, err_ratio
-from aima.utils import conv1D
+from aima.utils import conv1D, conv2D
 
 random.seed("aima-python")
 
@@ -157,6 +157,8 @@ def test_convolution_with_an_asymmetric_kernel():
     assert list(conv1D([1, 2, 3, 4], [1, 0, -1])) == [-2, -2, -2, 3]
     # an even kernel covers one more element to the right of x_i than to the left
     assert list(conv1D([1, 2, 3, 4], [1, -1])) == [-1, -1, -1, 4]
+    assert conv2D([[1, 2], [3, 4]], [[1, -1]]).tolist() == [[-1, 2], [-1, 4]]
+    assert conv2D([[1, 2], [3, 4]], [[1], [-1]]).tolist() == [[-2, -2], [3, 4]]
 
 
 def weights_of(net):

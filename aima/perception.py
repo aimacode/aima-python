@@ -11,7 +11,7 @@ from keras.datasets import mnist
 from keras.layers import Dense, Activation, Flatten, InputLayer, Conv2D, MaxPooling2D
 from keras.models import Sequential
 
-from aima.utils import gaussian_kernel_2D
+from aima.utils import conv2D, gaussian_kernel_2D
 
 # repo root (the directory containing the `aima` package), so the bundled sample
 # images resolve regardless of the current working directory
@@ -44,9 +44,9 @@ def gradient_edge_detector(image):
         image = np.asarray(image)
     # gradient filters of x and y direction edges
     x_filter, y_filter = np.array([[1, -1]]), np.array([[1], [-1]])
-    # convolution between filter and image to get edges
-    y_edges = scipy.signal.convolve2d(image, x_filter, 'same')
-    x_edges = scipy.signal.convolve2d(image, y_filter, 'same')
+    # convolution (21.8) between filter and image to get edges
+    y_edges = conv2D(image, x_filter)
+    x_edges = conv2D(image, y_filter)
     edges = array_normalization(x_edges + y_edges, 0, 255)
     return edges
 
@@ -61,8 +61,8 @@ def gaussian_derivative_edge_detector(image):
     x_filter = scipy.signal.convolve2d(gaussian_filter, np.asarray([[1, -1]]), 'full')
     y_filter = scipy.signal.convolve2d(gaussian_filter, np.asarray([[1], [-1]]), 'full')
     # extract edges using convolution
-    y_edges = scipy.signal.convolve2d(image, x_filter, 'same')
-    x_edges = scipy.signal.convolve2d(image, y_filter, 'same')
+    y_edges = conv2D(image, x_filter)
+    x_edges = conv2D(image, y_filter)
     edges = array_normalization(x_edges + y_edges, 0, 255)
     return edges
 
@@ -116,7 +116,7 @@ def laplacian_edge_detector(image):
     # init laplacian filter
     laplacian_kernel = np.asarray([[0, -1, 0], [-1, 4, -1], [0, -1, 0]])
     # extract edges with convolution
-    edges = scipy.signal.convolve2d(image, laplacian_kernel, 'same')
+    edges = conv2D(image, laplacian_kernel)
     edges = array_normalization(edges, 0, 255)
     return edges
 

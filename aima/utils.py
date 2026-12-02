@@ -859,6 +859,23 @@ def conv1D(x, k):
     return z
 
 
+def conv2D(X, K):
+    """2D convolution of the matrix X with the kernel matrix K: equation (21.8) applied
+    along both dimensions, i.e., z_{r,c} = sum_{a,b} K_{a,b} X_{a+r-(l_1+1)/2, b+c-(l_2+1)/2}
+    for a kernel of l_1 rows and l_2 columns, with the same conventions as conv1D (kernel
+    not flipped, zero padding, output of the shape of X, extra element of an even kernel
+    side below and to the right)."""
+    X, K = np.asarray(X), np.asarray(K)
+    (n1, n2), (l1, l2) = X.shape, K.shape
+    top, left = (l1 - 1) // 2, (l2 - 1) // 2
+    padded = np.pad(X, ((top, l1 - 1 - top), (left, l2 - 1 - left)))
+    Z = np.zeros((n1, n2), dtype=np.result_type(X, K))
+    for a in range(l1):
+        for b in range(l2):
+            Z += K[a, b] * padded[a:a + n1, b:b + n2]
+    return Z
+
+
 def map_vector(f, x):
     """Apply function f to iterable x."""
     return [map_vector(f, _x) for _x in x] if hasattr(x, '__iter__') else list(map(f, [x]))[0]
