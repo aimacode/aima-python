@@ -71,9 +71,10 @@ def test_edge_detectors(detector):
     edges = detector(step_image)
     assert edges.shape == step_image.shape and edges.min() == 0 and edges.max() == pytest.approx(255)
     # away from the image border the uniform regions give the same response on both
-    # sides of the step, and the step stands out from it
+    # sides of the step, and the step stands out from it (column 5, not 6: from column 6
+    # the 4 columns of the derivative of gaussian, not flipped, reach the padding)
     for row in edges[2:6]:
-        assert row[1] == pytest.approx(row[6])
+        assert row[1] == pytest.approx(row[5])
         assert max(abs(row[3] - row[1]), abs(row[4] - row[1])) > 60
     # a uniform image has no edges at all inside
     flat = detector(np.ones((8, 8)) + np.eye(8)[0])
