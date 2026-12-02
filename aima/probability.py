@@ -924,8 +924,9 @@ def rejection_sampling(X, e, bn, N=10000):
     [Figure 14.14]
     Estimate the probability distribution of variable X given
     evidence e in BayesNet bn, using N samples.
-    Raises a ZeroDivisionError if all the N samples are rejected,
-    i.e., inconsistent with e.
+    Figure 14.14 ends with NORMALIZE(N), which is undefined when all the N
+    samples are rejected, i.e., inconsistent with e (always the case when
+    P(e) = 0): then a ValueError is raised that says so.
     >>> random.seed(47)
     >>> rejection_sampling('Burglary', dict(JohnCalls=T, MaryCalls=T),
     ...   burglary, 10000).show_approx()
@@ -936,6 +937,9 @@ def rejection_sampling(X, e, bn, N=10000):
         sample = prior_sample(bn)  # boldface x in [Figure 14.14]
         if consistent_with(sample, e):
             counts[sample[X]] += 1
+    if not any(counts.values()):
+        raise ValueError('rejection_sampling: all the {} samples are inconsistent with the '
+                         'evidence {}, whose probability may be 0'.format(N, e))
     return ProbDist(X, counts)
 
 
@@ -951,7 +955,9 @@ def likelihood_weighting(X, e, bn, N=10000):
     """
     [Figure 14.15]
     Estimate the probability distribution of variable X given
-    evidence e in BayesNet bn.
+    evidence e in BayesNet bn. Figure 14.15 ends with NORMALIZE(W), which is
+    undefined when every sample has weight 0 (always the case when P(e) = 0):
+    then a ValueError is raised that says so.
     >>> random.seed(1017)
     >>> likelihood_weighting('Burglary', dict(JohnCalls=T, MaryCalls=T),
     ...   burglary, 10000).show_approx()
@@ -961,6 +967,9 @@ def likelihood_weighting(X, e, bn, N=10000):
     for j in range(N):
         sample, weight = weighted_sample(bn, e)  # boldface x, w in [Figure 14.15]
         W[sample[X]] += weight
+    if not any(W.values()):
+        raise ValueError('likelihood_weighting: all the {} samples have weight 0 given the '
+                         'evidence {}, whose probability may be 0'.format(N, e))
     return ProbDist(X, W)
 
 

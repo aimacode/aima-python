@@ -1005,10 +1005,10 @@ def test_sampling_with_certain_and_impossible_events():
     assert all(prior_sample(net) == {'A': T, 'B': F} for _ in range(50))
     assert prior_sample(BayesNet([('A', '', 0.3)])).keys() == {'A'}
     # every sample is inconsistent with B = True, which has probability 0: there is
-    # nothing to normalize
-    with pytest.raises(ZeroDivisionError):
+    # nothing to normalize, and the failure says so
+    with pytest.raises(ValueError, match='inconsistent with the evidence'):
         rejection_sampling('A', {'B': T}, net, 50)
-    with pytest.raises(ZeroDivisionError):
+    with pytest.raises(ValueError, match='weight 0'):
         likelihood_weighting('A', {'B': T}, net, 50)
     # Gibbs sampling leaves a random initial state of probability 0, and then B is
     # always False
