@@ -316,7 +316,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 In order of the lines they wrote in the current files: [Donato Meoli](https://github.com/dmeoli), [Aman Deep Singh](https://github.com/ad71), [Antonis Maronikolakis](https://github.com/antmarakis), [Tianqi Yang](https://github.com/bruceyoungsysu), [Marianna Spyrakou](https://github.com/MariannaSpyrakou), [Tarun Kumar Vangani](https://github.com/reachtarunhere), [Peter Norvig](https://github.com/norvig), [C.G. Vedant](https://github.com/Chipe1), [Nouman Ahmed](https://github.com/nouman-10), [Apurv Bajaj](https://github.com/apb7), [Surya Teja Cheedella](https://github.com/SnShine); see also [all the contributors](https://github.com/aimacode/aima-python/graphs/contributors).
 
-I also thank, for their earlier contributions, [Darius Bacon](https://github.com/darius), Phil Ruggera, Peng Shao, Amit Patil, Ted Nienstedt, Jim Martin and Ben Catanzariti.
+I also thank, for their earlier contributions, [Darius Bacon](https://github.com/darius), [Lucas Moura](https://github.com/lucasmoura), [Mirco Tracolli](https://github.com/MircoT), Phil Ruggera, Peng Shao, Amit Patil, Ted Nienstedt, Jim Martin and Ben Catanzariti.
 
 ## Other aimacode projects
 
