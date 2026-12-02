@@ -131,7 +131,7 @@ def test_random_forest_keeps_the_domains(monkeypatch):
 
     monkeypatch.setattr('aima.learning.DecisionTreeLearner', learner)
     random.seed(3)
-    RandomForest(data, n=5)
+    RandomForest(data, n=20)
     assert any(all(e[0] != 2 for e in sample.examples) for sample, _ in learned)
     assert all(set(tree.branches) == {0, 1, 2} for _, tree in learned)
 
