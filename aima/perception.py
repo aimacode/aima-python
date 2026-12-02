@@ -132,20 +132,21 @@ def show_edges(edges):
 # 24.3.3 Optical flow
 
 
-def sum_squared_difference(pic1, pic2):
-    """SSD of two frames: the displacement (Dx, Dy) of pic2, in -30..30 on each axis,
-    that minimizes the sum of squared differences with pic1, and that sum. As
-    np.roll wraps around, several displacements can tie (e.g., identical frames
-    smaller than 30 pixels), and the one of smallest abs(Dx) + abs(Dy) is returned."""
+def sum_squared_difference(pic1, pic2, max_shift=30):
+    """SSD of two frames: the displacement (Dx, Dy) of pic2, in -max_shift..max_shift
+    on each axis, that minimizes the sum of squared differences with pic1, and that
+    sum. As np.roll wraps around, several displacements can tie (e.g., identical
+    frames smaller than max_shift pixels), and the one of smallest abs(Dx) + abs(Dy)
+    is returned."""
     pic1 = np.asarray(pic1)
     pic2 = np.asarray(pic2)
     assert pic1.shape == pic2.shape
     min_ssd = np.inf
     min_dxy = (np.inf, np.inf)
 
-    # consider picture shift from -30 to 30
-    for Dx in range(-30, 31):
-        for Dy in range(-30, 31):
+    # consider picture shift from -max_shift to max_shift
+    for Dx in range(-max_shift, max_shift + 1):
+        for Dy in range(-max_shift, max_shift + 1):
             # shift the image
             shifted_pic = np.roll(pic2, Dx, axis=0)
             shifted_pic = np.roll(shifted_pic, Dy, axis=1)

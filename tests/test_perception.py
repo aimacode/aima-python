@@ -194,6 +194,15 @@ def test_optical_flow_of_blank_frames():
     assert sum_squared_difference(np.zeros((4, 4)), np.zeros((4, 4))) == ((0, 0), 0)
 
 
+def test_optical_flow_without_shifts():
+    # with max_shift = 0 the only candidate is (0, 0), even when the frame has moved
+    frame = np.arange(36).reshape(6, 6)
+    assert sum_squared_difference(frame, frame, max_shift=0) == ((0, 0), 0)
+    moved = np.roll(frame, 1, axis=0)
+    assert sum_squared_difference(frame, moved, max_shift=0) == ((0, 0), np.sum((frame - moved) ** 2))
+    assert sum_squared_difference(frame, moved, max_shift=1) == ((-1, 0), 0)
+
+
 def test_segmentation_of_a_single_pixel_and_of_a_constant_image():
     assert image_to_graph(np.zeros((1, 1))) == {(0, 0): [None, None]}
     assert group_contour_detection(np.array([[7]], dtype=np.uint8), cluster_num=1).tolist() == [[7]]
