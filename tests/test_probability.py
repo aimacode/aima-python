@@ -836,7 +836,7 @@ def test_hmm_smoothing_and_viterbi_on_asymmetric_model():
 def test_prob_dist_single_value_and_unnormalized():
     P = ProbDist('X', {'only': 3})
     assert P['only'] == 1 and P['missing'] == 0
-    with pytest.raises(ZeroDivisionError):
+    with pytest.raises(ValueError, match='sum to 0'):
         ProbDist('Y', {'a': 0, 'b': 0})
 
 

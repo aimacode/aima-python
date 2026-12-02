@@ -1153,9 +1153,12 @@ def RandomForest(dataset, n=5):
     def predict(example):
         return mode(predictor(example) for predictor in predictors)
 
+    # each sample keeps the domains of the whole data set, or a tree would not
+    # know the values its sample happens to miss
     predictors = [DecisionTreeLearner(DataSet(examples=data_bagging(dataset), attrs=dataset.attrs,
                                               attr_names=dataset.attr_names, target=dataset.target,
-                                              inputs=feature_bagging(dataset))) for _ in range(n)]
+                                              inputs=feature_bagging(dataset),
+                                              values=dataset.values)) for _ in range(n)]
 
     return predict
 
