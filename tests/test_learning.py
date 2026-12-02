@@ -120,6 +120,22 @@ def test_random_forest():
     assert grade_learner(rf, tests) >= 1 / 3
 
 
+def test_random_forest_keeps_the_domains(monkeypatch):
+    # the value 2 is rare, so some bootstrap samples miss it
+    data = DataSet(examples=[[0, 'n']] * 10 + [[1, 'p']] * 9 + [[2, 'p']], attr_names=['a', 'c'])
+    learned = []
+
+    def learner(dataset):
+        learned.append((dataset, DecisionTreeLearner(dataset)))
+        return learned[-1][1]
+
+    monkeypatch.setattr('aima.learning.DecisionTreeLearner', learner)
+    random.seed(3)
+    RandomForest(data, n=5)
+    assert any(all(e[0] != 2 for e in sample.examples) for sample, _ in learned)
+    assert all(set(tree.branches) == {0, 1, 2} for _, tree in learned)
+
+
 def test_random_forest_does_not_print(capsys):
     iris = DataSet(name='iris')
     RandomForest(iris)([5.0, 3.0, 1.0, 0.1])

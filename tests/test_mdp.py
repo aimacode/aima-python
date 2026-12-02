@@ -46,7 +46,11 @@ def test_value_iteration():
     # exact float equality on the value function is brittle across numpy/BLAS
     # versions (the values can differ in the last decimal), so compare with a
     # tolerance via pytest.approx
-    assert value_iteration(sequential_decision_environment, .01) == pytest.approx({
+    # the pinned values are those at the stop, within epsilon of the converged ones
+    U = value_iteration(sequential_decision_environment, .01)
+    U_star = value_iteration(sequential_decision_environment, 1e-9)
+    assert all(abs(U[s] - U_star[s]) < .01 for s in U)
+    assert U == pytest.approx({
         (3, 2): 1.0, (3, 1): -1.0,
         (3, 0): 0.12958868267972745, (0, 1): 0.39810203830605462,
         (0, 2): 0.50928545646220924, (1, 0): 0.25348746162470537,

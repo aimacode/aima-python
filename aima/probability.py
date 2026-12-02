@@ -68,8 +68,12 @@ class ProbDist:
     def normalize(self):
         """Make sure the probabilities of all values sum to 1.
         Returns the normalized distribution.
-        Raises a ZeroDivisionError if the sum of the values is 0."""
+        Raises a ValueError if the sum of the values is 0, since then there
+        is no distribution to normalize to."""
         total = sum(self.prob.values())
+        if total == 0:
+            raise ValueError('ProbDist.normalize: the probabilities sum to 0, '
+                             'so they cannot be normalized')
         # divide even when the total is close to 1, or the error builds up over
         # repeated updates (np.isclose would accept totals off by 1e-5)
         if total != 1:
