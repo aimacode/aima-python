@@ -2827,7 +2827,12 @@ def fol_resolution(clauses, query, equality=False, max_clauses=5000, subsumption
     the resolution of ~Equal(s, t) with unifiable s and t are added. With
     subsumption, a new clause subsumed by one already kept is dropped. Returns
     True when the empty clause is derived, False when the clauses are saturated
-    or max_clauses have been generated."""
+    or max_clauses have been generated. Of course, as section 9.5.6 remarks, the
+    strategy is complete only when the clauses outside the set of support are
+    jointly satisfiable: two clauses of an inconsistent knowledge base are never
+    resolved with each other, so a contradiction that does not involve the
+    negated query is missed and the answer is False (e.g., P(A) and ~P(A) do not
+    give Q(B)), whereas the query follows vacuously from such a knowledge base."""
     # the input clauses and the negated query are factored too, as resolution
     # without their factors is incomplete (e.g., on S(Sk, q) | S(q, q))
     usable = [d for c in clauses for d in [c] + fol_factors(c) if not is_tautology(d)]
