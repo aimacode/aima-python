@@ -42,9 +42,9 @@ its linear programs. Three parts of the library stay out of the site, since
 they need native wheels that Pyodide does not provide: `deep_learning`
 (TensorFlow and Keras), `perception` (OpenCV) and the SVM of `learning`
 (`cvxopt`, `qpsolvers`). For the other modules to load in the browser, two
-optional dependencies are imported when they are used, and not at the top of
-the module: `ipythonblocks` in `aima.agents`, which `logic`, `csp` and
-`planning` import, and `qpsolvers` in `aima.learning` (only needed by the SVM).
+optional dependencies are imported inside the functions that use them:
+`ipythonblocks` in `aima.agents`, which `logic`, `csp` and `planning` import,
+and `qpsolvers` in `aima.learning` (only needed by the SVM).
 Also, the example datasets that `learning` builds at import time are skipped
 when the files of `aima-data` are missing.
 
