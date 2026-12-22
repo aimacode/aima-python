@@ -134,6 +134,51 @@ def test_is_independent_with_a_tolerance():
     assert not is_independent(['Cavity', 'Weather'], P)
 
 
+def test_markov_blanket():
+    # [Figure 13.2] the alarm screens the burglary from the calls
+    assert markov_blanket(burglary, 'Alarm') == {'Burglary', 'Earthquake', 'JohnCalls', 'MaryCalls'}
+    assert markov_blanket(burglary, 'Burglary') == {'Earthquake', 'Alarm'}
+    assert markov_blanket(burglary, 'JohnCalls') == {'Alarm'}
+    # [Figure 13.15a] Rain is in the blanket of Sprinkler as the other parent of WetGrass
+    assert markov_blanket(sprinkler, 'Sprinkler') == {'Cloudy', 'Rain', 'WetGrass'}
+
+
+def test_d_separated():
+    # [Figure 13.2] the causes of the alarm are independent until it, or a call it
+    # makes, is observed
+    assert d_separated(burglary, 'Burglary', 'Earthquake')
+    assert not d_separated(burglary, 'Burglary', 'Earthquake', 'Alarm')
+    assert not d_separated(burglary, 'Burglary', 'Earthquake', ['MaryCalls'])
+    assert not d_separated(burglary, 'JohnCalls', 'MaryCalls')
+    assert d_separated(burglary, 'JohnCalls', 'MaryCalls', 'Alarm')
+    assert d_separated(burglary, ['Burglary', 'Earthquake'], ['JohnCalls', 'MaryCalls'], 'Alarm')
+    # [Figure 13.15a] Sprinkler and Rain have the common cause Cloudy and the common
+    # effect WetGrass
+    assert not d_separated(sprinkler, 'Sprinkler', 'Rain')
+    assert d_separated(sprinkler, 'Sprinkler', 'Rain', 'Cloudy')
+    assert not d_separated(sprinkler, 'Sprinkler', 'Rain', ['Cloudy', 'WetGrass'])
+    assert d_separated(sprinkler, 'Cloudy', 'WetGrass', ['Sprinkler', 'Rain'])
+
+
+def test_d_separation_implies_independence():
+    # whenever X and Y are d-separated by Z, P(X | y, z) = P(X | z) for all the values
+    # of positive probability
+    for bn in (burglary, sprinkler):
+        for X, Y in itertools.combinations(bn.variables, 2):
+            others = [v for v in bn.variables if v not in (X, Y)]
+            for r in range(len(others) + 1):
+                for Z in itertools.combinations(others, r):
+                    if not d_separated(bn, X, Y, Z):
+                        continue
+                    for values in itertools.product([T, F], repeat=r + 1):
+                        z = dict(zip(Z, values[1:]))
+                        if enumerate_all(bn.variables, extend(z, Y, values[0]), bn) == 0:
+                            continue  # impossible evidence, e.g., wet grass with no sprinkler and no rain
+                        given_z = enumeration_ask(X, z, bn)
+                        given_yz = enumeration_ask(X, extend(z, Y, values[0]), bn)
+                        assert given_yz[T] == pytest.approx(given_z[T])
+
+
 def test_gaussian_probability():
     param = {'sigma': 0.5, 'b': 1, 'a': {'h': 0.5}}
     event = {'h': 0.6}
