@@ -120,6 +120,20 @@ def test_is_independent():
     assert is_independent(['X', 'Y'], P)
 
 
+def test_is_independent_with_a_tolerance():
+    # Weather is independent of Cavity [Section 12.4]: each entry of the joint is a
+    # product such as 0.2 * 0.6, which the conditional distributions match only up
+    # to rounding
+    weather = {'sunny': 0.6, 'rain': 0.1, 'cloudy': 0.29, 'snow': 0.01}
+    P = JointProbDist(['Cavity', 'Weather'])
+    for cavity, p in [(T, 0.2), (F, 0.8)]:
+        for w, q in weather.items():
+            P[cavity, w] = p * q
+    assert is_independent(['Cavity', 'Weather'], P)
+    P[T, 'sunny'], P[T, 'rain'] = 0.2 * 0.6 + 0.01, 0.2 * 0.1 - 0.01
+    assert not is_independent(['Cavity', 'Weather'], P)
+
+
 def test_gaussian_probability():
     param = {'sigma': 0.5, 'b': 1, 'a': {'h': 0.5}}
     event = {'h': 0.6}
