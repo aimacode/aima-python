@@ -1213,6 +1213,23 @@ def forward_backward(HMM, ev):
     return sv[1:]
 
 
+def forward_likelihood(HMM, ev):
+    """[Section 14.2.1] The likelihood P(e_1:t) of the evidence sequence ev under the
+    HMM, by the forward recursion without the normalization: the message
+    l_1:t(x_t) = P(x_t, e_1:t) follows l_1:t+1 = P(e_t+1 | X_t+1) sum_x_t P(X_t+1 | x_t) l_1:t(x_t),
+    starting from the prior of X_0, and the likelihood is the sum of the entries of
+    the last message (1 when ev is empty). With the umbrella world of Figure 14.2 and
+    the prior <0.5, 0.5>, P(u_1) = 0.5 * 0.9 + 0.5 * 0.2 = 0.55.
+    >>> umbrella = HiddenMarkovModel([[0.7, 0.3], [0.3, 0.7]], [[0.9, 0.2], [0.1, 0.8]])
+    >>> round(forward_likelihood(umbrella, [True]), 10)
+    0.55"""
+    message = np.asarray(HMM.prior, dtype=float)
+    transition = np.asarray(HMM.transition_model, dtype=float)
+    for e in ev:
+        message = np.asarray(HMM.sensor_dist(e), dtype=float) * (message @ transition)
+    return float(message.sum())
+
+
 def viterbi(HMM, ev):
     """
     [Equation 15.11]

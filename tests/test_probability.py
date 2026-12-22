@@ -394,6 +394,29 @@ def test_forward_backward():
     assert [round(p[0], 4) for p in forward_backward(umbrellaHMM, [T, T, F])] == [0.8619, 0.7992, 0.1907]
 
 
+def test_forward_likelihood():
+    # [Figure 14.2] the umbrella world, with the prior <0.5, 0.5> of Rain_0
+    umbrellaHMM = HiddenMarkovModel([[0.7, 0.3], [0.3, 0.7]], [[0.9, 0.2], [0.1, 0.8]])
+    assert forward_likelihood(umbrellaHMM, []) == pytest.approx(1)
+    assert forward_likelihood(umbrellaHMM, [T]) == pytest.approx(0.55)
+    # the unnormalized message after day 1 is <0.45, 0.1>, its prediction
+    # <0.345, 0.205>, and the umbrella of day 2 weights it to <0.3105, 0.041>
+    assert forward_likelihood(umbrellaHMM, [T, T]) == pytest.approx(0.3515)
+    # the likelihoods of all the evidence sequences of a given length sum to 1, and
+    # each is the sum over the hidden sequences of the joint probability
+    for t in range(1, 5):
+        sequences = list(itertools.product([T, F], repeat=t))
+        assert sum(forward_likelihood(umbrellaHMM, ev) for ev in sequences) == pytest.approx(1)
+    ev = [T, T, F, T]
+    joint = 0
+    for x in itertools.product([0, 1], repeat=len(ev) + 1):
+        p = umbrellaHMM.prior[x[0]]
+        for i, e in enumerate(ev):
+            p *= umbrellaHMM.transition_model[x[i]][x[i + 1]] * umbrellaHMM.sensor_dist(e)[x[i + 1]]
+        joint += p
+    assert forward_likelihood(umbrellaHMM, ev) == pytest.approx(joint)
+
+
 def test_viterbi():
     umbrella_transition = [[0.7, 0.3], [0.3, 0.7]]
     umbrella_sensor = [[0.9, 0.2], [0.1, 0.8]]
