@@ -1,6 +1,7 @@
 """Tests for the exercises new in the 4th edition, chapter 6 (Constraint Satisfaction Problems)."""
 import itertools
 import random
+import statistics
 
 from aima.csp import (AC3, AC4, CSP, backtracking_search, different_values_constraint,
                       forward_checking, lcv, min_conflicts, min_conflicts_value, mrv,
@@ -214,7 +215,8 @@ def test_ch4e6_ex7():
 
     rng = random.Random(7)
     ratios = [0.5, 1, 1.5, 2, 3, 4, 7]
-    work = [sum(effort(r, rng) for _ in range(20)) for r in ratios]
+    # the median over the instances: their sum has a heavy tail, so its peak moves with the seed
+    work = [statistics.median(effort(r, rng) for _ in range(20)) for r in ratios]
     peak = work.index(max(work))
     # the solving effort is low at both ends and peaks in a critical range,
     # as in the authors' answer
