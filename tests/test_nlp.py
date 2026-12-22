@@ -7,7 +7,7 @@ from aima.nlp import load_page_html, strip_raw_html, find_outlinks, only_wikiped
 from aima.nlp import expand_pages, relevant_pages, normalize, ConvergenceDetector, get_in_links
 from aima.nlp import get_out_links, Page, determine_inlinks, HITS
 from aima.nlp import Rules, Lexicon, Grammar, ProbRules, ProbLexicon, ProbGrammar
-from aima.nlp import Chart, CYK_parse, subspan, Tree, astar_search_parsing, beam_search_parsing
+from aima.nlp import Chart, CYK_parse, inside_probability, subspan, Tree, astar_search_parsing, beam_search_parsing
 from aima.nlp import parse_treebank, tree_words, tree_traces, sentence_tree
 # Clumsy imports because we want to access certain nlp.py globals explicitly, because
 # they are accessed by functions within nlp.py
@@ -122,6 +122,26 @@ def test_CYK_parse():
     words = ['astronomers', 'saw', 'stars']
     P = CYK_parse(words, grammar)
     assert len(P) == 32
+
+
+def test_inside_probability():
+    # a sentence with one parse tree: the inside probability is that of CYK_parse
+    words = ['the', 'robot', 'is', 'good']
+    assert inside_probability(words, nlp.E_Prob_Chomsky) == pytest.approx(
+        CYK_parse(words, nlp.E_Prob_Chomsky)['S', 0, 4])
+    assert inside_probability(words, nlp.E_Prob_Chomsky) == pytest.approx(1 * (0.6 * 0.5 * 0.4) * (0.5 * 0.5 * 0.5))
+    # a grammar that is not in CNF is converted first: "he is" has the only parse
+    # S -> NP VP, NP -> Pronoun, VP -> Verb
+    assert inside_probability(['he', 'is'], nlp.E_Prob) == pytest.approx(0.6 * (0.2 * 0.3) * (0.3 * 0.5))
+    # the PP attaches to the VP or to the NP: the probability is the sum of the two trees
+    he, is_, the_robot = 0.2 * 0.3, 0.3 * 0.5, 0.15 * 0.5 * 0.4
+    pp = 1 * 0.3 * (0.15 * 0.5 * 0.2)
+    vp_attachment = 0.15 * (0.2 * is_ * the_robot) * pp
+    np_attachment = 0.2 * is_ * (0.15 * the_robot * pp)
+    words = 'he is the robot in the fence'.split()
+    assert inside_probability(words, nlp.E_Prob) == pytest.approx(0.6 * he * (vp_attachment + np_attachment))
+    # a sentence the grammar does not generate
+    assert inside_probability(['is', 'he'], nlp.E_Prob) == 0
 
 
 def test_subspan():

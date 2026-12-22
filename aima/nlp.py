@@ -507,6 +507,32 @@ def CYK_parse(words, grammar):
     return P
 
 
+def inside_probability(words, grammar, S='S'):
+    """[Section 23.3] The probability P(words) that the ProbGrammar assigns to the
+    sentence words, summed over all its parse trees with root S, by the inside
+    algorithm: the dynamic program of CYK_parse with a sum in place of the max, so
+    that P[X, start, length] is the probability that X derives the length words from
+    start on. A grammar that is not in Chomsky Normal Form is first converted with
+    to_cnf_grammar, which keeps the probability of every sentence.
+    >>> inside_probability('the robot is good'.split(), E_Prob_Chomsky)
+    0.015"""
+    if not all(len(rhs) == 2 and all(s in grammar.rules or s in grammar.lexicon for s in rhs)
+               for alts in grammar.rules.values() for rhs, _ in alts):
+        grammar = to_cnf_grammar(grammar, S)
+    N = len(words)
+    P = defaultdict(float)
+    for (i, word) in enumerate(words):
+        for (X, p) in grammar.categories[word]:
+            P[X, i, 1] += p
+    for length in range(2, N + 1):
+        for start in range(N - length + 1):
+            for len1 in range(1, length):
+                len2 = length - len1
+                for (X, Y, Z, p) in grammar.cnf_rules():
+                    P[X, start, length] += P[Y, start, len1] * P[Z, start + len1, len2] * p
+    return P[S, 0, N]
+
+
 class Tree:
     """A simple parse-tree node with a root label and a list of child leaves
     (which may themselves be subtrees), as built by CYK parsing."""
