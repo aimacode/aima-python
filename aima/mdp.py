@@ -73,14 +73,16 @@ class MDP:
             return self.transitions[state][action]
 
     def actions(self, state):
-        """Return a list of actions that can be performed in this state. By default, a
-        fixed list of actions, except for terminal states. Override this
-        method if you need to specialize by state."""
+        """Return a list of actions that can be performed in this state: the actions of
+        actlist, or actlist[state] when actlist is a dict from states to their actions,
+        and [None] in a terminal state. Override this method if you need to specialize
+        by state in another way."""
 
         if state in self.terminals:
             return [None]
-        else:
-            return self.actlist
+        if isinstance(self.actlist, dict):
+            return self.actlist[state]
+        return self.actlist
 
     def get_states_from_transitions(self, transitions):
         """Return the set of all states mentioned in the transition model, both as source
