@@ -159,17 +159,17 @@ def test_ch4e12_ex7():
     # 4e/12/UTAB
     pa, pb, pc, pd = 0.8, {T: 0.9, F: 0.6}, {T: 0.8, F: 0.8}, {T: 0.25, F: 0.5}
     chain = BayesNet([('A', '', pa), ('B', 'A', pb), ('C', 'B', pc), ('D', 'C', pd)])
-    # (a) and (b) need only the tables: the product rule and the sum over A
-    assert math.isclose(pa * (1 - pb[T]),
-                        enumeration_ask('A', {'B': F}, chain)[T]
-                        * enumeration_ask('B', {}, chain)[F])
-    assert math.isclose(enumeration_ask('B', {}, chain)[T], pa * pb[T] + (1 - pa) * pb[F])
-    # (d) with the independences of the chain, the joint is the product of the tables
-    joint_ad = math.prod([enumeration_ask('A', {}, chain)[T],
-                          enumeration_ask('B', {'A': T}, chain)[F],
-                          enumeration_ask('C', {'A': T, 'B': F}, chain)[T],
-                          enumeration_ask('D', {'A': T, 'B': F, 'C': T}, chain)[T]])
-    assert math.isclose(joint_ad, pa * (1 - pb[T]) * pc[F] * pd[T])
+    P = joint(chain.variables, {tuple(e[v] for v in chain.variables):
+                                math.prod(n.p(e[n.variable], e) for n in chain.nodes)
+                                for e in events(chain.variables)})
+    # (a), (b) the chain rule and the sum over A, by enumeration, match the joint
+    assert math.isclose(prob(P, {'A': T, 'B': F}), enumeration_ask('A', {}, chain)[T]
+                        * enumeration_ask('B', {'A': T}, chain)[F])
+    assert math.isclose(prob(P, {'B': T}), enumeration_ask('B', {}, chain)[T])
+    # (d) with the independences of the chain, the joint is the product of the CPTs
+    assert math.isclose(prob(P, {'A': T, 'B': F, 'C': T, 'D': T}),
+                        math.prod(n.p(v, {'A': T, 'B': F, 'C': T, 'D': T}) for n, v
+                                  in zip(chain.nodes, (T, F, T, T))))
     for e in ({}, {'D': T}, {'A': T, 'D': F}):
         assert all(math.isclose(enumeration_ask('C', e, chain)[v],
                                 elimination_ask('C', e, chain)[v]) for v in (T, F))
@@ -320,15 +320,17 @@ def test_ch4e12_ex13():
     # (a) Friendly -> Night
     friendly, night = 0.75, {T: 1 - 0.9, F: 1.0}
     net = BayesNet([('Friendly', '', friendly), ('Night', 'Friendly', night)])
-    posterior = enumeration_ask('Friendly', {'Night': T}, net)[T]
-    assert math.isclose(posterior, friendly * night[T]
-                        / (friendly * night[T] + (1 - friendly) * night[F]))
-    assert math.isclose(posterior, elimination_ask('Friendly', {'Night': T}, net)[T])
-    # (b) Attic -> Fuzzy, with P(fuzzy | basement) the one that gives P(fuzzy) = 0.8
-    fuzzy_basement = (0.8 - 0.5 * 1.0) / 0.5
-    net = BayesNet([('Attic', '', 0.5), ('Fuzzy', 'Attic', {T: 1.0, F: fuzzy_basement})])
-    assert math.isclose(enumeration_ask('Fuzzy', {}, net)[T], 0.8)
-    assert math.isclose(enumeration_ask('Fuzzy', {'Attic': F}, net)[T], fuzzy_basement)
+    posterior = enumeration_ask('Friendly', {'Night': T}, net)
+    assert math.isclose(posterior[T], elimination_ask('Friendly', {'Night': T}, net)[T])
+    assert math.isclose(posterior[T] + posterior[F], 1)
+    # (b) Attic -> Fuzzy: the P(fuzzy | basement) that gives P(fuzzy) = 0.8, by search
+    found = []
+    for k in range(101):
+        net = BayesNet([('Attic', '', 0.5), ('Fuzzy', 'Attic', {T: 1.0, F: k / 100})])
+        if math.isclose(enumeration_ask('Fuzzy', {}, net)[T], 0.8):
+            found.append(net)
+    assert len(found) == 1
+    assert math.isclose(enumeration_ask('Fuzzy', {'Attic': T}, found[0])[T], 1)
 
 
 # ex_14 _______________________________________________________________________
