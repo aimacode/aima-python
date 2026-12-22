@@ -623,8 +623,12 @@ def SimpleRNNLearner(train_data, val_data, epochs=2, verbose=False):
     model.add(Dense(1, activation='sigmoid'))
     model.compile(loss='binary_crossentropy', optimizer='adam', metrics=['accuracy'])
 
-    # train the model
-    model.fit(X_train, y_train, validation_data=(X_val, y_val), epochs=epochs, batch_size=128, verbose=verbose)
+    # train the model; with no examples it is returned untrained, since Keras 3.16
+    # cannot report the metrics of an epoch without batches, and an empty
+    # validation set is left out for the same reason
+    if len(X_train):
+        model.fit(X_train, y_train, validation_data=(X_val, y_val) if len(X_val) else None,
+                  epochs=epochs, batch_size=128, verbose=verbose)
 
     return model
 
