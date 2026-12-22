@@ -152,11 +152,14 @@ The table has one row per algorithm, in the order of the book, and the same rows
 | 13.17 | [REJECTION-SAMPLING](https://github.com/aimacode/aima-pseudocode/blob/master/md/Rejection-Sampling.md) | [`rejection_sampling`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
 | 13.18 | [LIKELIHOOD-WEIGHTING](https://github.com/aimacode/aima-pseudocode/blob/master/md/Likelihood-Weighting.md) | [`likelihood_weighting`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
 | 13.20 | [GIBBS-ASK](https://github.com/aimacode/aima-pseudocode/blob/master/md/Gibbs-Ask.md) | [`gibbs_ask`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
+| §13.2.1 | D-Separation | [`d_separated`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
+| §13.2.1 | Markov-Blanket | [`markov_blanket`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
 | §13.2.3 | Hybrid-Bayesian-Network | [`ContinuousBayesNode`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
 | — | Read-BIF | [`read_bif`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
 | 14.4 | [FORWARD-BACKWARD](https://github.com/aimacode/aima-pseudocode/blob/master/md/Forward-Backward.md) | [`forward_backward`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
 | 14.6 | [FIXED-LAG-SMOOTHING](https://github.com/aimacode/aima-pseudocode/blob/master/md/Fixed-Lag-Smoothing.md) | [`fixed_lag_smoothing`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
 | 14.17 | [PARTICLE-FILTERING](https://github.com/aimacode/aima-pseudocode/blob/master/md/Particle-Filtering.md) | [`particle_filtering`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
+| §14.2.1 | HMM-Likelihood | [`forward_likelihood`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
 | §14.2.3 | Viterbi | [`viterbi`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
 | §14.4 | Kalman-Filter | [`kalman_filter`](aima/probability.py), [`KalmanFilter`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
 | §14.5.3 | DBN-Unrolling | [`DynamicBayesNet.unroll`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
@@ -167,7 +170,7 @@ The table has one row per algorithm, in the order of the book, and the same rows
 | 15.15 | [GENERATE-MARKOV-LETTERS](https://github.com/aimacode/aima-pseudocode/blob/master/md/generate-markov-letters.md) | [`generate_markov_letters`](aima/probabilistic_programming.py) | [`test_probabilistic_programming.py`](tests/test_probabilistic_programming.py) |
 | 16.9 | [INFORMATION-GATHERING-AGENT](https://github.com/aimacode/aima-pseudocode/blob/master/md/Information-Gathering-Agent.md) | [`InformationGatheringAgent`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
 | §16.5 | Decision-Network | [`DecisionNetwork`](aima/probability.py) | [`test_probability.py`](tests/test_probability.py) |
-| 17.6 | [VALUE-ITERATION](https://github.com/aimacode/aima-pseudocode/blob/master/md/Value-Iteration.md) | [`value_iteration`](aima/mdp.py) | [`test_mdp.py`](tests/test_mdp.py) |
+| 17.6 | [VALUE-ITERATION](https://github.com/aimacode/aima-pseudocode/blob/master/md/Value-Iteration.md) | [`value_iteration`](aima/mdp.py), [`value_iteration_sequence`](aima/mdp.py) | [`test_mdp.py`](tests/test_mdp.py) |
 | 17.9 | [POLICY-ITERATION](https://github.com/aimacode/aima-pseudocode/blob/master/md/Policy-Iteration.md) | [`policy_iteration`](aima/mdp.py) | [`test_mdp.py`](tests/test_mdp.py) |
 | 17.16 | [POMDP-VALUE-ITERATION](https://github.com/aimacode/aima-pseudocode/blob/master/md/POMDP-Value-Iteration.md) | [`pomdp_value_iteration`](aima/mdp.py) | [`test_mdp.py`](tests/test_mdp.py) |
 | §17.1 | Sequential-Decision-Environment | [`sequential_decision_environment`](aima/mdp.py) | [`test_reinforcement_learning.py`](tests/test_reinforcement_learning.py) |
@@ -177,9 +180,11 @@ The table has one row per algorithm, in the order of the book, and the same rows
 | §18.2.1 | Dominant-Strategy | [`dominant_strategy`](aima/game_theory.py) | [`test_game_theory.py`](tests/test_game_theory.py) |
 | §18.2.1 | Iterated-Dominance | [`iterated_dominance`](aima/game_theory.py) | [`test_game_theory.py`](tests/test_game_theory.py) |
 | §18.2.1 | Pure-Nash-Equilibria | [`pure_nash_equilibria`](aima/game_theory.py) | [`test_game_theory.py`](tests/test_game_theory.py) |
+| §18.2.1 | Mixed-Nash-Equilibria | [`mixed_nash_equilibria`](aima/game_theory.py) | [`test_game_theory.py`](tests/test_game_theory.py) |
 | §18.2.1 | Zero-Sum-Game | [`solve_zero_sum_game`](aima/game_theory.py) | [`test_game_theory.py`](tests/test_game_theory.py) |
+| §18.2.4 | Backward-Induction | [`backward_induction`](aima/game_theory.py) | [`test_game_theory.py`](tests/test_game_theory.py) |
 | §18.3.2 | Shapley-Value | [`shapley_value`](aima/game_theory.py) | [`test_game_theory.py`](tests/test_game_theory.py) |
-| §18.3.2 | Core | [`is_in_core`](aima/game_theory.py) | [`test_game_theory.py`](tests/test_game_theory.py) |
+| §18.3.2 | Core | [`is_in_core`](aima/game_theory.py), [`core_point`](aima/game_theory.py), [`is_core_empty`](aima/game_theory.py) | [`test_game_theory.py`](tests/test_game_theory.py) |
 | §18.4.1 | Contract-Net-Protocol | [`contract_net`](aima/game_theory.py) | [`test_game_theory.py`](tests/test_game_theory.py) |
 | §18.4.2 | Vickrey-Auction | [`vickrey_auction`](aima/game_theory.py) | [`test_game_theory.py`](tests/test_game_theory.py) |
 | §18.4.3 | Voting | [`plurality_winner`](aima/game_theory.py), [`borda_winner`](aima/game_theory.py), [`condorcet_winner`](aima/game_theory.py) | [`test_game_theory.py`](tests/test_game_theory.py) |
@@ -230,6 +235,7 @@ The table has one row per algorithm, in the order of the book, and the same rows
 | §23.1.3 | N-Gram-Char-Model | [`NgramCharModel`](aima/text.py) | [`test_text.py`](tests/test_text.py) |
 | §23.3 | Chart-Parse | [`Chart`](aima/nlp.py) | [`test_nlp.py`](tests/test_nlp.py) |
 | §23.3 | Parsing-As-Search | [`astar_search_parsing`](aima/nlp.py), [`beam_search_parsing`](aima/nlp.py) | [`test_nlp.py`](tests/test_nlp.py) |
+| §23.3 | Inside-Algorithm | [`inside_probability`](aima/nlp.py) | [`test_nlp.py`](tests/test_nlp.py) |
 | §23 | IR-System | [`IRSystem`](aima/text.py) | [`test_text.py`](tests/test_text.py) |
 | — | Shift-Decoder | [`ShiftDecoder`](aima/text.py) | [`test_text.py`](tests/test_text.py) |
 | — | Permutation-Decoder | [`PermutationDecoder`](aima/text.py) | [`test_text.py`](tests/test_text.py) |
