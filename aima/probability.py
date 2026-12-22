@@ -670,6 +670,76 @@ burglary = BayesNet([('Burglary', '', 0.001),
                      ('MaryCalls', 'Alarm', {T: 0.70, F: 0.01})])
 
 
+
+# ______________________________________________________________________________
+# Conditional independence in Bayesian networks
+
+
+def _variable_set(variables):
+    """A single variable name or an iterable of names, as a set."""
+    return {variables} if isinstance(variables, str) else set(variables)
+
+
+def markov_blanket(bn, X):
+    """[Section 13.2.1] The Markov blanket of X in bn: its parents, its children and
+    the other parents of its children. Given its Markov blanket, X is conditionally
+    independent of every other variable of the network.
+    >>> sorted(markov_blanket(burglary, 'Earthquake'))
+    ['Alarm', 'Burglary']"""
+    parents = {v: bn.variable_node(v).parents for v in bn.variables}
+    children = [v for v in bn.variables if X in parents[v]]
+    blanket = set(parents[X]) | set(children)
+    for child in children:
+        blanket |= set(parents[child])
+    return blanket - {X}
+
+
+def d_separated(bn, X, Y, Z=()):
+    """[Section 13.2.1] Whether the variables X and Y of bn are d-separated by the
+    variables Z (each a name or a collection of names), in which case X and Y are
+    conditionally independent given Z in every distribution the network can carry.
+    The search is the reachability one of Koller and Friedman (2009, Algorithm 3.1),
+    a form of the Bayes ball of Shachter (1998): a trail from X is followed node by
+    node, remembering whether it entered the node from a child (going up) or from a
+    parent (going down). A node not in Z lets the trail through, except that a trail
+    going down cannot turn up again; a node in Z blocks it, except that a trail going
+    down into a node with a descendant in Z (a v-structure X -> W <- Y whose common
+    effect W, or one of its descendants, is observed) turns up to the parents. X and
+    Y are d-separated when no node of Y is reached.
+    >>> d_separated(burglary, 'Burglary', 'Earthquake')
+    True
+    >>> d_separated(burglary, 'Burglary', 'Earthquake', 'JohnCalls')
+    False"""
+    X, Y, Z = _variable_set(X), _variable_set(Y), _variable_set(Z)
+    parents = {v: bn.variable_node(v).parents for v in bn.variables}
+    children = {v: [w for w in bn.variables if v in parents[w]] for v in bn.variables}
+    # the nodes of Z and their ancestors: those through which a v-structure is active
+    ancestors, frontier = set(), list(Z)
+    while frontier:
+        v = frontier.pop()
+        if v not in ancestors:
+            ancestors.add(v)
+            frontier.extend(parents[v])
+    reached, visited = set(), set()
+    frontier = [(x, 'up') for x in X]
+    while frontier:
+        v, direction = frontier.pop()
+        if (v, direction) in visited:
+            continue
+        visited.add((v, direction))
+        if v not in Z:
+            reached.add(v)
+        if direction == 'up' and v not in Z:
+            frontier.extend((p, 'up') for p in parents[v])
+            frontier.extend((c, 'down') for c in children[v])
+        elif direction == 'down':
+            if v not in Z:
+                frontier.extend((c, 'down') for c in children[v])
+            if v in ancestors:
+                frontier.extend((p, 'up') for p in parents[v])
+    return not (reached & Y)
+
+
 # ______________________________________________________________________________
 # Bayesian nets with continuous variables
 
