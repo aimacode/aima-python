@@ -176,10 +176,12 @@ def enumerate_joint(variables, e, P):
 # Independence
 
 
-def is_independent(variables, P):
+def is_independent(variables, P, tol=1e-9):
     """
     Return whether a list of variables are independent given their distribution P
-    P is an instance of JoinProbDist
+    P is an instance of JoinProbDist. Two probabilities are taken as equal when they
+    differ by at most tol, since a product such as 0.8 * 0.75 is not exactly 0.6 in
+    floating point; with tol=0 the comparison is exact (e.g., on Fractions).
     >>> P = JointProbDist(['X', 'Y'])
     >>> P[0,0] = 0.25; P[0,1] = 0.5; P[1,1] = P[1,0] = 0.125
     >>> is_independent(['X', 'Y'], P)
@@ -193,7 +195,7 @@ def is_independent(variables, P):
         events = gen_possible_events(event_vars, P)
         for e in events:
             conditional_distr = enumerate_joint_ask(var, e, P)
-            if conditional_distr.prob != distribution.prob:
+            if any(abs(conditional_distr[x] - distribution[x]) > tol for x in P.values(var)):
                 return False
     return True
 
