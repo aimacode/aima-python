@@ -264,6 +264,37 @@ def value_iteration(mdp, epsilon=0.001):
             return U
 
 
+def value_iteration_sequence(mdp, k, reward=None, U0=None):
+    """[Figure 17.6] The first k steps of value iteration, as the list [V_0, ..., V_k]
+    of the utility estimates, each a dict from states to numbers. Each step is the
+    Bellman update of the 4th edition, with the reward on the transitions:
+    V_i+1(s) = max_a sum_s' P(s' | s, a) [R(s, a, s') + gamma V_i(s')].
+    reward is the function R(s, a, s'); by default it is mdp.R(s), the reward of the
+    state that is left, and then the update is the one of value_iteration, so that
+    V_k tends to its result. A terminal state, where no action applies, has value
+    R(s) with the default reward and 0 with a given one (the reward of reaching it
+    being on the transitions into it). V_0 is U0, or 0 in every state.
+    >>> V = value_iteration_sequence(sequential_decision_environment, 2)
+    >>> V[1][(2, 2)], round(V[2][(2, 2)], 4)
+    (-0.04, 0.6728)"""
+    gamma = mdp.gamma
+    V = [dict(U0) if U0 is not None else {s: 0 for s in mdp.states}]
+    for _ in range(k):
+        U, U1 = V[-1], {}
+        for s in mdp.states:
+            actions = [a for a in mdp.actions(s) if a is not None]
+            if not actions:
+                U1[s] = mdp.R(s) if reward is None else 0
+            elif reward is None:
+                U1[s] = mdp.R(s) + gamma * max(sum(p * U[s1] for (p, s1) in mdp.T(s, a))
+                                               for a in actions)
+            else:
+                U1[s] = max(sum(p * (reward(s, a, s1) + gamma * U[s1]) for (p, s1) in mdp.T(s, a))
+                            for a in actions)
+        V.append(U1)
+    return V
+
+
 def best_policy(mdp, U):
     """Given an MDP and a utility function U, determine the best policy,
     as a mapping from state to action. [Equation 17.4]"""
