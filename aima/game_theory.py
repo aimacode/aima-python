@@ -92,6 +92,52 @@ def pure_nash_equilibria(payoff1, payoff2):
             if payoff1[i, j] >= payoff1[:, j].max() and payoff2[i, j] >= payoff2[i, :].max()]
 
 
+def mixed_nash_equilibria(payoff1, payoff2, tol=1e-9):
+    """
+    [Section 18.2]
+    The Nash equilibria, in mixed strategies, of a two-player general-sum game with
+    the payoff matrices payoff1[i][j] and payoff2[i][j] of the row and the column
+    player, by support enumeration. For each pair of supports I and J of the same
+    size k, the column strategy y on J must make the row player indifferent among
+    the rows of I (sum_j payoff1[i][j] y_j = u for i in I) and the row strategy x on
+    I must make the column player indifferent among the columns of J; the solution
+    of these linear systems is an equilibrium if x and y are positive on I and J and
+    no row (column) outside I (J) pays more than u (than w). Every equilibrium of a
+    nondegenerate game, where a strategy with support of size k has at most k pure
+    best responses, has supports of the same size, and so is found; in a degenerate
+    game the equilibria are found only at the extreme points of the sets where
+    they lie. Returns a list of (x, y) pairs of arrays, the pure equilibria included.
+    """
+    payoff1, payoff2 = np.asarray(payoff1, dtype=float), np.asarray(payoff2, dtype=float)
+    m, n = payoff1.shape
+    equilibria = []
+
+    def indifferent(payoff, rows, cols):
+        # the mix over cols that makes the player of payoff indifferent among rows
+        k = len(rows)
+        A = np.zeros((k + 1, k + 1))
+        A[:k, :k], A[:k, k], A[k, :k] = payoff[np.ix_(rows, cols)], -1, 1
+        try:
+            solution = np.linalg.solve(A, np.append(np.zeros(k), 1))
+        except np.linalg.LinAlgError:
+            return None, None
+        return solution[:k], solution[k]
+
+    for k in range(1, min(m, n) + 1):
+        for I in combinations(range(m), k):
+            for J in combinations(range(n), k):
+                y_J, u = indifferent(payoff1, list(I), list(J))
+                x_I, w = indifferent(payoff2.T, list(J), list(I))
+                if y_J is None or x_I is None or min(y_J.min(), x_I.min()) <= tol:
+                    continue
+                x, y = np.zeros(m), np.zeros(n)
+                x[list(I)], y[list(J)] = x_I, y_J
+                # no pure strategy outside the supports is a better response
+                if (payoff1 @ y).max() <= u + tol and (x @ payoff2).max() <= w + tol:
+                    equilibria.append((x, y))
+    return equilibria
+
+
 def solve_zero_sum_game(payoff):
     """
     [Section 18.2]
@@ -164,6 +210,65 @@ def is_in_core(players, characteristic_function, payoff):
     # no coalition can object: x(C) >= v(C) for every coalition C
     return all(sum(payoff[i] for i in coalition) >= v(frozenset(coalition)) - 1e-9
                for size in range(1, len(players)) for coalition in combinations(players, size))
+
+
+def core_point(players, characteristic_function):
+    """
+    [Section 18.3]
+    A payoff vector in the core of the cooperative game (players, v), as a dict from
+    each player to its share, or None if the core is empty. The linear program
+    minimizes sum_i x_i subject to x(C) >= v(C) for every nonempty coalition C, the
+    grand coalition N included: the core is nonempty if and only if the minimum is
+    v(N), and then every optimal x is in the core.
+    """
+    players, v = list(players), characteristic_function
+    coalitions = [c for size in range(1, len(players) + 1) for c in combinations(players, size)]
+    # linprog wants A_ub x <= b_ub, so x(C) >= v(C) becomes -x(C) <= -v(C)
+    A = [[-1 if i in c else 0 for i in players] for c in coalitions]
+    res = linprog(c=np.ones(len(players)), A_ub=A, b_ub=[-v(frozenset(c)) for c in coalitions],
+                  bounds=[(None, None)] * len(players))
+    if res.status != 0 or res.fun > v(frozenset(players)) + 1e-9 * max(1, abs(res.fun)):
+        return None
+    return {i: float(x) + 0.0 for i, x in zip(players, res.x)}
+
+
+def is_core_empty(players, characteristic_function):
+    """
+    [Section 18.3]
+    True if the core of the cooperative game (players, v) is empty, i.e., if every
+    division of v(N) leaves some coalition that would be better off on its own.
+    """
+    return core_point(players, characteristic_function) is None
+
+
+# ______________________________________________________________________________
+# Extensive-form games
+
+
+def backward_induction(tree, history=()):
+    """
+    [Section 18.2.4]
+    Solve a finite extensive-form game of perfect information by backward induction.
+    A leaf of tree is a tuple of payoffs, one per player (the players being numbered
+    from 0); a decision node is a pair (player, {action: subtree}), where player
+    chooses the action. At each node the player picks the action whose subtree gives
+    it the largest payoff (the first such action, on ties), so the choices make up a
+    subgame-perfect equilibrium. Returns (payoffs, strategy), the payoffs of the
+    equilibrium and the strategy as a dict from the history of a decision node (the
+    tuple of the actions that lead to it from the root) to the action chosen there;
+    the equilibrium path is the sequence of the actions chosen from the root on.
+    """
+    player, moves = tree if len(tree) == 2 and isinstance(tree[1], dict) else (None, None)
+    if moves is None:
+        return tuple(tree), {}
+    strategy, best = {}, None
+    for action, subtree in moves.items():
+        payoffs, substrategy = backward_induction(subtree, history + (action,))
+        strategy.update(substrategy)
+        if best is None or payoffs[player] > best[1][player]:
+            best = (action, payoffs)
+    strategy[history] = best[0]
+    return best[1], strategy
 
 
 # ______________________________________________________________________________

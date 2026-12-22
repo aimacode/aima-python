@@ -3,7 +3,9 @@ import pytest
 
 from aima.game_theory import (dominates, dominant_strategy, iterated_dominance, pure_nash_equilibria, solve_zero_sum_game,
                          shapley_value, is_in_core, plurality_winner, borda_winner, condorcet_winner,
-                         vickrey_auction, contract_net, alternating_offers_bargaining)
+                         vickrey_auction, contract_net, alternating_offers_bargaining,
+                         mixed_nash_equilibria, core_point, is_core_empty, backward_induction)
+from aima.games import Fig52Game
 
 # Prisoner's dilemma, payoffs as utilities (= minus the years in prison).
 # Rows/cols: 0 = testify, 1 = refuse. Outcome indexed [Ali (row)][Bo (col)].
@@ -76,6 +78,75 @@ def test_is_in_core():
     assert is_in_core([1, 2, 3], gloves, {1: 0, 2: 0, 3: 1})
     # splitting it with player 1 lets coalition {2, 3} object (they can make a pair)
     assert not is_in_core([1, 2, 3], gloves, {1: 0.5, 2: 0, 3: 0.5})
+
+
+def test_mixed_nash_equilibria():
+    # the prisoner's dilemma: only (testify, testify)
+    equilibria = mixed_nash_equilibria(ALI, BO)
+    assert len(equilibria) == 1
+    assert equilibria[0][0] == pytest.approx([1, 0]) and equilibria[0][1] == pytest.approx([1, 0])
+    # two-finger Morra as a general-sum game, with the payoff of O the negation of
+    # that of E: the unique equilibrium is the maximin one, [7/12, 5/12] for both
+    morra = [[2, -3], [-3, 4]]
+    equilibria = mixed_nash_equilibria(morra, np.negative(morra))
+    assert len(equilibria) == 1
+    assert equilibria[0][0] == pytest.approx([7 / 12, 5 / 12])
+    assert equilibria[0][1] == pytest.approx([7 / 12, 5 / 12])
+    # the coordination game: the two pure equilibria and a mixed one, in which each
+    # player is indifferent, 2 y_0 = y_1 and 2 x_0 = x_1
+    equilibria = mixed_nash_equilibria([[2, 0], [0, 1]], [[2, 0], [0, 1]])
+    assert [(list(x), list(y)) for x, y in equilibria[:2]] == [([1, 0], [1, 0]), ([0, 1], [0, 1])]
+    assert equilibria[2][0] == pytest.approx([1 / 3, 2 / 3])
+    assert equilibria[2][1] == pytest.approx([1 / 3, 2 / 3])
+    # every equilibrium found is one: no pure deviation pays
+    for x, y in equilibria:
+        A, B = np.array([[2, 0], [0, 1]]), np.array([[2, 0], [0, 1]])
+        assert (A @ y).max() == pytest.approx(x @ A @ y)
+        assert (x @ B).max() == pytest.approx(x @ B @ y)
+
+
+def majority(coalition):
+    """The three-player majority game: any two players can split 1 between them."""
+    return 1 if len(coalition) >= 2 else 0
+
+
+def test_core_point():
+    # in the glove market the core is the single point that gives everything to 3
+    x = core_point([1, 2, 3], gloves)
+    assert x == pytest.approx({1: 0, 2: 0, 3: 1})
+    assert is_in_core([1, 2, 3], gloves, x)
+    assert not is_core_empty([1, 2, 3], gloves)
+    # in the majority game some pair always gets less than 1, so the core is empty
+    assert core_point([1, 2, 3], majority) is None
+    assert is_core_empty([1, 2, 3], majority)
+    # a superadditive game with a large core: the point found is in it
+    x = core_point('abc', lambda c: len(c) ** 2)
+    assert is_in_core('abc', lambda c: len(c) ** 2, x)
+
+
+def as_tree(game, state):
+    """The game tree of a two-player zero-sum Game, in the form of backward_induction."""
+    if game.terminal_test(state):
+        return (game.utility(state, 'MAX'), game.utility(state, 'MIN'))
+    player = 0 if game.to_move(state) == 'MAX' else 1
+    return (player, {a: as_tree(game, game.result(state, a)) for a in game.actions(state)})
+
+
+def test_backward_induction():
+    # [Figure 5.2] on a zero-sum game backward induction is minimax: MAX plays a1
+    # for the value 3, and MIN answers b1, c1 and d3
+    game = Fig52Game()
+    payoffs, strategy = backward_induction(as_tree(game, game.initial))
+    assert payoffs == (3, -3)
+    assert strategy == {(): 'a1', ('a1',): 'b1', ('a2',): 'c1', ('a3',): 'd3'}
+    # the prisoner's dilemma played in turn, Ali first: refusing never pays
+    tree = (0, {'testify': (1, {'testify': (-5, -5), 'refuse': (0, -10)}),
+                'refuse': (1, {'testify': (-10, 0), 'refuse': (-1, -1)})})
+    payoffs, strategy = backward_induction(tree)
+    assert payoffs == (-5, -5)
+    assert strategy == {(): 'testify', ('testify',): 'testify', ('refuse',): 'testify'}
+    # a leaf is its own solution
+    assert backward_induction((1, 2)) == ((1, 2), {})
 
 
 # Condorcet's paradox (Equation 18.2): pairwise majority preference is cyclic
