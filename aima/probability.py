@@ -868,7 +868,7 @@ def enumerate_all(variables, e, bn):
 # ______________________________________________________________________________
 
 
-def elimination_ask(X, e, bn):
+def elimination_ask(X, e, bn, order=None, trace=None):
     """
     [Figure 14.11]
     Compute bn's P(X|e) by variable elimination.
@@ -878,18 +878,38 @@ def elimination_ask(X, e, bn):
 
     If X is itself observed in e, the elimination runs on the rest of the evidence
     and the values of X other than the observed one get probability 0, so that all
-    the probability goes to the observed value."""
+    the probability goes to the observed value.
+
+    By default the hidden variables are summed out in the reverse of the order of
+    bn.variables, as in the figure; order, a list of the hidden variables, gives
+    another elimination order (the product, then the sum, of section 13.3.2), and
+    then the factors of all the variables are made first. If trace is a list, each
+    elimination appends to it the pair (var, scope), where scope is the frozenset
+    of the variables of the factor that summing out var creates.
+    >>> steps = []
+    >>> _ = elimination_ask('Burglary', dict(JohnCalls=T, MaryCalls=T), burglary,
+    ...                     order=['Earthquake', 'Alarm'], trace=steps)
+    >>> [(var, sorted(scope)) for var, scope in steps]
+    [('Earthquake', ['Alarm', 'Burglary']), ('Alarm', ['Burglary'])]"""
     if X in e:
-        Q = elimination_ask(X, {var: val for var, val in e.items() if var != X}, bn)
+        Q = elimination_ask(X, {var: val for var, val in e.items() if var != X}, bn, order, trace)
         for xi in Q.values:
             if xi != e[X]:
                 Q[xi] = 0
         return Q.normalize()
-    factors = []
-    for var in reversed(bn.variables):
-        factors.append(make_factor(var, e, bn))
-        if is_hidden(var, X, e):
-            factors = sum_out(var, factors, bn)
+    if order is None:
+        factors = []
+        for var in reversed(bn.variables):
+            factors.append(make_factor(var, e, bn))
+            if is_hidden(var, X, e):
+                factors = sum_out(var, factors, bn, trace)
+    else:
+        hidden = [var for var in bn.variables if is_hidden(var, X, e)]
+        if sorted(order) != sorted(hidden):
+            raise ValueError('the order must list each hidden variable once: {}'.format(hidden))
+        factors = [make_factor(var, e, bn) for var in bn.variables]
+        for var in order:
+            factors = sum_out(var, factors, bn, trace)
     return pointwise_product(factors, bn).normalize()
 
 
@@ -915,12 +935,16 @@ def pointwise_product(factors, bn):
     return reduce(lambda f, g: f.pointwise_product(g, bn), factors)
 
 
-def sum_out(var, factors, bn):
-    """Eliminate var from all factors by summing over its values."""
+def sum_out(var, factors, bn, trace=None):
+    """Eliminate var from all factors by summing over its values. If trace is a list,
+    append to it the pair (var, scope), scope being the frozenset of the variables of
+    the new factor."""
     result, var_factors = [], []
     for f in factors:
         (var_factors if var in f.variables else result).append(f)
     result.append(pointwise_product(var_factors, bn).sum_out(var, bn))
+    if trace is not None:
+        trace.append((var, frozenset(result[-1].variables)))
     return result
 
 
