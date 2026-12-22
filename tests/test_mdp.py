@@ -342,6 +342,14 @@ def test_single_terminal_state():
     assert policy_iteration(mdp) == {(0, 0): None}
 
 
+def test_actions_by_state():
+    transitions = {'a': {'stay': [(1.0, 'a')], 'go': [(1.0, 'b')]}, 'b': {'stay': [(1.0, 'b')]}}
+    mdp = MDP('a', {'a': ['stay', 'go'], 'b': ['stay']}, [], transitions,
+              {'a': 0, 'b': 1}, states={'a', 'b'})
+    assert mdp.actions('a') == ['stay', 'go'] and mdp.actions('b') == ['stay']
+    assert best_policy(mdp, value_iteration(mdp, .001))['a'] == 'go'
+
+
 def test_zero_reward_square_is_a_state():
     mdp = GridMDP([[0, 1]], terminals=[(1, 0)])
     assert mdp.states == {(0, 0), (1, 0)}
