@@ -85,6 +85,32 @@ def test_value_iteration():
         (5, 4): 4.350771829901593})
 
 
+def test_value_iteration_sequence():
+    mdp = sequential_decision_environment
+    V = value_iteration_sequence(mdp, 3)
+    assert len(V) == 4 and V[0] == {s: 0 for s in mdp.states}
+    # V_1 is the reward of each state, and V_2(3,3) = -0.04 + 0.9 (0.8 * 1 - 0.1 * 0.04 - 0.1 * 0.04)
+    assert V[1] == {s: mdp.R(s) for s in mdp.states}
+    assert V[2][(2, 2)] == pytest.approx(-0.04 + 0.9 * (0.8 - 0.008))
+    # with the default reward the sequence tends to the result of value_iteration
+    U = value_iteration(mdp, 1e-9)
+    assert value_iteration_sequence(mdp, 300)[-1] == pytest.approx(U)
+
+    # [Figure 17.3] the utilities of the 4x3 world for gamma = 1, with the rewards on
+    # the transitions: -0.04 for each step and +1 or -1 for the one into a terminal
+    world = GridMDP(gen_grid(), terminals=[(3, 2), (3, 1)], gamma=1)
+
+    def reward(s, a, s1):
+        return world.R(s) + (world.R(s1) if s1 in world.terminals else 0)
+
+    U = value_iteration_sequence(world, 200, reward=reward)[-1]
+    assert U[(3, 2)] == U[(3, 1)] == 0
+    assert {s: round(u, 3) for s, u in U.items() if s not in world.terminals} == {
+        (0, 2): 0.812, (1, 2): 0.868, (2, 2): 0.918,
+        (0, 1): 0.762, (2, 1): 0.660,
+        (0, 0): 0.705, (1, 0): 0.655, (2, 0): 0.611, (3, 0): 0.388}
+
+
 def test_policy_iteration():
     assert policy_iteration(sequential_decision_environment) == {
         (0, 0): (0, 1), (0, 1): (0, 1), (0, 2): (1, 0),
