@@ -243,6 +243,34 @@ def test_elimination_ask():
         burglary).show_approx() == 'False: 0.944, True: 0.0561'
 
 
+def test_elimination_ask_with_an_order_and_a_trace():
+    # [Section 13.3.2] the default order sums out Alarm, which makes f(B, E), and
+    # then Earthquake, which makes f(B)
+    trace = []
+    assert elimination_ask('Burglary', dict(JohnCalls=T, MaryCalls=T), burglary,
+                           trace=trace).show_approx() == 'False: 0.716, True: 0.284'
+    assert trace == [('Alarm', {'Burglary', 'Earthquake'}), ('Earthquake', {'Burglary'})]
+    # summing out Earthquake first makes f(A, B) instead, with the same answer
+    trace = []
+    assert elimination_ask('Burglary', dict(JohnCalls=T, MaryCalls=T), burglary,
+                           order=['Earthquake', 'Alarm'],
+                           trace=trace).show_approx() == 'False: 0.716, True: 0.284'
+    assert trace == [('Earthquake', {'Alarm', 'Burglary'}), ('Alarm', {'Burglary'})]
+    # with no evidence the calls are hidden too: summed out first they leave
+    # factors of Alarm alone, and every order gives the prior
+    for order in itertools.permutations(['Earthquake', 'Alarm', 'JohnCalls', 'MaryCalls']):
+        trace = []
+        assert elimination_ask('Burglary', {}, burglary, order=list(order),
+                               trace=trace)[T] == pytest.approx(0.001)
+        assert [var for var, _ in trace] == list(order)
+    trace = []
+    elimination_ask('Burglary', {}, burglary, order=['JohnCalls', 'MaryCalls', 'Alarm', 'Earthquake'],
+                    trace=trace)
+    assert [scope for _, scope in trace] == [{'Alarm'}, {'Alarm'}, {'Burglary', 'Earthquake'}, {'Burglary'}]
+    with pytest.raises(ValueError):
+        elimination_ask('Burglary', dict(JohnCalls=T), burglary, order=['Alarm'])
+
+
 def test_prior_sample():
     random.seed(42)
     all_obs = [prior_sample(burglary) for x in range(1000)]
