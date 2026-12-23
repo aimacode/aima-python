@@ -246,26 +246,33 @@ def test_ch4e20_ex11():
                               + math.log(p2 if x2 == y else 1 - p2))
             return total
 
-        # (a) the estimate of the authors' answer maximizes the likelihood of M1
-        num = 2 * n[0, 0, 0] + n[0, 1, 0] + n[0, 1, 1] + n[1, 0, 0] + n[1, 0, 1] + 2 * n[1, 1, 1]
-        p = num / (2 * sum(n.values()))
-        lam = sum(c for (x1, x2, y), c in n.items() if y == 0) / sum(n.values())
-        if not (0 < p < 1 and 0 < lam < 1):
+        # the counting estimates of M2, where each feature has its own parameter
+        total = sum(n.values())
+        lam = sum(c for (x1, x2, y), c in n.items() if y == 0) / total
+        p1 = sum(c for (x1, x2, y), c in n.items() if x1 == y) / total
+        p2 = sum(c for (x1, x2, y), c in n.items() if x2 == y) / total
+        if not (0 < lam < 1 and 0 < p1 < 1 and 0 < p2 < 1):
             continue
+        top = log_likelihood(lam, p1, p2)
         grid = [k / 200 for k in range(1, 200)]
-        assert all(log_likelihood(lam, p, p) >= log_likelihood(lam, q, q) - 1e-9 for q in grid)
-        # (c) the likelihood of M2 at its own estimates is at least that of M1
-        p1 = sum(c for (x1, x2, y), c in n.items() if x1 == y) / sum(n.values())
-        p2 = sum(c for (x1, x2, y), c in n.items() if x2 == y) / sum(n.values())
-        if 0 < p1 < 1 and 0 < p2 < 1:
-            assert log_likelihood(lam, p1, p2) >= log_likelihood(lam, p, p) - 1e-9
+        # they maximize the likelihood of M2, one parameter at a time
+        assert all(max(log_likelihood(q, p1, p2), log_likelihood(lam, q, p2),
+                       log_likelihood(lam, p1, q)) <= top + 1e-9 for q in grid)
+        # (c) and its likelihood is at least that of M1, the case p1 = p2, at every p
+        assert all(log_likelihood(lam, q, q) <= top + 1e-9 for q in grid)
 
-    # (b) as in the authors' answer: Y = 0, then Y = 1
+    # (b) the class of largest joint probability is the sign of the log odds of naive Bayes
     def classify(lam, p, x1, x2):
         def joint(y):
             return (lam if y == 0 else 1 - lam) * (p if x1 == y else 1 - p) * \
                 (p if x2 == y else 1 - p)
         return max((0, 1), key=joint)
 
-    assert classify(Fraction(3, 4), Fraction(5, 8), 0, 0) == 0
-    assert classify(Fraction(3, 5), Fraction(3, 7), 0, 0) == 1
+    def log_odds(lam, p, x1, x2):
+        """log P(Y = 0 | x1, x2) - log P(Y = 1 | x1, x2)."""
+        return math.log(lam / (1 - lam)) + sum(math.log(p / (1 - p)) * (1 if x == 0 else -1)
+                                               for x in (x1, x2))
+
+    for lam, p in ((Fraction(3, 4), Fraction(5, 8)), (Fraction(3, 5), Fraction(3, 7))):
+        for x1, x2 in itertools.product((0, 1), repeat=2):
+            assert classify(lam, p, x1, x2) == (0 if log_odds(lam, p, x1, x2) >= 0 else 1)
