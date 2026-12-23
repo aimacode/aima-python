@@ -858,7 +858,8 @@ def test_ch4e13_ex31():
 class EliminationOrder(Problem):
     """The search of the authors' answer: a state is the tuple of the variables
     eliminated so far, an action eliminates one more, and its cost is the size of the
-    table of the factor that the elimination creates."""
+    table that the join step creates, i.e., of the product of the factors that
+    mention the variable, before it is summed out."""
 
     def __init__(self, bn, X, e):
         self.bn, self.X, self.e = bn, X, e
@@ -878,15 +879,20 @@ class EliminationOrder(Problem):
         trace = []
         rest = [v for v in self.hidden if v not in state2]
         elimination_ask(self.X, self.e, self.bn, order=list(state2) + rest, trace=trace)
-        return c + 2 ** len(trace[len(state1)][1])
+        var, scope = trace[len(state1)]
+        return c + 2 ** len(scope | {var})
 
 
 def test_ch4e13_ex33():
     # 4e/13/ELMO
     net = dag('A->B B->C B->D C->E D->E', rng=random.Random(33))
-    node = uniform_cost_search(EliminationOrder(net, 'D', {'E': T, 'C': T}))
-    # first A and then B, with cost 2 + 2 = 4, as in the authors' answer
-    assert node.state == ('A', 'B') and node.path_cost == 4
+    problem = EliminationOrder(net, 'D', {'E': T, 'C': T})
+    node = uniform_cost_search(problem)
+    # first A and then B, with cost 4 + 4 = 8, as in the authors' answer
+    assert node.state == ('A', 'B') and node.path_cost == 8
+    # first B and then A costs 8 + 4 = 12
+    cost = problem.path_cost(0, (), 'B', ('B',))
+    assert problem.path_cost(cost, ('B',), 'A', ('B', 'A')) == 12
 
 
 # ex_34 _______________________________________________________________________
