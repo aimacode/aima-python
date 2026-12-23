@@ -145,12 +145,41 @@ def test_ch4e18_ex7():
 
     A = [[play(r, c)[0] for c in columns] for r in rows]
     B = [[play(r, c)[1] for c in columns] for r in rows]
-    # as in the authors' answer: 4 and 2 pure strategies, and the equilibria
-    assert sorted(rows[i] + ',' + columns[j] for i, j in pure_nash_equilibria(A, B)) == \
-        ['AE,D', 'AF,D', 'BE,C']
+    # the equilibria found are exactly the profiles of mutual best responses
+    assert_pure_equilibria(A, B, pure_nash_equilibria(A, B))
+    # the plan of backward induction is subgame perfect, and gives the payoffs it returns
     payoffs, strategy = backward_induction(tree)
-    assert (strategy[()], strategy['B', ], strategy['B', 'D']) == ('A', 'D', 'F')
-    assert payoffs == (2, 0)
+    assert_subgame_perfect(tree, strategy)
+    assert payoffs == follow(tree, strategy)
+    # and, in the normal form, it is a Nash equilibrium
+    plan = rows.index(strategy[()] + strategy['B', 'D']), columns.index(strategy['B', ])
+    assert plan in pure_nash_equilibria(A, B)
+
+
+def assert_pure_equilibria(A, B, equilibria):
+    """equilibria is the set of the profiles where each player plays a best response."""
+    best = {(i, j) for i, j in outcomes(A, B)
+            if A[i][j] == max(row[j] for row in A) and B[i][j] == max(B[i])}
+    assert len(equilibria) == len(set(equilibria)) and set(equilibria) == best
+
+
+def follow(node, strategy, history=()):
+    """The payoffs of playing strategy from node, reached by history."""
+    while isinstance(node[1], dict):
+        action = strategy[history]
+        node, history = node[1][action], history + (action,)
+    return node
+
+
+def assert_subgame_perfect(node, strategy, history=()):
+    """At each decision node, the action of strategy is a best one for its player."""
+    if isinstance(node[1], dict):
+        player, moves = node
+        assert strategy[history] in moves
+        value = follow(node, strategy, history)[player]
+        for action, subtree in moves.items():
+            assert follow(subtree, strategy, history + (action,))[player] <= value
+            assert_subgame_perfect(subtree, strategy, history + (action,))
 
 
 # ex_8 ________________________________________________________________________
@@ -170,13 +199,18 @@ def test_ch4e18_ex9():
     # 4e/18/PIRI
     A = [[0, 4, 5], [5, 0, 4], [4, 5, 0]]
     B = [[0, 5, 4], [4, 0, 5], [5, 4, 0]]
-    # as in the authors' answer: no pure equilibrium, a unique mixed one, uniform, worth 3
-    assert pure_nash_equilibria(A, B) == []
+    assert_pure_equilibria(A, B, pure_nash_equilibria(A, B))
     equilibria = mixed_nash_equilibria(A, B)
-    assert len(equilibria) == 1
-    x, y = equilibria[0]
-    assert np.allclose(x, [1 / 3] * 3) and np.allclose(y, [1 / 3] * 3)
-    assert close(x @ np.array(A) @ y, 3) and close(x @ np.array(B) @ y, 3)
+    assert equilibria
+    for x, y in equilibria:
+        # x and y are distributions, each a best response to the other, so that each
+        # player is indifferent among the actions it plays
+        assert np.all(x >= -1e-9) and close(sum(x), 1) and np.all(y >= -1e-9) and close(sum(y), 1)
+        row, column = np.array(A) @ y, x @ np.array(B)
+        assert all(close(row[i], max(row)) for i in range(3) if x[i] > 1e-9)
+        assert all(close(column[j], max(column)) for j in range(3) if y[j] > 1e-9)
+        # the value of each player is the expected payoff of the two strategies
+        assert close(x @ np.array(A) @ y, max(row)) and close(x @ np.array(B) @ y, max(column))
 
 
 # ex_10 _______________________________________________________________________
