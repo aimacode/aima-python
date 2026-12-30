@@ -7,7 +7,7 @@ jupyter
 keras
 matplotlib
 networkx
-numpy
+numpy<2.6  # tensorflow 2.22 fails to import with numpy 2.6
 opencv-contrib-python
 pandas
 pillow
